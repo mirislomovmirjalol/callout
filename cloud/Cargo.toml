@@ -9,7 +9,9 @@ license = "MIT"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-worker = "0.9"
+worker = { version = "0.9", features = ["d1"] }
+sha2 = "0.10"
+hmac = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 js-sys = "0.3"

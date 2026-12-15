@@ -3,7 +3,10 @@
 //! A port of the Go server in `server/`: the same URLs, the same WebSocket
 //! endpoint (`/ws`), the same messages. See `cloud/README.md`.
 
+pub mod authcore;
 pub mod core;
+pub mod perm;
+pub mod util;
 mod gateway;
 mod ice;
 mod space;
