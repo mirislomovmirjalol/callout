@@ -1,3 +1,4 @@
+import '@/design/friends.css'
 import { useMyColor } from '@/lib/me'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'

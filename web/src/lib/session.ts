@@ -19,6 +19,7 @@ import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { getMyColor } from './me'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
+import { refreshSquads } from './account'
 import { registerSquadTitle, roomOfSquad } from './identity'
 import { navigate } from './router'
 import {
@@ -507,6 +508,7 @@ function onServerMessage(message: ServerMessage) {
     case 'kicked': {
       backToLobby(null)
       pushNotice('error', 'You are no longer in that squad.')
+      void refreshSquads()
       navigate('/')
       return
     }

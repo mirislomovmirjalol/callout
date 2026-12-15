@@ -1,4 +1,4 @@
-//! QR sign-in of a club PC. See docs/accounts.md for the whole flow and its threat model.
+//! QR sign-in of a club PC. See cloud/README.md for the flow.
 //!
 //! Secrets: the PC holds the poll key (never shown, never in a URL); the QR carries only the single-use code.
 //! The 2-digit number is known to the database and the PC, never to the phone until it picks one of three.

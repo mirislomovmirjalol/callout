@@ -4,6 +4,7 @@
 //   BASE_URL=http://localhost:8788 node accounts.mjs    uses a server you already started from cloud/ with
 //                                                       `wrangler dev --config wrangler.test.toml`
 import { randomBytes } from 'node:crypto';
+import { accountsUi } from './lib/accounts-ui.mjs';
 import { Client, check, failures, sleep, startServer, until, ws } from './lib/accounts.mjs';
 
 const server = await startServer();
@@ -252,6 +253,7 @@ try {
 
   await squadsAndRooms();
   await friendsAndPresence();
+  if (process.env.NO_UI !== '1') await accountsUi({ BASE, IPHONE, CLUB });
 } finally {
   server.stop();
 }

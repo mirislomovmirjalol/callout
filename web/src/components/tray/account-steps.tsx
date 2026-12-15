@@ -39,6 +39,9 @@ function SignInBody() {
 
 /* ------------------------------------------------------------------ account */
 
+/** A new account is sent to the look picker once; backing out of it must not bounce it there again. */
+let askedLook = false
+
 function AccountBody() {
   const user = useAccount((s) => s.user)
   const friends = useAccount((s) => s.friends.length)
@@ -46,6 +49,11 @@ function AccountBody() {
   const kind = useAccount((s) => s.deviceKind)
   useEffect(() => {
     if (!user) tray.go('signin')
+    // A new account picks its name, colour and glyph first.
+    else if ((!user.color || !user.glyph) && !askedLook) {
+      askedLook = true
+      tray.go('profile')
+    }
   }, [user])
   if (!user) return null
   return (
@@ -305,7 +313,7 @@ function SquadBody({ space }: { space: string }) {
           const self = m.uid === me
           const isFriend = friends.some((f) => f.uid === m.uid)
           return (
-            <div className="memrow" key={m.uid} data-uid={m.uid}>
+            <div className={`memrow${self ? '' : ' wide'}`} key={m.uid} data-uid={m.uid}>
               <PersonCircle name={m.name} color={personIndex(m.color as never)} glyph={m.glyph as never} size={36} />
               <div className="tx">
                 <b>{self ? `${m.name} (you)` : m.name}</b>

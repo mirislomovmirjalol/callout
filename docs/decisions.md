@@ -11,10 +11,10 @@ whether its reason still holds.
 - **Cost:** slightly more delay than a native app, and no push-to-talk inside a game without a helper.
 - **Instead of:** a desktop app. It could be faster, but would not run where we need it.
 
-### No accounts
+### Accounts are optional, and only on the Cloudflare Worker
 
-- **Why:** the users are a few friends who know each other. A link and a nickname are enough, and a space can have a password.
-- **Cost:** nothing proves who someone is, and volume settings are tied to the nickname.
+- **Why:** a link and a nickname are enough for a night, so guests always join with just a name. An account adds what a link cannot: squads that stay (with members and chat), friends and who is online, and signing a club PC in by scanning a QR with your phone.
+- **Cost:** a D1 database and an extra surface to secure. The Go server has none of it; the web app hides every account control when `/api/config` is missing. Without an account nothing proves who someone is, and volume settings are tied to the nickname. See `cloud/README.md`.
 
 ### Voice activation by default, push-to-talk optional
 

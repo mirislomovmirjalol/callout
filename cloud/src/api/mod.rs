@@ -1,4 +1,4 @@
-//! `/api/*`: accounts. Routes are listed in docs/accounts.md.
+//! `/api/*`: accounts. The flows are described in cloud/README.md.
 
 mod auth;
 mod devices;
