@@ -302,12 +302,14 @@ impl Space {
         use crate::perm::Role;
         let db = self.db()?;
         let mut roles_moved = false;
+        let mut removed_ids: Vec<String> = Vec::new();
         for ws in self.state.get_websockets() {
             let Some(mut att) = ws.deserialize_attachment::<Attachment>().ok().flatten() else { continue };
             let Some(mut m) = att.member.clone() else { continue };
             let Some(acct) = m.acct.clone() else { continue };
             match crate::api::squads::membership(&db, squad_id, &acct.uid).await? {
                 None => {
+                    removed_ids.push(m.id().to_string());
                     let _ = ws.send_with_str(r#"{"t":"kicked"}"#);
                     let _ = ws.close(Some(4403), Some("removed"));
                 }
@@ -324,8 +326,12 @@ impl Space {
                 }
             }
         }
-        if roles_moved {
-            let (sockets, members) = self.load_members();
+        if roles_moved || !removed_ids.is_empty() {
+            // A socket we closed ourselves is no longer listed when its close event arrives, so announce the
+            // departure here.
+            let (sockets, mut members) = self.load_members();
+            let sockets: Vec<_> = sockets.into_iter().filter(|(_, id)| !removed_ids.contains(id)).collect();
+            members.retain(|m| !removed_ids.contains(&m.id().to_string()));
             let meta = self.load_meta().await;
             let model = Model::new(meta, Chat::default(), members);
             let snap = serde_json::json!({ "t": "space", "channels": model.snapshot() }).to_string();
@@ -581,7 +587,7 @@ impl Space {
     }
 
     async fn on_gone(&self, ws: &WebSocket) -> Result<()> {
-        let att = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
+                let att = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
         if let Some(phone) = att.phone {
             // A phone left: tell its PC (if it is still here and still has the deck open).
             let _ = ws.serialize_attachment(Attachment::default());

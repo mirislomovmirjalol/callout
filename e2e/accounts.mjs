@@ -242,10 +242,98 @@ try {
   }
 
   await squadsAndRooms();
+  await friendsAndPresence();
 } finally {
   server.stop();
 }
 
+
+async function friendsAndPresence() {
+  const person = async (id, name) => { const c = mk(id, IPHONE); const r = await signUp(c, id, name); c.uid = r.json.user; return c; };
+  const [al, bo, ca] = [await person('fr-al', 'Alice'), await person('fr-bo', 'Bob'), await person('fr-ca', 'Carol')];
+  const open = async (c) => { const w = ws(BASE, '/api/ws', c.wsHeaders()); await w.opened; return w; };
+  const pres = (w, uid, pred = () => true) => w.wait((m) => m.t === 'presence' && m.uid === uid && pred(m));
+
+  check('account socket needs a session', await ws(BASE, '/api/ws', { Origin: BASE }).opened.then(() => false, () => true));
+  check('account socket refuses a foreign page', await ws(BASE, '/api/ws', { ...al.wsHeaders(), Origin: 'https://evil.example' }).opened.then(() => false, () => true));
+  const wa = await open(al), wb = await open(bo);
+  check('account socket greets with an empty roster', (await wa.wait((m) => m.t === 'hello'))?.friends.length === 0);
+
+  // add by code
+  const code = (await bo.post('/api/friends/code')).json.code;
+  check('friend code', typeof code === 'string' && code.length === 12);
+  check('look up a code shows who it is', (await al.get(`/api/friends/lookup?code=${code}`)).json?.name === 'Bob');
+  check('cannot friend yourself', (await bo.post('/api/friends/request', { code })).status === 400);
+  check('a stranger without code or shared squad is refused', (await ca.post('/api/friends/request', { uid: al.uid })).json?.error === 'no_shared_squad');
+  check('a wrong code finds nobody', (await al.post('/api/friends/request', { code: 'nope' })).status === 404);
+  const rq = await al.post('/api/friends/request', { code });
+  check('request by code', rq.json?.status === 'out');
+  const note = await wb.wait((m) => m.t === 'friend' && m.ev === 'request');
+  check('the other side is notified on its socket', note?.uid === al.uid && note.name === 'Alice');
+  check('lists show incoming and outgoing', (await bo.get('/api/friends')).json.incoming[0]?.uid === al.uid && (await al.get('/api/friends')).json.outgoing[0]?.uid === bo.uid);
+  check('accepting needs a request addressed to you', (await al.post('/api/friends/accept', { uid: bo.uid })).status === 404);
+  const before = wa.events.length;
+  check('accept', (await bo.post('/api/friends/accept', { uid: al.uid })).json?.status === 'friend');
+  check('the requester is told it was accepted', !!(await wa.wait((m) => m.t === 'friend' && m.ev === 'accepted')));
+  check('new friends see each other online right away', (await pres(wa, bo.uid))?.online === true && (await pres(wb, al.uid))?.online === true);
+
+  // presence follows rooms, invisibility, and the socket
+  const squad = (await al.post('/api/squads', { name: 'Friends Room' })).json;
+  const room = ws(BASE, `/ws?space=${squad.room}`, al.wsHeaders());
+  await room.opened; room.send({ t: 'join', space: squad.room, name: 'Alice' });
+  const p1 = await pres(wb, al.uid, (m) => m.squad);
+  check('friends see which squad room I am in', p1?.squad?.id === squad.id && p1.squad.name === 'Friends Room', JSON.stringify(p1));
+  room.close();
+  check('and when I leave it', !!(await pres(wb, al.uid, (m) => m.online && m.squad === null)));
+  await al.patch('/api/me', { invisible: true });
+  check('invisible: friends see me offline', !!(await pres(wb, al.uid, (m) => m.online === false)));
+  const wb2 = await open(bo);
+  const hello = await wb2.wait((m) => m.t === 'hello');
+  check('a fresh friend socket does not reveal an invisible friend', hello.friends.find((f) => f.uid === al.uid)?.online === false);
+  wb2.close();
+  check('I still see my friends while invisible', (await wa.wait((m) => m.t === 'invisible'))?.on === true);
+  await al.patch('/api/me', { invisible: false });
+  check('visible again', !!(await pres(wb, al.uid, (m) => m.online === true)));
+  const wcc = await open(ca);
+  await sleep(300);
+  check('a non-friend receives no presence', !wcc.events.some((m) => m.t === 'presence'));
+  wcc.close();
+  wa.close();
+  check('closing the socket shows me offline', !!(await pres(wb, al.uid, (m) => m.online === false)));
+  const wa2 = await open(al);
+  const h2 = await wa2.wait((m) => m.t === 'hello');
+  check('roster on connect lists friends with their state', h2.friends.length === 1 && h2.friends[0].uid === bo.uid && h2.friends[0].online === true);
+  check('and the friend sees me come back', !!(await pres(wb, al.uid, (m) => m.online === true)));
+
+  // friends by shared squad, blocking
+  const inv = (await al.post(`/api/squads/${squad.id}/invite`)).json.invite;
+  await ca.post('/api/squads/join', { code: inv });
+  check('people in the same squad can add each other by id', (await ca.post('/api/friends/request', { uid: al.uid })).json?.status === 'out');
+  check('block removes the request and hides me', (await al.post('/api/friends/block', { uid: ca.uid })).status === 200 && (await ca.get('/api/friends')).json.outgoing.length === 0);
+  check('a blocked person cannot find me or ask again', (await ca.post('/api/friends/request', { uid: al.uid })).status === 404);
+  check('I must unblock before asking them', (await al.post('/api/friends/request', { uid: ca.uid })).json?.error === 'unblock_first');
+  check('blocked list', (await al.get('/api/friends')).json.blocked[0]?.uid === ca.uid);
+  await al.post('/api/friends/unblock', { uid: ca.uid });
+  check('unblock', (await al.get('/api/friends')).json.blocked.length === 0);
+  check('block a friend: friendship ends and presence stops', (await bo.post('/api/friends/block', { uid: al.uid })).status === 200 && !!(await pres(wa2, bo.uid, (m) => m.online === false)) && (await al.get('/api/friends')).json.friends.length === 0);
+  await bo.post('/api/friends/unblock', { uid: al.uid });
+  await al.post('/api/friends/request', { code });
+  await bo.post('/api/friends/accept', { uid: al.uid });
+  check('friends again after unblocking and a new request', (await al.get('/api/friends')).json.friends.length === 1);
+  check('remove a friend', (await al.post('/api/friends/remove', { uid: bo.uid })).status === 200 && (await bo.get('/api/friends')).json.friends.length === 0);
+  const wrongNew = await ca.post('/api/friends/accept', { uid: bo.uid });
+  check('accepting a request nobody made fails', wrongNew.status === 404);
+
+  // remote sign-out closes the account socket
+  const phone2 = mk('fr-al2', IPHONE);
+  await signUp(phone2, 'fr-al', 'Alice');
+  const w2 = await open(phone2);
+  await w2.wait((m) => m.t === 'hello');
+  const dev = (await phone2.get('/api/me')).json.device.id;
+  await al.post('/api/devices/revoke', { id: dev });
+  check('signing a device out closes its account socket', !!(await w2.wait((m) => m.t === 'signed_out')));
+  wa2.close(); wb.close(); w2.close();
+}
 
 async function squadsAndRooms() {
   const person = async (id, name) => { const c = mk(id, IPHONE); const r = await signUp(c, id, name); c.uid = r.json.user; return c; };
@@ -315,7 +403,7 @@ async function squadsAndRooms() {
   check('the guest is no longer a member', (await bob.get(`/api/squads/${sq.id}`)).status === 404);
   const re = await enter(bob, sq.room, 'Bob');
   check('and cannot come back into the room', re.first?.code === 'not_member');
-  const gone = await h.w.wait((m) => m.t === 'space' && !peersOf(m).some((p) => p.name === 'Bob'));
+  const gone = await h.w.wait((m) => m.t === 'space' && !peersOf(m).some((p) => p.name === 'Bob') && h.w.events.indexOf(m) > h.w.events.findIndex((x) => x.t === 'space' && peersOf(x).some((p) => p.name === 'Bob')));
   check('the host sees the guest leave', !!gone);
   h.w.send({ t: 'kick', to: peersOf(h.first).find((p) => p.name === 'Hosty').id });
   check('the host cannot remove themselves', (await h.w.wait((m) => m.t === 'error'))?.code === 'bad_request');

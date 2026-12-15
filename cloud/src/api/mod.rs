@@ -2,6 +2,7 @@
 
 mod auth;
 mod devices;
+mod friends;
 mod qr;
 pub mod squads;
 pub mod session;
@@ -156,6 +157,15 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
         (Method::Get, ["qr", "info"]) => qr::info(ctx).await,
         (Method::Post, ["qr", "approve"]) => qr::approve(ctx).await,
         (Method::Post, ["qr", "deny"]) => qr::deny(ctx).await,
+        (Method::Get, ["ws"]) => friends::account_ws(ctx).await,
+        (Method::Get, ["friends"]) => friends::list(ctx).await,
+        (Method::Post, ["friends", "code"]) => friends::new_code(ctx).await,
+        (Method::Get, ["friends", "lookup"]) => friends::lookup(ctx).await,
+        (Method::Post, ["friends", "request"]) => friends::request(ctx).await,
+        (Method::Post, ["friends", "accept"]) => friends::accept(ctx).await,
+        (Method::Post, ["friends", "remove"]) => friends::remove(ctx).await,
+        (Method::Post, ["friends", "block"]) => friends::block(ctx).await,
+        (Method::Post, ["friends", "unblock"]) => friends::unblock(ctx).await,
         (Method::Post, ["squads"]) => squads::create(ctx).await,
         (Method::Get, ["squads"]) => squads::list(ctx).await,
         (Method::Get, ["squads", "invite"]) => squads::preview(ctx).await,
