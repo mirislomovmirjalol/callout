@@ -235,7 +235,7 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
   .rcard .rn { left: 54px; top: 15px; font-size: 18px; }
   .rcard .rs { left: 54px; top: 42px; }
   .rcard canvas { height: 46px; }
-  .chips { padding: 10px 4px 2px 12px; }
+  .chips { padding: 10px 28px 2px 12px; margin-right: 4px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
   .actions { padding: 10px 4px max(12px, env(safe-area-inset-bottom)) 12px; gap: 10px; }
   .big { height: 88px; border-radius: 26px; padding: 14px 16px; }
   .rright { order: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
