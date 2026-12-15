@@ -97,7 +97,7 @@ try {
   const phone = ph.page;
   check('the phone pairs and shows the room', await until(async () => (await link(phone)) === 'open' && (await phone.evaluate(() => !!window.__deck.view().state))));
   check('the PC sees one phone connected', await until(() => pc.page.evaluate(() => window.__callout.deck.state().phones.length === 1)));
-  check('the PC panel shows the connected phone', await tray.getByText('Phone connected').isVisible());
+  check('the PC panel shows the connected phone', await until(() => tray.getByText('Phone connected').isVisible()));
   const stored = await phone.evaluate((s) => localStorage.getItem(`callout.deck.${s}`), space);
   check('the phone keeps a long token', typeof stored === 'string' && stored.length >= 20, String(stored?.length));
   check('the used code is gone from the address bar', new URL(phone.url()).pathname === `/d/${space}`, phone.url());
@@ -105,12 +105,12 @@ try {
   await shot(pc.page, 'pc-pair-tray');
   await pc.page.keyboard.press('Escape'); // the tray is modal; the phones stay paired when it closes
   check('closing the tray keeps the phone connected', (await sleep(300), await phone.evaluate(() => window.__deck.view().link)) === 'open');
-  check('Room lists both people', (await phone.locator('.person').count()) === 2);
+  check('Room lists both people', await until(async () => (await phone.locator('.person').count()) === 2));
 
   // ---- mute from the phone acts on the PC
   await phone.getByRole('button', { name: /^Mute/ }).click();
   check('mute from the phone mutes the PC', await until(() => pc.page.evaluate(() => window.__callout.deck.me().muted)));
-  check('the phone shows Muted', await phone.locator('.big.on', { hasText: 'Muted' }).isVisible());
+  check('the phone shows Muted', await until(() => phone.locator('.big.on', { hasText: 'Muted' }).isVisible()));
   await phone.getByRole('button', { name: /^Deafen/ }).click();
   check('deafen from the phone deafens the PC', await until(() => pc.page.evaluate(() => window.__callout.deck.me().deafened)));
   await shot(phone, 'room-muted');
@@ -134,13 +134,13 @@ try {
   await phone.getByLabel('Message').fill('Hello from the phone');
   await phone.getByRole('button', { name: 'Send' }).click();
   check('chat from the phone reaches the room', await until(async () => (await bea.page.evaluate(() => window.__callout.chat().map((m) => `${m.name}: ${m.text}`))).includes('Anna: Hello from the phone')));
-  check('the phone shows its own message', await phone.locator('.mt', { hasText: 'Hello from the phone' }).isVisible());
+  check('the phone shows its own message', await until(() => phone.locator('.mt', { hasText: 'Hello from the phone' }).isVisible()));
   await phone.getByRole('tab', { name: 'Room' }).click();
   await bea.page.locator('#chat-input').fill('Reply from Bea');
   await bea.page.locator('#chat-input').press('Enter');
   check('the Chat tab counts the unread message', await until(() => phone.locator('.tab .cnt').first().isVisible()));
   await phone.getByRole('tab', { name: /Chat/ }).click();
-  check('chat from the room shows on the phone', await phone.locator('.mt', { hasText: 'Reply from Bea' }).isVisible());
+  check('chat from the room shows on the phone', await until(() => phone.locator('.mt', { hasText: 'Reply from Bea' }).isVisible()));
   await shot(phone, 'chat-portrait');
 
   // ---- sounds
@@ -159,7 +159,7 @@ try {
   const vb = await vol.boundingBox();
   await phone.mouse.click(vb.x + vb.width * 0.4, vb.y + vb.height / 2);
   check('overall volume from the phone reaches the PC', await until(() => pc.page.evaluate(() => Math.abs(window.__callout.deck.me().volume - 40) <= 4)), String(await pc.page.evaluate(() => window.__callout.deck.me().volume)));
-  check('the mic meter is on screen', await phone.getByRole('meter', { name: 'Mic level' }).isVisible());
+  check('the mic meter is on screen', await until(() => phone.getByRole('meter', { name: 'Mic level' }).isVisible()));
   await shot(phone, 'audio-portrait');
 
   // ---- volume of a person
@@ -212,7 +212,7 @@ try {
   // ---- a used code does not work again
   const second = await openPhone(browser, `${BASE_URL}/d/${space}/${code1}`);
   check('a used code is refused as expired', await until(async () => (await gone(second.page)) === 'expired'));
-  check('the phone says the code has expired', await second.page.getByText('This code has expired').isVisible());
+  check('the phone says the code has expired', await until(() => second.page.getByText('This code has expired').isVisible()));
   await shot(second.page, 'expired');
   await second.ctx.close();
 
@@ -250,7 +250,7 @@ try {
   // ---- Disconnect on the PC
   await tray.getByRole('button', { name: 'Disconnect' }).first().click();
   check('Disconnect sends the phone away', await until(async () => (await gone(phone)) === 'disconnected'));
-  check('the phone says it was disconnected', await phone.getByText('Disconnected by the PC').isVisible());
+  check('the phone says it was disconnected', await until(() => phone.getByText('Disconnected by the PC').isVisible()));
   await shot(phone, 'disconnected');
   check('both phones are gone from the PC', await until(() => pc.page.evaluate(() => window.__callout.deck.state().phones.length === 0)));
   const tok = await phone.evaluate((s) => localStorage.getItem(`callout.deck.${s}`), space);
@@ -270,7 +270,7 @@ try {
   await pc.page.getByRole('button', { name: 'Leave' }).click();
   check('when the PC leaves the phone shows PC gone', await until(async () => (await gone(again.page)) === 'pc', 12_000));
   await shot(again.page, 'pc-gone');
-  check('the phone says the PC went away', await again.page.getByText('Your PC went away').isVisible());
+  check('the phone says the PC went away', await until(() => again.page.getByText('Your PC went away').isVisible()));
 } finally {
   await browser.close();
 }
