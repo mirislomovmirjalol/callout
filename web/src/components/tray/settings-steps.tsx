@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { AppearanceSection, MicSection, NoiseSection, OutputSection, OverlaySection, PttSection, ShortcutsSection, SoundsSection, VoiceSection } from '@/components/settings-sections'
 import { Row } from '@/components/tray/ui'
 import type { StepDef } from '@/components/tray/step-types'
-import { tray, type StepName } from '@/components/tray/tray-store'
+import { tray, trayState, type StepName } from '@/components/tray/tray-store'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
 import { isOverlaySupported } from '@/overlay/controller'
 import { useSetting } from '@/lib/settings'
@@ -44,7 +44,8 @@ function LabBody() {
 function ClubBody() {
   const done = () => {
     setClubCheckDone()
-    tray.back()
+    if (trayState.get().depth > 1) tray.back()
+    else tray.close()
   }
   return (
     <Suspense fallback={null}>

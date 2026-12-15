@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { OPEN, RESIZE, Spring, clamp, lerp, reducedMotion } from '@/lib/spring'
-import { STEPS } from './steps'
+import type { StepDef } from './step-types'
 import { registerTray, trayState, type CloseOptions, type OpenOptions, type StepName, type StepParams } from './tray-store'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
@@ -11,6 +11,15 @@ interface Entry {
   key: number
   name: StepName
   params: StepParams
+}
+
+type Steps = Record<StepName, StepDef>
+let STEPS: Steps | null = null
+let loading: Promise<Steps> | null = null
+/** The step bodies pull in the call code, so they load on first use (or when the page is idle). */
+export function loadSteps(): Promise<Steps> {
+  loading ??= import('./steps').then((m) => (STEPS = m.STEPS))
+  return loading
 }
 
 const isDesktop = () => window.innerWidth >= 900
@@ -178,6 +187,11 @@ export function TrayHost() {
   /* ---- controller ---- */
   const ctl = useRef({
     open(name: StepName, params: StepParams = {}, opts: OpenOptions = {}) {
+      if (!STEPS) {
+        const anchor = opts.anchor
+        void loadSteps().then(() => ctl.current.open(name, params, { anchor }))
+        return
+      }
       const st = s.current
       if (st.open && !st.closing) {
         ctl.current.go(name, params, true)
@@ -200,6 +214,7 @@ export function TrayHost() {
     },
     go(name: StepName | null, params: StepParams = {}, reset = false, back = false) {
       const st = s.current
+      if (!STEPS) return
       if (!st.open) {
         if (name) ctl.current.open(name, params)
         return
@@ -294,7 +309,7 @@ export function TrayHost() {
     lastKey.current = cur.key
     const e = el.current
     if (!e) return
-    const step = STEPS[cur.name]
+    const step = STEPS![cur.name]
     const title = step.title(cur.params)
     const multi = st.stack.length > 1
     if (st.fresh) {
@@ -476,7 +491,7 @@ export function TrayHost() {
         </div>
         <div className="t-stage" ref={stage}>
           {entries.map((en) => {
-            const step = STEPS[en.name]
+            const step = STEPS![en.name]
             const Body = step.Body
             return (
               <div

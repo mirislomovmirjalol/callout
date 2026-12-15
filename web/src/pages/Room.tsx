@@ -1,109 +1,195 @@
-import { AnimatePresence, m } from 'motion/react'
-import { Link2 } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ChannelList } from '@/components/ChannelList'
-import { ChannelSwitcher } from '@/components/ChannelSwitcher'
-import { CHAT_INPUT_ID, ChatPanel } from '@/components/ChatPanel'
-import { ClubCheckCard } from '@/components/ClubCheckCard'
-import { ControlBar } from '@/components/ControlBar'
-import { ReconnectBanner } from '@/components/ReconnectBanner'
-import { RoomHeader } from '@/components/RoomHeader'
-import { PeerRow, SelfRow } from '@/components/RosterRows'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { useClubCheckDone } from '@/hooks/use-onboarding'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChatColumn, focusChat } from '@/components/ChatColumn'
+import { Dock } from '@/components/Dock'
+import { Icon } from '@/components/Icon'
+import { PersonCircle } from '@/components/PersonCircle'
+import { RoomHeader } from '@/components/RoomCard'
+import { VoiceLine } from '@/components/VoiceLine'
+import { tray } from '@/components/tray/tray-store'
+import { useClubCheckDone, setClubCheckDone } from '@/hooks/use-onboarding'
 import { useHotkeys } from '@/hooks/use-hotkeys'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import '@/lib/debug'
-import { setChatVisible, useUnread } from '@/lib/chat'
-import { enter, exit, move } from '@/lib/motion'
-import { createChannel, moveToChannel, sessionStore } from '@/lib/session'
-import { toggleDeafen, toggleMute } from '@/lib/session'
+import { fromDb, useStoreLevel } from '@/lib/level'
+import { CHANNEL_CAPACITY } from '@/lib/limits'
+import { moveToChannel, toggleDeafen, toggleMute } from '@/lib/session'
+import { levelStore, sessionStore } from '@/lib/session-state'
+import { RESIZE, Spring, reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
-import { sameList, useRenderProbe, useSelect } from '@/lib/ui-store'
-import { cn } from '@/lib/utils'
+import { takeTravel, flyIn } from '@/lib/travel'
+import { sameFields, sameList, useRenderProbe, useSelect } from '@/lib/ui-store'
 
-const SettingsDialog = lazy(() => import('@/components/SettingsDialog').then((m) => ({ default: m.SettingsDialog })))
-const InviteSheet = lazy(() => import('@/components/InviteSheet').then((m) => ({ default: m.InviteSheet })))
-const ShortcutsDialog = lazy(() => import('@/components/Shortcuts').then((m) => ({ default: m.ShortcutsDialog })))
+/** Circle size: 84 on a phone, 96 in between, 112 on desktop (matches --ps). */
+function usePs() {
+  const phone = useMediaQuery('(max-width: 640px)')
+  const desk = useMediaQuery('(min-width: 900px)')
+  return phone ? 84 : desk ? 112 : 96
+}
 
-function Connection() {
-  const socket = useStore(sessionStore, (s) => s.socket)
-  return <AnimatePresence>{socket === 'reconnecting' && <ReconnectBanner key="reconnecting" />}</AnimatePresence>
+const openPerson = (e: React.MouseEvent<HTMLButtonElement>, id: string) =>
+  tray.open('person', { id }, { anchor: e.currentTarget.querySelector<HTMLElement>('.pc') })
+
+function Self({ ps }: { ps: number }) {
+  const v = useSelect(
+    sessionStore,
+    (s) => ({
+      name: s.name,
+      color: s.channels.flatMap((c) => c.members).find((m) => m.id === s.selfId)?.color ?? 0,
+      muted: s.muted,
+      deafened: s.deafened,
+      speaking: s.localSpeaking,
+      transmitting: s.transmitting,
+    }),
+    sameFields,
+  )
+  const level = useStoreLevel(levelStore, (s) => fromDb(s.level), 'self')
+  const off = v.muted || v.deafened
+  const sub = v.deafened ? 'Deafened' : v.muted ? 'Muted' : ''
+  return (
+    <button type="button" className="person" data-p="self" data-self="1" aria-label={`You${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, 'self')}>
+      <PersonCircle name={v.name} color={v.color} size={ps} live={v.speaking && v.transmitting && !off} level={level} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
+      <span className="nm">You</span>
+      {sub && <span className="sub">{sub}</span>}
+    </button>
+  )
+}
+
+function Peer({ id, ps }: { id: string; ps: number }) {
+  const v = useSelect(
+    sessionStore,
+    (s) => {
+      const p = s.peers.find((x) => x.id === id)
+      return p
+        ? { name: p.name, color: p.color, muted: p.muted, deafened: p.deafened, away: p.away, speaking: p.speaking, weak: p.delayMs !== null && p.delayMs >= 150, link: p.connectionState }
+        : null
+    },
+    (a, b) => (a === null || b === null ? a === b : sameFields(a, b)),
+  )
+  const level = useStoreLevel(sessionStore, (s) => s.peers.find((p) => p.id === id)?.level ?? 0, id)
+  if (!v) return null
+  const sub = v.deafened ? 'Deafened' : v.muted ? 'Muted' : v.weak ? 'Weak connection' : v.away ? 'Away' : v.link === 'disconnected' || v.link === 'failed' ? 'Reconnecting' : ''
+  return (
+    <button type="button" className="person" data-p={id} aria-label={`${v.name}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, id)}>
+      <PersonCircle name={v.name} color={v.color} size={ps} live={v.speaking && !v.muted && !v.deafened} level={level} dim={v.away} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
+      <span className="nm">{v.name}</span>
+      {sub && <span className="sub">{sub}</span>}
+    </button>
+  )
+}
+
+/** People as circles in a centred, wrapping grid. Rows are balanced: four people are 2 and 2, never 3 and 1. */
+function People() {
+  const ids = useSelect(sessionStore, (s) => s.peers.map((p) => p.id), sameList)
+  const ps = usePs()
+  const grid = useRef<HTMLDivElement>(null)
+  const [cols, setCols] = useState(Math.min(3, ids.length + 1))
+  const n = ids.length + 1
+  const rects = useRef(new Map<string, DOMRect>())
+
+  useLayoutEffect(() => {
+    const el = grid.current
+    const col = el?.parentElement
+    if (!el || !col) return
+    const calc = () => {
+      const gap = window.innerWidth >= 900 ? 40 : 32
+      const fit = Math.max(1, Math.floor((col.clientWidth + gap) / (ps + gap)))
+      const rows = Math.ceil(n / fit)
+      setCols(Math.ceil(n / rows))
+    }
+    calc()
+    const ro = new ResizeObserver(calc)
+    ro.observe(col)
+    return () => ro.disconnect()
+  }, [n, ps])
+
+  // People arriving or leaving: the others glide to their new places, the newcomer rises into view.
+  const known = useRef<Set<string> | null>(null)
+  useLayoutEffect(() => {
+    const el = grid.current
+    if (!el) return
+    const now = new Map<string, DOMRect>()
+    el.querySelectorAll<HTMLElement>('.person').forEach((p) => now.set(p.dataset.p!, p.getBoundingClientRect()))
+    const before = rects.current
+    if (known.current && !reducedMotion()) {
+      el.querySelectorAll<HTMLElement>('.person').forEach((p) => {
+        const id = p.dataset.p!
+        const a = before.get(id)
+        const b = now.get(id)!
+        if (!a) {
+          if (known.current?.has(id)) return
+          const sp = new Spring(1, { ...RESIZE, eps: 0.0008 })
+          sp.on = (v) => {
+            p.style.opacity = String(1 - v)
+            p.style.transform = v ? `translateY(${20 * v}px) scale(${1 - 0.18 * v})` : ''
+          }
+          sp.on(1)
+          void sp.to(0).then(() => {
+            p.style.opacity = ''
+          })
+          return
+        }
+        const dx = a.left - b.left
+        const dy = a.top - b.top
+        if (!dx && !dy) return
+        const sp = new Spring(1, { ...RESIZE, eps: 0.0008 })
+        sp.on = (v) => (p.style.transform = v ? `translate(${dx * v}px,${dy * v}px)` : '')
+        void sp.to(0)
+      })
+    }
+    rects.current = now
+    known.current = new Set(now.keys())
+  }, [ids.join(','), cols])
+
+  return (
+    <div ref={grid} className="people" role="group" aria-label="People in this room" style={{ '--cols': cols, '--ps': `${ps}px` } as React.CSSProperties}>
+      {ids.map((id) => (
+        <Peer key={id} id={id} ps={ps} />
+      ))}
+      <Self ps={ps} />
+    </div>
+  )
 }
 
 /** Shown after a short beat so it never flashes while the first connections come up. */
-function EmptyChannel({ onInvite }: { onInvite: () => void }) {
+function Alone() {
   const name = useStore(sessionStore, (s) => s.channels.find((c) => c.id === s.channel)?.name ?? 'this channel')
+  const none = useStore(sessionStore, (s) => s.peers.length === 0)
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setLate(true), 600)
+    return () => window.clearTimeout(t)
+  }, [])
+  if (!none || !late) return null
+  const space = sessionStore.get().space
   return (
-    <m.div
-      key="empty"
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0, transition: { ...enter, delay: 0.5 } }}
-      exit={{ opacity: 0, transition: exit }}
-      className="mt-2 flex flex-wrap items-center gap-3 rounded-row border border-dashed border-input px-4 py-3.5"
-    >
-      <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <p className="min-w-0 flex-1 text-sm leading-snug text-muted-foreground">
-        <span className="font-medium text-foreground">Just you in {name}.</span> Send the invite link to your squad.
-      </p>
-      <button
-        type="button"
-        onClick={onInvite}
-        className="h-9 shrink-0 cursor-pointer rounded-control bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:opacity-85"
-      >
+    <div className="alone">
+      <span>
+        <b>Just you in {name}.</b> Send the invite link to your squad.
+      </span>
+      <button type="button" className="pill-btn" onClick={() => tray.open('invite', { space, locked: sessionStore.get().locked })}>
         Show QR code
       </button>
-    </m.div>
+    </div>
   )
 }
 
-function Roster({ onInvite }: { onInvite: () => void }) {
-  useRenderProbe('Roster')
-  const channel = useStore(sessionStore, (s) => s.channel)
-  const ids = useSelect(sessionStore, (s) => s.peers.map((p) => p.id), sameList)
-  const channelName = useStore(sessionStore, (s) => s.channels.find((c) => c.id === s.channel)?.name)
-  const clubDone = useClubCheckDone()
-  const mounted = useRef(false)
-  useEffect(() => {
-    mounted.current = true
-  }, [])
-  // Moving channel swaps the whole roster: fade the new one in. First paint is handled by the page transition.
-  const swap = mounted.current
-
+function ClubNudge() {
+  const done = useClubCheckDone()
+  if (done) return null
   return (
-    <>
-      <h2 className="sr-only">People in {channelName}</h2>
-      {!clubDone && <ClubCheckCard />}
-      <m.ul
-        key={channel}
-        initial={swap ? { opacity: 0, y: 6 } : false}
-        animate={{ opacity: 1, y: 0, transition: enter }}
-        className="relative flex flex-col gap-1.5"
-      >
-        <m.li layout="position" transition={move}>
-          <SelfRow />
-        </m.li>
-        <AnimatePresence initial={false} mode="popLayout">
-          {ids.map((id) => (
-            <m.li
-              key={id}
-              layout="position"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0, transition: enter }}
-              exit={{ opacity: 0, transition: exit }}
-              transition={move}
-            >
-              <PeerRow id={id} />
-            </m.li>
-          ))}
-        </AnimatePresence>
-      </m.ul>
-      <AnimatePresence>{ids.length === 0 && <EmptyChannel onInvite={onInvite} />}</AnimatePresence>
-    </>
+    <div className="nudge">
+      <p>
+        <b>Loud room?</b> <span>A 10-second check sets your mic gate.</span>
+      </p>
+      <button type="button" className="pill-btn" onClick={() => tray.open('clubcheck')}>
+        Start the check
+      </button>
+      <button type="button" className="x" aria-label="Dismiss" onClick={setClubCheckDone}>
+        <Icon name="x" size={18} stroke={2} />
+      </button>
+    </div>
   )
 }
-
-type Tab = 'people' | 'chat'
 
 export function Room() {
   useRenderProbe('Room')
@@ -111,27 +197,8 @@ export function Room() {
   const locked = useStore(sessionStore, (s) => s.locked)
   const channels = useStore(sessionStore, (s) => s.channels)
   const channel = useStore(sessionStore, (s) => s.channel)
-  const selfId = useStore(sessionStore, (s) => s.selfId)
   const online = useStore(sessionStore, (s) => s.socket === 'open')
-  const unread = useUnread()
-  const wide = useMediaQuery('(min-width: 1100px)')
-  const medium = useMediaQuery('(min-width: 640px)')
-  const [tab, setTab] = useState<Tab>('people')
-  const [drawer, setDrawer] = useState(false)
-  const [invite, setInvite] = useState(false)
-  const [settings, setSettings] = useState(false)
-  const [shortcuts, setShortcuts] = useState(false)
-  const [opened, setOpened] = useState({ invite: false, settings: false, shortcuts: false })
-  const open = (key: keyof typeof opened, set: (v: boolean) => void) => {
-    setOpened((o) => ({ ...o, [key]: true }))
-    set(true)
-  }
-
-  const chatVisible = wide || (medium ? drawer : tab === 'chat')
-  useEffect(() => {
-    setChatVisible(chatVisible)
-    return () => setChatVisible(false)
-  }, [chatVisible])
+  const view = useRef<HTMLElement>(null)
 
   useEffect(() => {
     document.title = `${space} · Callout`
@@ -140,29 +207,36 @@ export function Room() {
     }
   }, [space])
 
-  const focusChat = useCallback(() => {
-    if (!wide) {
-      if (medium) setDrawer(true)
-      else setTab('chat')
-    }
-    // The panel may only just have been mounted.
-    window.requestAnimationFrame(() => document.getElementById(CHAT_INPUT_ID)?.focus())
-  }, [wide, medium])
-
-  const leaveChat = useCallback(() => {
-    if (!wide && medium) setDrawer(false)
-    else if (!wide) setTab('people')
-  }, [wide, medium])
+  // The card you tapped travels here and becomes the header.
+  useLayoutEffect(() => {
+    const t = takeTravel(sessionStore.get().space, ['home', 'header', 'flip'])
+    const root = view.current
+    if (!t || !root) return
+    const hdr = root.querySelector<HTMLElement>('.rcard.hdr')
+    const dock = document.querySelector<HTMLElement>('.dockwrap')
+    const people = [...root.querySelectorAll<HTMLElement>('.person')]
+    if (!hdr) return
+    hdr.style.visibility = 'hidden'
+    people.forEach((p) => p.querySelectorAll<HTMLElement>('.pc,.nm,.sub').forEach((n) => (n.style.opacity = '0')))
+    if (dock) dock.style.opacity = '0'
+    const raf = requestAnimationFrame(() => {
+      people.forEach((p) => p.querySelectorAll<HTMLElement>('.pc,.nm,.sub').forEach((n) => (n.style.opacity = '')))
+      void flyIn(t, { hdr, people: [...root.querySelectorAll<HTMLElement>('.person')], dock })
+    })
+    return () => cancelAnimationFrame(raf)
+    // once, when the room first appears
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useHotkeys(
     {
       m: toggleMute,
       d: toggleDeafen,
       t: focusChat,
-      '?': () => open('shortcuts', setShortcuts),
-      ...Object.fromEntries(
-        channels.slice(0, 9).map((c, i) => [String(i + 1), () => c.id !== channel && moveToChannel(c.id)]),
-      ),
+      c: () => document.querySelector<HTMLElement>('.dbtn[aria-label="Chat"]')?.click(),
+      s: () => tray.toggle('sounds'),
+      '?': () => tray.toggle('settings.keys'),
+      ...Object.fromEntries(channels.slice(0, 9).map((c, i) => [String(i + 1), () => c.id !== channel && moveToChannel(c.id)])),
     },
     ['?'],
   )
@@ -172,85 +246,40 @@ export function Room() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
       if (document.activeElement && document.activeElement !== document.body) return
-      if (document.querySelector('[data-slot="dialog-content"]')) return
+      if (document.querySelector('.tray.show')) return
       event.preventDefault()
       focusChat()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [focusChat])
+  }, [])
 
-  const nav = { channels, current: channel, selfId, canMove: online, onMove: moveToChannel, onCreate: createChannel }
-  const showInvite = () => open('invite', setInvite)
-
-  const roster = (
-    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
-      <Roster onInvite={showInvite} />
-    </div>
-  )
+  const pills = channels.map((c) => ({ id: c.id, name: c.name, count: c.members.length, active: c.id === channel, full: c.members.length >= CHANNEL_CAPACITY }))
 
   return (
-    <TooltipProvider>
-    <div className="flex h-dvh flex-col">
-      <RoomHeader onShare={showInvite} onShortcuts={() => open('shortcuts', setShortcuts)} onChat={medium && !wide ? () => setDrawer((v) => !v) : undefined} />
-      <Connection />
-
-      <div className="relative flex min-h-0 flex-1">
-        {medium && (
-          <aside className="w-60 shrink-0 overflow-y-auto border-r px-3 py-4">
-            <ChannelList {...nav} />
-          </aside>
-        )}
-
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!medium && (
-            <div className="shrink-0 px-3 pt-3">
-              <ChannelSwitcher {...nav} />
-              <div role="tablist" aria-label="Room view" className="mb-1 grid grid-cols-2 rounded-control bg-raised p-1">
-                {(['people', 'chat'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === t}
-                    onClick={() => setTab(t)}
-                    className={cn(
-                      'flex h-10 cursor-pointer items-center justify-center gap-2 rounded-sm text-sm font-semibold transition-colors',
-                      tab === t ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {t === 'people' ? 'People' : 'Chat'}
-                    {t === 'chat' && unread > 0 && (
-                      <span className={cn('grid min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold tabular-nums', tab === 'chat' ? 'bg-background text-foreground' : 'bg-bad text-background')}>
-                        {unread > 99 ? '99+' : unread}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {medium || tab === 'people' ? roster : <ChatPanel className="min-h-0 flex-1" onEscape={leaveChat} />}
-        </main>
-
-        {wide && <ChatPanel className="w-[22rem] shrink-0 border-l" onEscape={() => undefined} />}
-        {!wide && medium && drawer && (
-          <ChatPanel
-            className="absolute inset-y-0 right-0 z-20 w-[min(22rem,100%)] border-l shadow-lg"
-            onEscape={leaveChat}
-            onClose={() => setDrawer(false)}
-          />
-        )}
-      </div>
-
-      <ControlBar onSettings={() => open('settings', setSettings)} />
-
-      <Suspense fallback={null}>
-        {opened.invite && <InviteSheet open={invite} onOpenChange={setInvite} space={space} locked={locked} />}
-        {opened.settings && <SettingsDialog open={settings} onOpenChange={setSettings} />}
-        {opened.shortcuts && <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />}
-      </Suspense>
-    </div>
-    </TooltipProvider>
+    <>
+      <main ref={view} className="view pg-room" data-tray-inert aria-label="Room">
+        <div className="col">
+          <div className="hdr-slot">
+            <RoomHeader
+              space={space}
+              channels={pills.length ? pills : [{ id: 'lobby', name: 'Lobby', count: 0, active: true }]}
+              canMove={online}
+              onMove={moveToChannel}
+              onChannels={() => tray.open('channels')}
+              onNewChannel={() => tray.open('newchannel')}
+              onInvite={() => tray.open('invite', { space, locked })}
+            >
+              <VoiceLine />
+            </RoomHeader>
+          </div>
+          <ClubNudge />
+          <People />
+          <Alone />
+        </div>
+      </main>
+      <Dock />
+      <ChatColumn />
+    </>
   )
 }

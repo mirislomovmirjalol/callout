@@ -7,10 +7,12 @@ import { SETTINGS_STEPS } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, type StepName } from '@/components/tray/tray-store'
-import { Btn, PillSlider, Row, ToggleRow } from '@/components/tray/ui'
+import { Btn, PillSlider, Row, TextField, ToggleRow } from '@/components/tray/ui'
 import { roomLook, spaceTitle } from '@/lib/identity'
 import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/limits'
-import { finalizeSpace, navigate, sanitizeSpace, SPACE_RE } from '@/lib/router'
+import { enterSpace } from '@/lib/enter'
+import { finalizeSpace, sanitizeSpace, SPACE_RE } from '@/lib/router'
+import { captureCard } from '@/lib/travel'
 import { createChannel, moveToChannel, sendSound, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { setVolume, updateSettings, useSetting } from '@/lib/settings'
 import { SOUNDS, type SoundId } from '@/lib/soundboard'
@@ -244,31 +246,39 @@ function InviteBody({ space, locked }: { space: string; locked?: boolean }) {
 
 /* ------------------------------------------------------------------ new room, join */
 
+/** Asks for a name only when there is none yet, so creating and joining stay one step. */
+function NameField({ value, onChange, invalid }: { value: string; onChange: (v: string) => void; invalid: boolean }) {
+  return (
+    <div className="mt8">
+      <TextField label="Your name" placeholder="Your name" maxLength={24} autoComplete="nickname" invalid={invalid} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  )
+}
+
 function NewRoomBody() {
+  const nick = useSetting('nickname')
   const [text, setText] = useState('')
+  const [name, setName] = useState('')
+  const [need, setNeed] = useState(false)
+  const prev = useRef<HTMLDivElement>(null)
   const space = finalizeSpace(text)
   const ok = SPACE_RE.test(space)
+  const hasNick = nick.trim() !== ''
   const go = (e?: FormEvent) => {
     e?.preventDefault()
     if (!ok) return
-    tray.close({ done: () => navigate(`/r/${space}`) })
+    if (!hasNick && !name.trim()) return setNeed(true)
+    const card = prev.current?.querySelector<HTMLElement>('.rcard')
+    if (card) captureCard(card, space, 'flip')
+    if (enterSpace(space, hasNick ? undefined : name)) tray.close({ noFocus: true })
   }
   return (
     <form onSubmit={go}>
-      <div className="prev">{ok ? <HeaderPreview space={space} /> : <HeaderPreview space="new-room" placeholder />}</div>
-      <div className="field">
-        <input
-          type="text"
-          placeholder="Room name"
-          aria-label="Room name"
-          maxLength={40}
-          autoComplete="off"
-          autoCapitalize="none"
-          enterKeyHint="go"
-          value={text}
-          onChange={(e) => setText(sanitizeSpace(e.target.value))}
-        />
+      <div className="prev" ref={prev}>
+        {ok ? <HeaderPreview space={space} /> : <HeaderPreview space="new-room" placeholder />}
       </div>
+      <TextField label="Room name" placeholder="Room name" maxLength={40} autoComplete="off" autoCapitalize="none" enterKeyHint={hasNick ? 'go' : 'next'} value={text} onChange={(e) => setText(sanitizeSpace(e.target.value))} />
+      {!hasNick && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
       <p className="note mt" style={{ margin: '12px 4px 16px' }}>Friends join with a link. Letters, numbers and hyphens.</p>
       <Btn label="Create" type="submit" disabled={!ok} />
     </form>
@@ -276,22 +286,27 @@ function NewRoomBody() {
 }
 
 function JoinBody() {
+  const nick = useSetting('nickname')
   const [text, setText] = useState('')
+  const [name, setName] = useState('')
+  const [need, setNeed] = useState(false)
   const space = useMemo(() => {
     const t = text.trim()
     const m = /\/r\/([^/?#\s]+)/.exec(t)
     return finalizeSpace(m ? decodeURIComponent(m[1]) : t)
   }, [text])
   const ok = SPACE_RE.test(space)
+  const hasNick = nick.trim() !== ''
   const go = (e?: FormEvent) => {
     e?.preventDefault()
-    if (ok) tray.close({ done: () => navigate(`/r/${space}`) })
+    if (!ok) return
+    if (!hasNick && !name.trim()) return setNeed(true)
+    if (enterSpace(space, hasNick ? undefined : name)) tray.close({ noFocus: true })
   }
   return (
     <form onSubmit={go}>
-      <div className="field">
-        <input type="text" placeholder="Paste a room link" aria-label="Room link" autoComplete="off" autoCapitalize="none" inputMode="url" value={text} onChange={(e) => setText(e.target.value)} />
-      </div>
+      <TextField label="Room link" placeholder="Paste a room link" autoComplete="off" autoCapitalize="none" inputMode="url" value={text} onChange={(e) => setText(e.target.value)} />
+      {!hasNick && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
       <p className="note" style={{ margin: '12px 4px 16px' }}>Ask a friend for their link, or scan their code.</p>
       <Btn label="Join" type="submit" disabled={!ok} />
     </form>

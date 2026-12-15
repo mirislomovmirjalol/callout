@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { forwardRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
 import { colorVar, roomLook, spaceTitle } from '@/lib/identity'
 import { cn } from '@/lib/utils'
@@ -23,7 +23,7 @@ const look = (space: string) => {
 }
 
 /** A room on Home: its glyph, name and when you were last there. Always a button. */
-export const HomeCard = forwardRef<HTMLButtonElement, CardProps & { sub: string; onClick: () => void; children?: ReactNode }>(function HomeCard(
+export const HomeCard = forwardRef<HTMLButtonElement, CardProps & { sub: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void; children?: ReactNode }>(function HomeCard(
   { space, sub, onClick, className, style, children },
   ref,
 ) {
@@ -70,6 +70,7 @@ interface HeaderProps extends CardProps {
   onMove?: (id: string) => void
   canMove?: boolean
   onChannels?: () => void
+  onNewChannel?: () => void
   onInvite?: () => void
   /** The live voice line (canvas) or any decoration that belongs at the bottom of the card. */
   children?: ReactNode
@@ -81,7 +82,7 @@ interface HeaderProps extends CardProps {
 
 /** The room's header card: glyph, name, channel pills (the narrow form is one pill that opens the list), invite. */
 export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomHeader(
-  { space, channels, onMove, canMove = true, onChannels, onInvite, children, sub, preview, className, style },
+  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, children, sub, preview, className, style },
   ref,
 ) {
   const { l, style: s } = look(space)
@@ -121,6 +122,11 @@ export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomH
                   {c.count > 0 && <i className="num">{c.count}</i>}
                 </button>
               ))}
+              {onNewChannel && (
+                <button type="button" className="add" aria-label="New channel" disabled={!canMove} onClick={onNewChannel}>
+                  <Icon name="plus" size={16} stroke={2} />
+                </button>
+              )}
             </div>
           </>
         ) : (

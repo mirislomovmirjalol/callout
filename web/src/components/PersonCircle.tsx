@@ -1,7 +1,7 @@
-import type { MotionValue } from 'motion/react'
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
 import { personGlyph } from '@/lib/identity'
+import type { Level } from '@/lib/level'
 import { personColor } from '@/lib/person'
 import { cn } from '@/lib/utils'
 import tokens from '@shared/tokens.json'
@@ -16,7 +16,7 @@ interface PersonCircleProps {
   /** Speaking now: shows the ring. */
   live?: boolean
   /** 0..1 voice level. The gap between circle and ring breathes with it, without re-rendering React. */
-  level?: MotionValue<number>
+  level?: Level
   /** Small badge on the lower right (muted, deafened). */
   badge?: 'muted' | 'deafened' | null
   dim?: boolean

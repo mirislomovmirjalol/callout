@@ -11,37 +11,18 @@
 
 :root {
   --ease: cubic-bezier(.23, 1, .32, 1);
-  --c-blue: #1E9BFF; --c-green: #14B86A; --c-orange: #FF8A1F; --c-red: #FF3B47; --c-violet: #8B4DFF;
-  --c-teal: #10B5C4; --c-pink: #F03FA8; --c-gold: #E9A90C; --c-graphite: #2B2B2E; --c-indigo: #5B6CFF;
+  /* Colours (objects, teammates, page, tray, tile, text) come from shared/tokens.json, inlined in index.html by vite-tokens.ts. */
   --red: var(--c-red); --green: var(--c-green);
-  /* Teammate colours: the server hands out an index, this is the palette it wraps around. */
-  --person-0: var(--c-blue); --person-1: var(--c-green); --person-2: var(--c-orange); --person-3: var(--c-violet);
-  --person-4: var(--c-teal); --person-5: var(--c-pink); --person-6: var(--c-gold); --person-7: var(--c-red);
-  --person-8: var(--c-graphite); --person-9: var(--c-indigo);
-  --on-person: #fff;
-
   --tb: 24px; --hh: 148px; --ps: 96px; --ch: 116px;
-
-  --page: #000; --tray: #1A1A1A; --tile: #262626; --tile-p: #303030;
-  --text: #fff; --text2: #9A9A9A; --hair: rgba(255, 255, 255, .08);
-  --scrim: rgba(0, 0, 0, .6); --btn: #fff; --btn-t: #000;
-  --tray-shadow: none; --pill: #fff; --pill-t: #000; --inner: inset 0 0 0 1px rgba(255, 255, 255, .08);
-
-  /* The tokens the existing components already read */
-  --background: var(--page); --surface: var(--tray); --raised: var(--tile); --border: var(--hair);
-  --muted: var(--text2); --ok: #14B86A; --warn: #E9A90C; --bad: #FF3B47;
+  --tray-shadow: none; --pill: var(--btn); --pill-t: var(--btn-t); --inner: inset 0 0 0 1px rgba(255, 255, 255, .08);
   --r-control: 18px; --r-row: 18px; --r-panel: 32px;
   --font-body: 'Onest', system-ui, sans-serif;
+  --font-sans: var(--font-body);
   color-scheme: dark;
 }
 :root.light {
-  --page: #fff; --tray: #fff; --tile: #F5F5F7; --tile-p: #ECECEF;
-  --text: #0B0B0B; --text2: #6B6B70; --hair: rgba(0, 0, 0, .06);
-  --scrim: rgba(0, 0, 0, .3); --btn: #0B0B0B; --btn-t: #fff;
   --tray-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 12px 40px -8px rgba(0, 0, 0, .22);
-  --pill: #0B0B0B; --pill-t: #fff; --inner: none;
-  --background: var(--page); --surface: var(--tray); --raised: var(--tile); --border: var(--hair);
-  --muted: var(--text2); --ok: #0E8A4F; --warn: #8A5A00; --bad: #D1202D;
+  --inner: none;
   color-scheme: light;
 }
 
@@ -150,6 +131,7 @@ body {
 .chans::-webkit-scrollbar { display: none; }
 .chans button { position: relative; flex: none; height: 30px; padding: 0 13px; border-radius: 15px; background: rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .88); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 7px; transition: background-color 160ms, transform 120ms var(--ease); white-space: nowrap; }
 .chans button i { font-style: normal; opacity: .62; }
+.chans button.add { width: 30px; padding: 0; justify-content: center; }
 .chans button:active:not(:disabled) { transform: scale(.96); }
 .chans button.on { background: rgba(255, 255, 255, .92); color: #0B0B0B; } .chans button.on i { opacity: .55; }
 .chans button:disabled:not(.on) { opacity: .55; }

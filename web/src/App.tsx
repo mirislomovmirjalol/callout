@@ -1,12 +1,14 @@
-import { m } from 'motion/react'
-import { lazy, Suspense, useEffect } from 'react'
-import { Toasts } from '@/components/Toasts'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { Notices, Reconnecting } from '@/components/Notices'
+import { Rail } from '@/components/Rail'
+import { TrayHost, loadSteps } from '@/components/tray/TrayHost'
 import { Home } from '@/pages/Home'
 import { leaveSession, preloadRoom } from '@/lib/join'
-import { enter, MotionProvider } from '@/lib/motion'
 import { useRoute } from '@/lib/router'
 import { sessionStore } from '@/lib/session-state'
+import { registerStage } from '@/lib/stage'
 import { useStore } from '@/lib/store'
+import { peekTravel } from '@/lib/travel'
 
 // A first visit only needs the home page. The call code and the room load while the user types.
 const Lobby = lazy(() => import('@/pages/Lobby').then((m) => ({ default: m.Lobby })))
@@ -17,39 +19,46 @@ export default function App() {
   const route = useRoute()
   const phase = useStore(sessionStore, (s) => s.phase)
   const sessionSpace = useStore(sessionStore, (s) => s.space)
+  const error = useStore(sessionStore, (s) => s.lobbyError)
+  const reconnecting = useStore(sessionStore, (s) => s.socket === 'reconnecting' && s.phase === 'room')
+  const shift = useRef<HTMLDivElement>(null)
 
-  useEffect(preloadRoom, [])
+  useEffect(() => {
+    preloadRoom()
+    const idle = window.requestIdleCallback as typeof window.requestIdleCallback | undefined
+    const warm = () => void loadSteps()
+    if (idle) idle(warm, { timeout: 4000 })
+    else window.setTimeout(warm, 1500)
+  }, [])
+  useEffect(() => {
+    registerStage(shift.current)
+    return () => registerStage(null)
+  }, [])
 
   // Navigating elsewhere (back button, link) ends the call.
   useEffect(() => {
     if (phase !== 'lobby' && (route.page !== 'room' || route.space !== sessionSpace)) leaveSession()
   }, [route, phase, sessionSpace])
 
-  let page
-  let key: string
-  if (route.page === 'home') {
-    page = <Home />
-    key = 'home'
-  } else if (route.page === 'download') {
-    page = <Download />
-    key = 'download'
-  } else if (phase === 'room') {
-    page = <Room />
-    key = 'room'
-  } else {
-    page = <Lobby key={route.space} room={route.space} />
-    key = `lobby:${route.space}`
-  }
+  // A tapped Home card keeps Home on screen while the call connects, then travels into the room.
+  const travel = peekTravel()
+  const stayHome = route.page === 'room' && phase !== 'room' && !error && travel?.kind === 'home' && travel.space === route.space
 
-  // Pages only fade in: an exit would hold the old page on screen while its session state is already gone.
+  let page
+  if (route.page === 'download') page = <Download />
+  else if (route.page === 'home' || stayHome) page = <Home />
+  else if (phase === 'room') page = <Room />
+  else page = <Lobby key={route.space} room={route.space} />
+
   return (
-    <MotionProvider>
-        <Suspense fallback={null}>
-          <m.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: enter }}>
-            {page}
-          </m.div>
-        </Suspense>
-        <Toasts />
-    </MotionProvider>
+    <div id="app">
+      <Rail />
+      <div id="shift" ref={shift}>
+        <Suspense fallback={null}>{page}</Suspense>
+        <TrayHost />
+      </div>
+      <Notices />
+      {reconnecting && <Reconnecting />}
+    </div>
   )
 }
