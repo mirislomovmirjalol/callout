@@ -1,7 +1,6 @@
 #include <winres.h>
 
 1 ICON "../assets/icon/callout.ico"
-1 RT_MANIFEST "callout.manifest"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 0,5,0,0
