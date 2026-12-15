@@ -38,6 +38,8 @@ pub const CUES: [Cue; 11] = [
 pub struct Sound {
     pub id: String,
     pub label: String,
+    /// Object colour name of its tile (blue, green, orange, red, violet, teal, pink, gold, graphite).
+    pub color: String,
 }
 
 /// The one list of soundboard clips (ids, names, order): shared/sounds/sounds.json, also read by the web app and the phone page.

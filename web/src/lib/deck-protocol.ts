@@ -1,5 +1,6 @@
 // What the PC (deck-host.ts) and the phone page (src/deck) say to each other through the server.
 // The server never looks inside any of this.
+import type { GlyphName, ObjectColor } from './identity'
 import type { ChatMessage } from './protocol'
 
 export interface DeckPerson {
@@ -65,7 +66,9 @@ export interface DeckState {
   /** The PC's connection to the server. */
   socket: 'connecting' | 'open' | 'reconnecting' | 'closed'
   ping: number | null
-  sounds: Array<{ id: string; label: string }>
+  sounds: Array<{ id: string; label: string; color: ObjectColor }>
+  /** The room's saved colour and glyph on this PC. */
+  look: { color: ObjectColor; glyph: GlyphName }
   notices: DeckNotice[]
 }
 

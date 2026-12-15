@@ -14,6 +14,7 @@ export type StepName =
   | 'newchannel'
   | 'chat'
   | 'clubcheck'
+  | 'phone'
   | 'settings'
   | 'settings.mic'
   | 'settings.out'

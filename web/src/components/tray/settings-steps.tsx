@@ -8,6 +8,7 @@ import { isOverlaySupported } from '@/overlay/controller'
 import { useSetting } from '@/lib/settings'
 
 const VoiceLabSection = lazy(() => import('@/components/VoiceLab').then((m) => ({ default: m.VoiceLabSection })))
+const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
 const ClubCheck = lazy(() => import('@/components/ClubCheck').then((m) => ({ default: m.ClubCheck })))
 
 const MODE: Record<string, string> = { voice: 'Voice', ptt: 'Push to talk', open: 'Open mic' }
@@ -27,6 +28,7 @@ function SettingsList() {
       <Row icon="flask" label="Voice lab" onClick={() => tray.go('settings.lab')} />
       <Row icon="bell" label="Sounds" onClick={() => tray.go('settings.sounds')} />
       {isOverlaySupported() && <Row icon="monitor" label="Overlay" onClick={() => tray.go('settings.overlay')} />}
+      <Row icon="phone" label="Phone" onClick={() => tray.go('phone')} />
       <Row icon="keyboard" label="Shortcuts" onClick={() => tray.go('settings.keys')} />
       <Row icon={theme === 'light' ? 'sun' : 'moonl'} label="Appearance" value={THEME[theme]} onClick={() => tray.go('settings.look')} />
     </div>
@@ -37,6 +39,14 @@ function LabBody() {
   return (
     <Suspense fallback={null}>
       <VoiceLabSection />
+    </Suspense>
+  )
+}
+
+function PhoneBody() {
+  return (
+    <Suspense fallback={null}>
+      <PairPanel />
     </Suspense>
   )
 }
@@ -57,9 +67,10 @@ function ClubBody() {
 
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
 
-export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'clubcheck' | `settings.${string}`>, StepDef> = {
+export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'clubcheck' | 'phone' | `settings.${string}`>, StepDef> = {
   settings: def('Settings', SettingsList),
   clubcheck: def('Club check', ClubBody),
+  phone: def('Phone', PhoneBody),
   'settings.mic': def('Microphone', MicSection),
   'settings.out': def('Headphones', OutputSection),
   'settings.voice': def('Talk with', VoiceSection),

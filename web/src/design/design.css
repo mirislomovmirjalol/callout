@@ -509,3 +509,9 @@ button.row-in:active { background: var(--tile-p); }
 .cp:active { transform: scale(.92); }
 .cp[aria-checked=true]::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--text); }
 .cp[data-c=graphite] { box-shadow: var(--inner); }
+
+/* phone step: the code under the QR */
+.dk-wait { display: grid; place-items: center; cursor: default; }
+.dk-cap { text-align: center; font-weight: 500; font-size: 16px; line-height: 22px; margin: 16px 0 0; }
+.dk-sm { text-align: center; margin: 4px 0 0; }
+.dk-led { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
