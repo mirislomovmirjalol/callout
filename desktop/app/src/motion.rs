@@ -194,14 +194,19 @@ mod tests {
         s.to(100.0);
         let mut max = 0.0f32;
         let mut t = 0.0;
+        let mut at_350 = 0.0;
         while s.active() && t < 2.0 {
             s.step(1.0 / 60.0);
             max = max.max(s.x);
             t += 1.0 / 60.0;
+            if (t - 0.35f32).abs() < 0.009 {
+                at_350 = s.x;
+            }
         }
         assert!(!s.active());
+        assert!(at_350 > 99.0, "visually settled by 350 ms, got {at_350}");
         assert!(max <= 100.01, "critically damped: no bounce, got {max}");
-        assert!(t < 0.6, "settled by 350 ms-ish, got {t}");
+        assert!(t < 0.8, "fully at rest soon after, got {t}");
     }
 
     #[test]
