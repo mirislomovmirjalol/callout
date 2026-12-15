@@ -1,0 +1,101 @@
+package main
+
+import (
+	"strings"
+)
+
+// Space and Channel methods assume hub.mu is held.
+
+const (
+	maxPeersPerChannel = 10
+	maxPeersPerSpace   = 40
+	maxChannels        = 12
+	maxNameLen         = 24
+
+	defaultChannel = "lobby"
+)
+
+// defaultChannels are created, in this order, for every new space.
+var defaultChannels = []struct{ id, name string }{
+	{"lobby", "Lobby"},
+	{"team-1", "Team 1"},
+	{"team-2", "Team 2"},
+	{"afk", "AFK"},
+}
+
+type Space struct {
+	name     string
+	password string
+	clients  map[string]*Client
+	channels []*Channel // display order: defaults first, then custom in creation order
+}
+
+type Channel struct {
+	id      string
+	name    string
+	members []*Client // entry order
+}
+
+func newSpace(name, password string) *Space {
+	s := &Space{name: name, password: password, clients: map[string]*Client{}}
+	for _, d := range defaultChannels {
+		s.channels = append(s.channels, &Channel{id: d.id, name: d.name})
+	}
+	return s
+}
+
+func (s *Space) channel(id string) *Channel {
+	for _, ch := range s.channels {
+		if ch.id == id {
+			return ch
+		}
+	}
+	return nil
+}
+
+func (s *Space) channelByName(name string) *Channel {
+	for _, ch := range s.channels {
+		if strings.EqualFold(ch.name, name) {
+			return ch
+		}
+	}
+	return nil
+}
+
+func (s *Space) snapshot() []channelInfo {
+	out := make([]channelInfo, 0, len(s.channels))
+	for _, ch := range s.channels {
+		peers := make([]peerInfo, 0, len(ch.members))
+		for _, m := range ch.members {
+			peers = append(peers, m.info)
+		}
+		out = append(out, channelInfo{ID: ch.id, Name: ch.name, Peers: peers})
+	}
+	return out
+}
+
+// broadcastSnapshot sends the full channel list to everyone in the space.
+func (s *Space) broadcastSnapshot() {
+	msg := mustJSON(map[string]any{"t": "space", "channels": s.snapshot()})
+	for _, c := range s.clients {
+		c.enqueue(msg)
+	}
+}
+
+func (ch *Channel) remove(c *Client) {
+	for i, m := range ch.members {
+		if m == c {
+			ch.members = append(ch.members[:i], ch.members[i+1:]...)
+			return
+		}
+	}
+}
+
+// enter moves c into ch (hub.mu held, capacity already checked) and tells everyone.
+func (s *Space) enter(c *Client, ch *Channel) {
+	c.channel.remove(c)
+	ch.members = append(ch.members, c)
+	c.channel = ch
+	c.enqueue(mustJSON(map[string]string{"t": "moved", "channel": ch.id}))
+	s.broadcastSnapshot()
+}

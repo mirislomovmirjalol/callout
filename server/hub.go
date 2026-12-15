@@ -4,73 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"log"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
-	"unicode/utf8"
 
 	"github.com/coder/websocket"
 )
-
-const (
-	maxPeersPerChannel = 10
-	maxPeersPerSpace   = 40
-	maxChannels        = 12
-	maxNameLen         = 24
-	sendBuffer         = 256
-	pingInterval       = 15 * time.Second
-	writeTimeout       = 5 * time.Second
-
-	defaultChannel = "lobby"
-)
-
-var spaceRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-
-// defaultChannels are created, in this order, for every new space.
-var defaultChannels = []struct{ id, name string }{
-	{"lobby", "Lobby"},
-	{"team-1", "Team 1"},
-	{"team-2", "Team 2"},
-	{"afk", "AFK"},
-}
-
-// ---- wire protocol -------------------------------------------------------
-
-type inMsg struct {
-	T        string          `json:"t"`
-	Space    string          `json:"space,omitempty"`
-	Room     string          `json:"room,omitempty"` // legacy alias for Space
-	Name     string          `json:"name,omitempty"`
-	Password string          `json:"password,omitempty"`
-	Channel  string          `json:"channel,omitempty"`
-	To       string          `json:"to,omitempty"`
-	Data     json.RawMessage `json:"data,omitempty"`
-	Muted    bool            `json:"muted,omitempty"`
-	Deafened bool            `json:"deafened,omitempty"`
-	Ptt      *bool           `json:"ptt,omitempty"`
-	Away     *bool           `json:"away,omitempty"`
-}
-
-type peerInfo struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Muted    bool   `json:"muted"`
-	Deafened bool   `json:"deafened"`
-	Ptt      bool   `json:"ptt"`
-	Away     bool   `json:"away"`
-}
-
-type channelInfo struct {
-	ID    string     `json:"id"`
-	Name  string     `json:"name"`
-	Peers []peerInfo `json:"peers"`
-}
-
-// ---- hub -----------------------------------------------------------------
 
 // Hub owns every space. hub.mu guards all Space/Channel/Client-state fields;
 // it is never held across network I/O (enqueue only touches a buffered chan).
@@ -78,32 +18,6 @@ type Hub struct {
 	mu     sync.Mutex
 	spaces map[string]*Space
 	ice    *ICEProvider
-}
-
-type Space struct {
-	name     string
-	password string
-	clients  map[string]*Client
-	channels []*Channel // display order: defaults first, then custom in creation order
-}
-
-type Channel struct {
-	id      string
-	name    string
-	members []*Client // entry order
-}
-
-type Client struct {
-	id   string
-	conn *websocket.Conn
-	send chan []byte
-	once sync.Once
-	done chan struct{}
-
-	// guarded by hub.mu
-	space   *Space
-	channel *Channel
-	info    peerInfo
 }
 
 func NewHub(ice *ICEProvider) *Hub {
@@ -118,31 +32,6 @@ func (h *Hub) nextID() string {
 		buf[i] = alphabet[int(buf[i])%len(alphabet)]
 	}
 	return string(buf[:])
-}
-
-func mustJSON(v any) []byte {
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err)
-	}
-	return b
-}
-
-func (c *Client) enqueue(b []byte) {
-	select {
-	case <-c.done:
-	case c.send <- b:
-	default:
-		// The client cannot keep up; drop it rather than block the space.
-		c.close()
-	}
-}
-
-func (c *Client) close() {
-	c.once.Do(func() {
-		close(c.done)
-		_ = c.conn.CloseNow()
-	})
 }
 
 // Serve runs one websocket session until the socket closes.
@@ -190,127 +79,6 @@ func (h *Hub) handle(ctx context.Context, c *Client, m inMsg) {
 	}
 	if err != nil {
 		c.enqueue(mustJSON(map[string]string{"t": "error", "code": err.Error()}))
-	}
-}
-
-func (c *Client) writeLoop(ctx context.Context) {
-	t := time.NewTicker(pingInterval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-c.done:
-			return
-		case b := <-c.send:
-			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
-			err := c.conn.Write(wctx, websocket.MessageText, b)
-			cancel()
-			if err != nil {
-				c.close()
-				return
-			}
-		case <-t.C:
-			pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			err := c.conn.Ping(pctx)
-			cancel()
-			if err != nil {
-				c.close()
-				return
-			}
-		}
-	}
-}
-
-var (
-	errBadRequest  = errors.New("bad_request")
-	errPassword    = errors.New("bad_password")
-	errSpaceFull   = errors.New("space_full")
-	errChannelFull = errors.New("channel_full")
-	errJoined      = errors.New("already_joined")
-	errTooMany     = errors.New("too_many_channels")
-)
-
-func cleanName(s string) string {
-	s = strings.TrimSpace(s)
-	s = strings.Map(func(r rune) rune {
-		if r < 32 || r == 127 {
-			return -1
-		}
-		return r
-	}, s)
-	for utf8.RuneCountInString(s) > maxNameLen {
-		_, size := utf8.DecodeLastRuneInString(s)
-		s = s[:len(s)-size]
-	}
-	return strings.TrimSpace(s)
-}
-
-var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
-
-// channelSlug turns a display name into a url-safe channel id ("" if nothing usable is left).
-func channelSlug(name string) string {
-	s := strings.Trim(slugRe.ReplaceAllString(strings.ToLower(name), "-"), "-")
-	if len(s) > 24 {
-		s = strings.Trim(s[:24], "-")
-	}
-	return s
-}
-
-// ---- space helpers (hub.mu held) --------------------------------------------
-
-func newSpace(name, password string) *Space {
-	s := &Space{name: name, password: password, clients: map[string]*Client{}}
-	for _, d := range defaultChannels {
-		s.channels = append(s.channels, &Channel{id: d.id, name: d.name})
-	}
-	return s
-}
-
-func (s *Space) channel(id string) *Channel {
-	for _, ch := range s.channels {
-		if ch.id == id {
-			return ch
-		}
-	}
-	return nil
-}
-
-func (s *Space) channelByName(name string) *Channel {
-	for _, ch := range s.channels {
-		if strings.EqualFold(ch.name, name) {
-			return ch
-		}
-	}
-	return nil
-}
-
-func (s *Space) snapshot() []channelInfo {
-	out := make([]channelInfo, 0, len(s.channels))
-	for _, ch := range s.channels {
-		peers := make([]peerInfo, 0, len(ch.members))
-		for _, m := range ch.members {
-			peers = append(peers, m.info)
-		}
-		out = append(out, channelInfo{ID: ch.id, Name: ch.name, Peers: peers})
-	}
-	return out
-}
-
-// broadcastSnapshot sends the full channel list to everyone in the space.
-func (s *Space) broadcastSnapshot() {
-	msg := mustJSON(map[string]any{"t": "space", "channels": s.snapshot()})
-	for _, c := range s.clients {
-		c.enqueue(msg)
-	}
-}
-
-func (ch *Channel) remove(c *Client) {
-	for i, m := range ch.members {
-		if m == c {
-			ch.members = append(ch.members[:i], ch.members[i+1:]...)
-			return
-		}
 	}
 }
 
@@ -411,15 +179,6 @@ func (h *Hub) leave(c *Client) {
 	}
 	h.mu.Unlock()
 	log.Printf("space %q: %s left (%d online)", s.name, c.info.Name, n)
-}
-
-// enter moves c into ch (hub.mu held, capacity already checked) and tells everyone.
-func (s *Space) enter(c *Client, ch *Channel) {
-	c.channel.remove(c)
-	ch.members = append(ch.members, c)
-	c.channel = ch
-	c.enqueue(mustJSON(map[string]string{"t": "moved", "channel": ch.id}))
-	s.broadcastSnapshot()
 }
 
 func (h *Hub) move(c *Client, channelID string) error {
