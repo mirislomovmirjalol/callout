@@ -15,7 +15,7 @@ Last updated 2026-12-15, after all features were merged and deployed.
 
 ## Needs a person to test
 - **iPhone Safari:** the chat tray above the keyboard, haptics (iOS 18+), dragging voice positions, scanning the sign-in QR, and whether an Uzbek speech voice exists.
-- **Windows desktop app with CS2:** global hotkeys, the click-through overlay over the game, and the installer. Download it from the "Desktop release" GitHub Actions run on branch `ci-release`.
+- **Windows desktop app with CS2:** global hotkeys, the click-through overlay over the game, and the installer. Download it from https://callout.elsewise-web.workers.dev/download (latest GitHub Release). New releases: push a `desktop-vX.Y.Z` tag on `ci-release`.
 - **macOS:** hotkeys (needs Input Monitoring permission), tray, `callout://` links, rejoining the last space.
 - **Installers aren't signed.** Windows SmartScreen and the macOS Gatekeeper first-open warning will appear. Signing costs money, so decide later.
 
