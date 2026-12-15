@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build output
+/callout
+/callout.exe
+/server/callout
+/server/dist/*
+!/server/dist/.gitkeep
+/ptt-helper/dist/
+/web/public/download/
+/release/
+
+# Local state
+.env
+.run/
+/snapshots/
+/e2e/screenshots/
+.DS_Store
