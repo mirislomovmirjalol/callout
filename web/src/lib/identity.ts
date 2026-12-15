@@ -14,6 +14,12 @@ function hash(text: string, seed = 0x811c9dc5): number {
     h ^= ch.codePointAt(0) ?? 0
     h = Math.imul(h, 0x01000193) >>> 0
   }
+  // FNV alone leaves short names clustered after a modulo: mix the bits once more.
+  h ^= h >>> 16
+  h = Math.imul(h, 0x85ebca6b)
+  h ^= h >>> 13
+  h = Math.imul(h, 0xc2b2ae35)
+  h ^= h >>> 16
   return h >>> 0
 }
 

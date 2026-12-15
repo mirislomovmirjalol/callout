@@ -134,10 +134,10 @@ export function TrayHost() {
   }
 
   /* Place a popover beside its anchor, choosing the side that covers the least of the neighbours. */
-  const place = (anchor: HTMLElement, h: number) => {
+  const place = (anchor: HTMLElement, h: number): boolean => {
     const e = el.current
     const shift = e?.offsetParent as HTMLElement | null
-    if (!e || !shift) return
+    if (!e || !shift) return false
     const sh = shift.getBoundingClientRect()
     const ar = anchor.getBoundingClientRect()
     const W = 360
@@ -170,6 +170,8 @@ export function TrayHost() {
     e.style.left = `${left}px`
     e.style.top = `${best.top}px`
     e.style.transformOrigin = `${ar.left + ar.width / 2 - sh.left - left}px ${ar.top + ar.height / 2 - best.top}px`
+    // Anything left that covers a neighbour (a score above the anchor's own): do not pop up there.
+    return best.score < 400
   }
 
   const focusPane = (key: number) => {
@@ -323,9 +325,20 @@ export function TrayHost() {
       st.Y0 = e.offsetHeight + tbPx() + 8
       ys.eps = 0.05
       if (st.pop && st.anchor) {
-        place(st.anchor, h)
-        st.Y0 = 1
-        ys.eps = 0.0008
+        if (place(st.anchor, h)) {
+          st.Y0 = 1
+          ys.eps = 0.0008
+        } else {
+          // No spot beside it that leaves the neighbours alone: it is a tray at the bottom, like the others.
+          st.pop = false
+          setPop(false)
+          e.classList.remove('pop')
+          e.style.left = ''
+          e.style.top = ''
+          e.style.transformOrigin = ''
+          hs.set(measure(cur.key))
+          st.Y0 = e.offsetHeight + tbPx() + 8
+        }
       }
       if (scrim.current) scrim.current.style.pointerEvents = 'auto'
       ys.set(st.Y0)

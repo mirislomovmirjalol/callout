@@ -287,7 +287,7 @@ button.row:disabled { opacity: .5; pointer-events: none; }
 .slider-row + .slider-row { margin-top: 8px; }
 
 /* person tray */
-.ptop { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 0 22px; margin-top: -26px; }
+.ptop { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 0 22px; margin-top: -6px; }
 .tray.pop .ptop { margin-top: 0; padding-top: 6px; }
 .ptop .nm { margin-top: 16px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ptop .sub { margin-top: 2px; font-size: 14px; color: var(--text2); }
