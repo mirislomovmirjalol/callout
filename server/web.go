@@ -72,6 +72,14 @@ func spaHandler(sub fs.FS) http.Handler {
 		if p == "" {
 			p = "index.html"
 		}
+		if strings.HasPrefix(p, "d/") {
+			// Phone deck pages (/d/<space>/<token>) have their own entry.
+			if _, err := fs.Stat(sub, "deck.html"); err == nil {
+				r = r.Clone(r.Context())
+				r.URL.Path = "/deck.html"
+				p = "deck.html"
+			}
+		}
 		if _, err := fs.Stat(sub, p); err != nil {
 			r = r.Clone(r.Context())
 			r.URL.Path = "/"

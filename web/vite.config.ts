@@ -5,14 +5,32 @@ import { defineConfig } from 'vite'
 import { tokensPlugin } from './vite-tokens.ts'
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), tokensPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    tokensPlugin(),
+    {
+      // The phone deck page (/d/<space>/<code>) is its own entry, not the main app.
+      name: 'deck-route',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith('/d/')) req.url = '/deck.html'
+          next()
+        })
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
       '@shared': path.resolve(import.meta.dirname, '../shared'),
     },
   },
-  build: { outDir: '../server/dist', emptyOutDir: true },
+  build: {
+    outDir: '../server/dist',
+    emptyOutDir: true,
+    rollupOptions: { input: { main: path.resolve(import.meta.dirname, 'index.html'), deck: path.resolve(import.meta.dirname, 'deck.html') } },
+  },
   server: {
     fs: { allow: ['..'] },
     // Point the dev proxy at your own test server: CALLOUT_WS=ws://127.0.0.1:8101 pnpm dev
