@@ -91,6 +91,9 @@ export const SUPPRESSION_LATENCY_MS: Record<SuppressionKind, number> = {
   gtcrn: 31.9,
 }
 
+/** Engine-context under-runs (in the first minute) after which the lowest-latency buffer is given up. */
+export const UNDERRUN_LIMIT = 8
+
 /** What the package's own RNNoise worklet adds (992 samples); used when our worklet could not start. */
 export const STOCK_RNNOISE_LATENCY_MS = 20.7
 
@@ -379,6 +382,7 @@ export class AudioEngine {
     this.lookaheadMs = gateLookaheadMs(settings.instantGate)
     this.ctx = new AudioContext(engineContextOptions(this.lowLatencyOutput))
     void this.ctx.resume()
+    this.watchUnderruns()
     this.dest = this.ctx.createMediaStreamDestination()
     this.dest.channelCount = 1
     // Makeup gain: its value is 0 and the gate worklet adds the gain as a signal (audio thread, so it also works in
@@ -449,6 +453,24 @@ export class AudioEngine {
     this.mode = voiceActivation ? 'voice' : 'open'
     this.postGate({ mode: this.mode, lookaheadMs: this.lookaheadMs, voiceBand: true, holdMs: 200, hysteresisDb: 4 })
     await this.reconfigure(config)
+  }
+
+  /**
+   * The smallest buffer is the default, so it must back off on a machine that cannot keep up: when the engine
+   * context under-runs repeatedly (Chrome's playbackStats), the setting is turned off and the next join uses the
+   * normal buffer. Checked for the first minute only.
+   */
+  private watchUnderruns() {
+    const stats = (this.ctx as AudioContext & { playbackStats?: { underrunEvents: number } }).playbackStats
+    if (!this.lowLatencyOutput || !stats) return
+    let checks = 0
+    const timer = window.setInterval(() => {
+      if (this.closed || ++checks > 12) return window.clearInterval(timer)
+      if (stats.underrunEvents < UNDERRUN_LIMIT) return
+      window.clearInterval(timer)
+      settingsStore.patch({ lowLatencyOutput: false })
+      this.onNotice('Your audio device could not keep up with the smallest buffer. The next call will use a larger one.')
+    }, 5000)
   }
 
   /** Rebuilds source and noise suppression; the output track is unchanged. Calls are serialised. */

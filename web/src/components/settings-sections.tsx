@@ -300,7 +300,7 @@ function LatencyGroup() {
       <ToggleRow
         id="low-latency-output"
         title="Lowest output latency"
-        description="Asks the browser for its smallest audio buffer. Can crackle on slow PCs. Applies the next time you join."
+        description="Asks the browser for its smallest audio buffer, about 15 ms less delay. Turns itself off if your device cannot keep up. Applies the next time you join."
         checked={lowLatency}
         onChange={(checked) => updateSettings({ lowLatencyOutput: checked })}
       />

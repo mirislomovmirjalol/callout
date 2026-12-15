@@ -29,7 +29,10 @@ export interface Settings {
    * Default off: the look-ahead protects the first syllable.
    */
   instantGate: boolean
-  /** Ask the browser for its smallest output buffer (AudioContext latencyHint 0). Applies the next time you join. */
+  /**
+   * Ask the browser for its smallest audio buffer (AudioContext latencyHint 0): about 15-20 ms less mouth-to-ear
+   * delay. On by default; the engine turns it off by itself if the device under-runs. Applies the next time you join.
+   */
   lowLatencyOutput: boolean
   /** Sound cues for join / leave / move / mute / ... */
   cues: boolean
@@ -61,7 +64,7 @@ const defaults: Settings = {
   highpass: true,
   echoCancellation: true,
   instantGate: false,
-  lowLatencyOutput: false,
+  lowLatencyOutput: true,
   cues: true,
   cueVolume: 0.5,
   volumes: {},
