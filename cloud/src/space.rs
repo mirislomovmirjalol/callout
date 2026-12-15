@@ -47,8 +47,9 @@ pub struct Space {
     chat: RefCell<Option<Chat>>,
     /// Rate limit for `deck_levels` per PC. Lost on hibernation, which only resets the budget.
     levels: RefCell<HashMap<String, Bucket>>,
-    /// Every pairing attempt in this space is charged here. Lost on hibernation, which only refills it.
-    pair_guard: RefCell<Bucket>,
+    /// Every pairing attempt in this space is charged here. Kept in storage (`pair_guard`) so an evicted object
+    /// does not hand out a fresh budget to someone guessing codes; `None` until read.
+    pair_guard: RefCell<Option<Bucket>>,
     /// Cloudflare TURN credentials minted for this space (a few minutes).
     turn: TurnCache,
 }
@@ -98,7 +99,7 @@ impl DurableObject for Space {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), pair_guard: RefCell::new(Bucket::default()), turn: RefCell::new(None) }
+        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), pair_guard: RefCell::new(None), turn: RefCell::new(None) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -119,7 +120,18 @@ impl DurableObject for Space {
         let pair = WebSocketPair::new()?;
         self.state.accept_web_socket(&pair.server);
         if pair_code.is_some() || deck_token.is_some() {
+            if pair_code.is_some() && self.pair_guard.borrow().is_none() {
+                let stored = self.state.storage().get::<Bucket>("pair_guard").await.ok().flatten().unwrap_or_default();
+                // A pairing that ran while this read was in flight already filled the cache: keep that.
+                self.pair_guard.borrow_mut().get_or_insert(stored);
+            }
+            // No await between reading the sockets' attachments and writing them (see `websocket_message`).
             self.pair_phone(&pair.server, route, pair_code.as_deref(), deck_token.as_deref())?;
+            if pair_code.is_some() {
+                // One write per attempt, and only attempts cost one: right or wrong, it is the throttle.
+                let guard = self.pair_guard.borrow().clone().unwrap_or_default();
+                self.state.storage().put("pair_guard", &guard).await?;
+            }
         } else {
             pair.server.serialize_attachment(Attachment { route, uid, ..Default::default() })?;
         }
@@ -148,11 +160,19 @@ impl DurableObject for Space {
         if my_id.is_some() && matches!(msg.t.as_deref(), Some("kick" | "lock")) {
             return self.host_action(&ws, &me, &msg).await;
         }
-        // Who this connection is, decided by the server: a squad room admits members only.
+        // Everything that awaits comes first. The attachments are read-modify-write state, and Cloudflare lets
+        // another message run while this one awaits storage, D1 or TURN: a copy read before an await and
+        // written after it would silently undo what that message changed (a chat bucket, a deck token).
+        // So the attachment is read again below, and nothing awaits until the new one is written.
         let join_info = if my_id.is_none() && msg.t.as_deref() == Some("join") { Some(self.join_identity(&me).await) } else { None };
-        let (sockets, members) = self.load_members();
+        let ice = if matches!(join_info, Some(Ok(_))) { Some(ice_servers_for(&self.env, &self.turn, now_ms()).await) } else { None };
         let permanent = me.route.starts_with("sq-");
-        let (meta, chat) = if members.is_empty() && !permanent { (None, Chat::default()) } else { self.load_state().await };
+        let (meta, chat) = if self.load_members().1.is_empty() && !permanent { (None, Chat::default()) } else { self.load_state().await };
+
+        // ---- no await from here until the attachments are written.
+        let me = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
+        let my_id = me.member.as_ref().map(|m| m.id().to_string());
+        let (sockets, members) = self.load_members();
         let mut model = Model::new(meta, chat, members);
         model.permanent = permanent;
 
@@ -175,7 +195,7 @@ impl DurableObject for Space {
                     while model.members.iter().any(|m| m.id() == id) {
                         id = random_id();
                     }
-                    let ice = ice_servers_for(&self.env, &self.turn, now_ms()).await;
+                    let ice = ice.unwrap_or_else(|| serde_json::json!([]));
                     model.join(&id, &msg, &ice, now_ms()).map(|outs| {
                         let joined = model.members.iter().find(|m| m.id() == id).cloned();
                         if let Some(m) = joined {
@@ -197,17 +217,22 @@ impl DurableObject for Space {
                         let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()), phone: None, uid: me.uid.clone() });
                     }
                 }
+                // Caches first, so a message that runs while the writes below are in flight sees the new state.
+                if let (true, Some(meta)) = (model.meta_dirty, &model.meta) {
+                    *self.meta.borrow_mut() = Some(meta.clone());
+                }
+                if model.chat_dirty {
+                    *self.chat.borrow_mut() = Some(model.chat.clone());
+                }
+                self.deliver(&model, &sockets, &ws, outs);
                 if model.meta_dirty {
                     if let Some(meta) = &model.meta {
                         self.state.storage().put("meta", meta).await?;
-                        *self.meta.borrow_mut() = Some(meta.clone());
                     }
                 }
                 if model.chat_dirty {
                     self.state.storage().put("chat", &model.chat).await?;
-                    *self.chat.borrow_mut() = Some(model.chat.clone());
                 }
-                self.deliver(&model, &sockets, &ws, outs);
                 if let Some(Ok(info)) = &join_info {
                     self.after_join(&ws, info).await;
                 }
@@ -308,10 +333,14 @@ impl Space {
         let mut roles_moved = false;
         let mut removed_ids: Vec<String> = Vec::new();
         for ws in self.state.get_websockets() {
+            let Some(att) = ws.deserialize_attachment::<Attachment>().ok().flatten() else { continue };
+            let Some(acct) = att.member.as_ref().and_then(|m| m.acct.clone()) else { continue };
+            let found = crate::api::squads::membership(&db, squad_id, &acct.uid).await?;
+            // Read again after the await: another message may have changed this socket's attachment meanwhile.
             let Some(mut att) = ws.deserialize_attachment::<Attachment>().ok().flatten() else { continue };
             let Some(mut m) = att.member.clone() else { continue };
             let Some(acct) = m.acct.clone() else { continue };
-            match crate::api::squads::membership(&db, squad_id, &acct.uid).await? {
+            match found {
                 None => {
                     removed_ids.push(m.id().to_string());
                     let _ = ws.send_with_str(r#"{"t":"kicked"}"#);
@@ -383,7 +412,7 @@ impl Space {
             .filter_map(|w| w.deserialize_attachment::<Attachment>().ok().flatten()?.phone.map(|p| p.token))
             .collect();
         let paired = match (code, token) {
-            (Some(code), _) => model.deck_pair(code, &new_deck_token(), now, &mut self.pair_guard.borrow_mut(), &live).map(|(o, t)| (o, t, true)),
+            (Some(code), _) => model.deck_pair(code, &new_deck_token(), now, self.pair_guard.borrow_mut().get_or_insert_with(Bucket::default), &live).map(|(o, t)| (o, t, true)),
             (None, Some(token)) => model.deck_resume(token).map(|o| (o, token.to_string(), false)),
             (None, None) => Err(Code::DeckInvalid),
         };
@@ -632,6 +661,7 @@ impl Space {
             self.state.storage().delete_all().await?;
             *self.meta.borrow_mut() = None;
             *self.chat.borrow_mut() = None;
+            *self.pair_guard.borrow_mut() = None;
             console_log!("space empty, state cleared");
         } else {
             for o in outs {

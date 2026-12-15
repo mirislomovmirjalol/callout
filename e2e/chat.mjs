@@ -126,7 +126,7 @@ try {
     await input.fill(`spam ${i}`);
     await input.press('Enter');
   }
-  check('sending too fast shows a notice in the chat, not an error page', await anna.page.getByText(/too fast/i).first().isVisible({ timeout: 3000 }).catch(() => false));
+  check('sending too fast shows a notice in the chat, not an error page', await anna.page.getByText(/too fast/i).first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false));
   check('and the call is still up', (await anna.page.evaluate(() => window.__callout.channels().length)) > 0);
 } catch (e) {
   check('chat test ran to the end', false, e.message);
