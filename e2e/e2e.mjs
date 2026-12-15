@@ -41,7 +41,7 @@ async function main() {
     ],
   });
 
-  // One click from the home page into a new squad (the click is what creates the AudioContext).
+  // Two clicks from the home page into a new room (the second click is what creates the AudioContext) (the click is what creates the AudioContext).
   {
     const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1000, height: 700 } });
     await ctx.addInitScript(() => {
@@ -53,10 +53,11 @@ async function main() {
     const page = await ctx.newPage();
     await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded' });
     await page.getByPlaceholder(/name/i).first().fill('Starter');
-    await page.getByRole('button', { name: /start a squad/i }).click();
+    await page.getByRole('button', { name: /new room/i }).first().click();
+    await page.getByRole('button', { name: /^create$/i }).click();
     await page.waitForFunction(() => /^\/r\/squad-/.test(location.pathname), null, { timeout: 10_000 });
     await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
-    console.log(`Start a squad: one click led into ${new URL(page.url()).pathname}`);
+    console.log(`New room: Create led into ${new URL(page.url()).pathname}`);
     await ctx.close();
   }
 

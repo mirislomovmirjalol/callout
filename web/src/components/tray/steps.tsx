@@ -11,7 +11,7 @@ import { Btn, PillSlider, Row, TextField, ToggleRow } from '@/components/tray/ui
 import { roomLook, spaceTitle } from '@/lib/identity'
 import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/limits'
 import { enterSpace } from '@/lib/enter'
-import { finalizeSpace, sanitizeSpace, SPACE_RE } from '@/lib/router'
+import { finalizeSpace, randomSpaceName, sanitizeSpace, SPACE_RE } from '@/lib/router'
 import { captureCard } from '@/lib/travel'
 import { createChannel, moveToChannel, sendSound, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { setVolume, updateSettings, useSetting } from '@/lib/settings'
@@ -257,7 +257,7 @@ function NameField({ value, onChange, invalid }: { value: string; onChange: (v: 
 
 function NewRoomBody() {
   const nick = useSetting('nickname')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(randomSpaceName)
   const [name, setName] = useState('')
   const [need, setNeed] = useState(false)
   const prev = useRef<HTMLDivElement>(null)
