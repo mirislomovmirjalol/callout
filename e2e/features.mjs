@@ -47,6 +47,39 @@ const MIC_STUB = (cfg) => {
   };
 };
 
+
+/** speechSynthesis stand-in: two voices, every utterance logged, one at a time counted, each lasting __speakMs. */
+const SPEECH_STUB = () => {
+  const voices = [
+    { name: 'Test EN', lang: 'en-US', voiceURI: 'en', localService: true, default: true },
+    { name: 'Test RU', lang: 'ru-RU', voiceURI: 'ru', localService: true, default: false },
+  ];
+  window.__said = [];
+  window.__active = 0;
+  window.__maxActive = 0;
+  window.__speakMs = 250;
+  window.SpeechSynthesisUtterance = class {
+    constructor(text) { this.text = text; this.lang = ''; this.voice = null; this.volume = 1; this.rate = 1; }
+  };
+  const synth = {
+    speaking: false,
+    getVoices: () => voices,
+    speak(u) {
+      window.__active++;
+      window.__maxActive = Math.max(window.__maxActive, window.__active);
+      window.__said.push({ text: u.text, voice: u.voice && u.voice.voiceURI, volume: u.volume, at: Date.now() });
+      setTimeout(() => { window.__active--; u.onend && u.onend(); }, window.__speakMs);
+    },
+    cancel() {},
+    pause() {},
+    resume() {},
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+};
+const said = (p) => p.page.evaluate(() => window.__said.map((s) => s.text));
+
 async function until(fn, ms = 10_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -105,6 +138,63 @@ try {
     check('doctor: a healthy mic never shows the row', quiet === 0);
     await loud.ctx.close();
     await calm.ctx.close();
+  }
+
+  // ---------------------------------------------------------------- voice assistant
+  {
+    const space = newSpace('va');
+    // Off by default: nothing is said when someone joins.
+    const quiet = await open(space, 'Quiet', { init: SPEECH_STUB });
+    const first = await open(space, 'Guest', { init: SPEECH_STUB });
+    await sleep(2500);
+    check('assistant: off by default, nothing is said', (await said(quiet)).length === 0, (await said(quiet)).join('|'));
+    await first.ctx.close();
+    await quiet.ctx.close();
+
+    const space2 = newSpace('va2');
+    const a = await open(space2, 'Anna', { init: SPEECH_STUB, features: { assistant: true, assistantLang: 'en' } });
+    const b = await open(space2, 'Bobur');
+    await until(async () => (await peers(a)) === 1);
+    const heardJoin = await until(async () => (await said(a)).includes('Bobur joined'), 6000);
+    check('assistant: says who joined, in the voice that reads the name', heardJoin, (await said(a)).join('|'));
+
+    await a.page.keyboard.press('m');
+    const muted = await until(async () => (await said(a)).includes('Mic muted'), 5000);
+    await a.page.keyboard.press('m');
+    const unmuted = await until(async () => (await said(a)).includes('Mic on'), 5000);
+    check('assistant: says when I mute and unmute', muted && unmuted, (await said(a)).join('|'));
+
+    // A Cyrillic name goes to the Russian voice; a name no installed voice can read is left out.
+    await a.page.evaluate(() => window.__callout.announce('joined', 'Азиз'));
+    await until(async () => (await said(a)).includes('Азиз зашёл'), 4000);
+    await sleep(900);
+    await a.page.evaluate(() => window.__callout.announce('joined', '李雷'));
+    await until(async () => (await said(a)).includes('Someone joined'), 4000);
+    const log = await a.page.evaluate(() => window.__said);
+    const ru = log.find((x) => x.text === 'Азиз зашёл');
+    check('assistant: a Cyrillic name is read by the Russian voice', ru && ru.voice === 'ru', JSON.stringify(ru));
+    check('assistant: an unreadable name is never said', log.some((x) => x.text === 'Someone joined') && !log.some((x) => x.text.includes('李')));
+    check('assistant: plays quietly, below full volume', log.every((x) => x.volume <= 0.7), log.map((x) => x.volume).join(','));
+
+    // The queue: one at a time, and what waited more than 3 seconds is dropped.
+    await a.page.evaluate(() => { window.__said.length = 0; window.__speakMs = 3500; });
+    await a.page.evaluate(() => window.__callout.announce('muted'));
+    await sleep(150);
+    await a.page.evaluate(() => window.__callout.announce('joined', 'Ali'));
+    await sleep(2800);
+    await a.page.evaluate(() => window.__callout.announce('left', 'Zed'));
+    await until(async () => (await said(a)).some((t) => t.includes('Zed')), 8000);
+    const queue = await said(a);
+    check('assistant: a stale notice is dropped, a fresh one still comes', queue.join('|') === 'Mic muted|Zed left', queue.join('|'));
+    check('assistant: never two voices at once', (await a.page.evaluate(() => window.__maxActive)) === 1);
+
+    // Each event has its own switch; the chat one is off until asked for.
+    await a.page.evaluate(() => { window.__said.length = 0; window.__speakMs = 200; });
+    await a.page.evaluate(() => window.__callout.announce('chat', 'Bobur'));
+    await sleep(1500);
+    check('assistant: chat messages are not said unless switched on', (await said(a)).length === 0);
+    await b.ctx.close();
+    await a.ctx.close();
   }
 } finally {
   await browser.close();

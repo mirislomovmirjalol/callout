@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChatBody } from '@/components/ChatPanel'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
@@ -23,6 +23,8 @@ import { reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
 import { sameFields, useSelect } from '@/lib/ui-store'
 import { colorVar } from '@/lib/identity'
+
+const PersonPosition = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PersonPosition })))
 
 /* ------------------------------------------------------------------ person */
 
@@ -113,6 +115,9 @@ function PersonBody({ id }: { id: string }) {
             <ToggleRow icon="star" label="Priority" hint="Everyone else gets quieter while they talk" on={priority} onChange={(v) => setPriority(name, v)} />
             <Row icon="wave" label="Connection details" onClick={() => tray.go('peerstats', { id })} />
           </div>
+          <Suspense fallback={null}>
+            <PersonPosition id={id} />
+          </Suspense>
         </>
       )}
     </div>

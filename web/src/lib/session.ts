@@ -17,6 +17,7 @@ import {
 } from './settings'
 import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { getMyColor } from './me'
+import { announce } from './assistant'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
 import {
@@ -474,6 +475,7 @@ function onServerMessage(message: ServerMessage) {
       })
       applyChannelRules(previous, message.channel)
       cue('move')
+      announce('moved')
       return
     }
     case 'signal': {
@@ -498,7 +500,10 @@ function onServerMessage(message: ServerMessage) {
       if (message.from === sessionStore.get().selfId) return
       const color = colorOf(message.from)
       pushNotice('chat', `${message.name}: ${message.text}`, color)
-      if (!isChatAttended()) cue('chat')
+      if (!isChatAttended()) {
+        cue('chat')
+        announce('chat', message.name)
+      }
       return
     }
     case 'sound': {
@@ -522,8 +527,12 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
   // Cues for people entering or leaving my channel (not for the initial crowd after a move).
   if (hasWelcomed && !pendingEnter) {
     const before = new Set(state.peers.map((p) => p.id))
-    if (others.some((p) => !before.has(p.id))) cue('join')
-    if (state.peers.some((p) => !nextIds.has(p.id))) cue('leave')
+    const arrived = others.filter((p) => !before.has(p.id))
+    const gone = state.peers.filter((p) => !nextIds.has(p.id))
+    if (arrived.length) cue('join')
+    if (gone.length) cue('leave')
+    for (const p of arrived) announce('joined', p.name)
+    for (const p of gone) announce('left', p.name)
   }
   // Notices for people entering or leaving the whole space.
   if (hasWelcomed) {

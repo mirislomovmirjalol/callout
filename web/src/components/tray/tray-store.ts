@@ -15,7 +15,6 @@ export type StepName =
   | 'newchannel'
   | 'chat'
   | 'doctor'
-  | 'clubcheck'
   | 'phone'
   | 'settings'
   | 'settings.mic'
@@ -28,6 +27,8 @@ export type StepName =
   | 'settings.overlay'
   | 'settings.keys'
   | 'settings.look'
+  | 'settings.assistant'
+  | 'settings.positions'
 
 export type StepParams = Record<string, unknown>
 

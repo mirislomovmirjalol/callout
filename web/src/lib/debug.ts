@@ -1,3 +1,5 @@
+import { announce } from './assistant'
+import type { AssistantEvent } from './assistant-core'
 import { chatStore } from './chat'
 import { watchStore } from './mic-watch'
 import { deckStore, disconnectPhones, openDeck } from './deck-host'
@@ -44,6 +46,8 @@ declare global {
       chat(): ChatMessage[]
       /** Soundboard clips received, newest last. */
       sounds(): SoundEvent[]
+      /** Voice assistant: pretend something happened. */
+      announce(kind: AssistantEvent, name?: string): void
       /** Kind of the mic doctor's issue shown right now, or null. */
       watch(): string | null
       /** Phone deck (deck-host.ts). */
@@ -86,6 +90,7 @@ window.__callout = {
   chat: () => chatStore.get().messages,
   sounds: () => soundLog.slice(),
   watch: () => watchStore.get().issue?.kind ?? null,
+  announce: (kind, name) => announce(kind, name),
   deck: {
     open: openDeck,
     close: disconnectPhones,

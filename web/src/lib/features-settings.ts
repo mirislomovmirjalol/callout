@@ -4,7 +4,7 @@ import type { AssistantSwitch, Lang } from './assistant-core'
 import { clampPosition } from './positions-core'
 import { createStore, useStore } from './store'
 
-export const ASSISTANT_EVENTS = ['joined', 'left', 'muted', 'unmuted', 'deafened', 'lost', 'back'] as const satisfies readonly AssistantSwitch[]
+export const ASSISTANT_EVENTS = ['joined', 'left', 'muted', 'unmuted', 'deafened', 'moved', 'lost', 'back', 'chat'] as const satisfies readonly AssistantSwitch[]
 
 export const ASSISTANT_LANGS = ['uz', 'ru', 'en'] as const satisfies readonly Lang[]
 export type AssistantLang = Lang
@@ -14,8 +14,6 @@ export interface FeatureSettings {
   assistant: boolean
   /** Which notices are spoken (only used while `assistant` is on). */
   assistantEvents: Record<AssistantSwitch, boolean>
-  /** Also say it when I mute or deafen myself with a key (I know already, so off by default). */
-  assistantOwnKeys: boolean
   /** First language to try for the words. */
   assistantLang: Lang
   /** 0..1, how loud the assistant is. It plays on its own and never touches the voices' levels. */
@@ -32,8 +30,7 @@ const KEY = 'callout.features.v2'
 
 export const defaultFeatureSettings: FeatureSettings = {
   assistant: false,
-  assistantEvents: { joined: true, left: true, muted: true, unmuted: true, deafened: true, lost: true, back: true },
-  assistantOwnKeys: false,
+  assistantEvents: { joined: true, left: true, muted: true, unmuted: true, deafened: true, moved: true, lost: true, back: true, chat: false },
   assistantLang: 'uz',
   assistantVolume: 0.6,
   positions: false,
@@ -47,7 +44,6 @@ export function sanitizeFeatures(raw: unknown): FeatureSettings {
   const out: FeatureSettings = { ...defaultFeatureSettings, assistantEvents: { ...defaultFeatureSettings.assistantEvents }, positionMap: {} }
   if (!isRecord(raw)) return out
   if (typeof raw.assistant === 'boolean') out.assistant = raw.assistant
-  if (typeof raw.assistantOwnKeys === 'boolean') out.assistantOwnKeys = raw.assistantOwnKeys
   if (typeof raw.positions === 'boolean') out.positions = raw.positions
   if (typeof raw.positionsForce === 'boolean') out.positionsForce = raw.positionsForce
   if (typeof raw.assistantLang === 'string' && (ASSISTANT_LANGS as readonly string[]).includes(raw.assistantLang)) {

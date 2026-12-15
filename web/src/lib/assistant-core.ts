@@ -1,9 +1,9 @@
 // Voice assistant: the pure part. Decides which spoken notices to say when several things happen at once, which
 // installed voice can read a name, and the words. No imports on purpose: it runs under plain node for the tests.
 
-export type AssistantEvent = 'joined' | 'left' | 'muted' | 'unmuted' | 'deafened' | 'undeafened' | 'lost' | 'back'
+export type AssistantEvent = 'joined' | 'left' | 'muted' | 'unmuted' | 'deafened' | 'undeafened' | 'moved' | 'lost' | 'back' | 'chat'
 /** The switches. Undeafened shares the Deafened switch. */
-export type AssistantSwitch = 'joined' | 'left' | 'muted' | 'unmuted' | 'deafened' | 'lost' | 'back'
+export type AssistantSwitch = 'joined' | 'left' | 'muted' | 'unmuted' | 'deafened' | 'moved' | 'lost' | 'back' | 'chat'
 export const SWITCH_OF: Record<AssistantEvent, AssistantSwitch> = {
   joined: 'joined',
   left: 'left',
@@ -11,23 +11,28 @@ export const SWITCH_OF: Record<AssistantEvent, AssistantSwitch> = {
   unmuted: 'unmuted',
   deafened: 'deafened',
   undeafened: 'deafened',
+  moved: 'moved',
   lost: 'lost',
   back: 'back',
+  chat: 'chat',
 }
 
 export type Lang = 'uz' | 'ru' | 'en'
 
 export interface RawEvent {
   kind: AssistantEvent
-  /** Who joined or left. */
+  /** Who joined, left or wrote. */
   name?: string
   at: number
 }
 
 /** Events closer together than this are said as one. */
 export const BATCH_MS = 700
+/** Things I did myself are said sooner: nothing else is likely to pile up beside them. */
+export const SELF_BATCH_MS = 200
+const SELF: ReadonlySet<AssistantEvent> = new Set(['muted', 'unmuted', 'deafened', 'undeafened', 'moved'])
 /** An event that waited longer than this is stale: skipped. */
-export const STALE_MS = 4000
+export const STALE_MS = 3000
 /** Most notices said for one batch. */
 export const MAX_PER_BATCH = 2
 
@@ -38,7 +43,7 @@ export interface Announcement {
   count: number
 }
 
-const RANK: Record<AssistantEvent, number> = { lost: 0, back: 1, deafened: 2, undeafened: 2, muted: 3, unmuted: 3, left: 4, joined: 5 }
+const RANK: Record<AssistantEvent, number> = { lost: 0, back: 1, deafened: 2, undeafened: 2, moved: 3, muted: 4, unmuted: 4, left: 5, joined: 6, chat: 7 }
 
 /**
  * One batch of events becomes the few notices worth saying: opposite events cancel (muted then unmuted, lost then
@@ -83,6 +88,10 @@ export function planBatch(events: RawEvent[], now: number): Announcement[] {
       else left.push(e.name ?? '')
     }
   }
+  // Moving channels: once, however many times it happened.
+  if (live.some((e) => e.kind === 'moved')) out.push({ kind: 'moved', names: [], count: 0 })
+  const wrote = live.filter((e) => e.kind === 'chat').map((e) => e.name ?? '')
+  if (wrote.length) out.push({ kind: 'chat', names: wrote.filter(Boolean), count: wrote.filter((n) => !n).length })
   if (left.length) out.push({ kind: 'left', names: left.filter(Boolean), count: left.filter((n) => !n).length })
   if (joined.length) out.push({ kind: 'joined', names: joined.filter(Boolean), count: joined.filter((n) => !n).length })
 
@@ -106,9 +115,16 @@ export class Batcher {
     return this.events.length > 0
   }
 
+  /** When the oldest event that is still news happened: the age base of the batch about to be taken. */
+  oldest(now: number): number | null {
+    const live = this.events.filter((e) => now - e.at <= STALE_MS)
+    return live.length ? Math.min(...live.map((e) => e.at)) : null
+  }
+
   /** When the next batch may be taken (ms, same clock as `at`), or null when nothing is waiting. */
   readyAt(): number | null {
-    return this.events.length ? this.events[0].at + BATCH_MS : null
+    if (!this.events.length) return null
+    return Math.min(...this.events.map((e) => e.at + (SELF.has(e.kind) ? SELF_BATCH_MS : BATCH_MS)))
   }
 
   /** The batch, or null when it is not time yet or a notice is still being spoken. */
@@ -135,10 +151,12 @@ type Words = {
   fixed: string
 }
 
-const T: Record<Lang, Record<'joined' | 'left', Words> & Record<'muted' | 'unmuted' | 'deafened' | 'undeafened' | 'lost' | 'back', string>> = {
+const T: Record<Lang, Record<'joined' | 'left' | 'chat', Words> & Record<'muted' | 'unmuted' | 'deafened' | 'undeafened' | 'moved' | 'lost' | 'back', string>> = {
   en: {
     joined: { one: (n) => `${n} joined`, two: (a, b) => `${a} and ${b} joined`, many: (n) => `${n} people joined`, someone: 'Someone joined', fixed: 'joined' },
     left: { one: (n) => `${n} left`, two: (a, b) => `${a} and ${b} left`, many: (n) => `${n} people left`, someone: 'Someone left', fixed: 'left' },
+    chat: { one: (n) => `${n} wrote`, two: (a, b) => `${a} and ${b} wrote`, many: (n) => `${n} new messages`, someone: 'New message', fixed: 'wrote' },
+    moved: 'Channel changed',
     muted: 'Mic muted',
     unmuted: 'Mic on',
     deafened: 'Sound off',
@@ -149,6 +167,8 @@ const T: Record<Lang, Record<'joined' | 'left', Words> & Record<'muted' | 'unmut
   ru: {
     joined: { one: (n) => `${n} зашёл`, two: (a, b) => `${a} и ${b} зашли`, many: (n) => `Зашли ${n}`, someone: 'Кто-то зашёл', fixed: 'зашёл' },
     left: { one: (n) => `${n} вышел`, two: (a, b) => `${a} и ${b} вышли`, many: (n) => `Вышли ${n}`, someone: 'Кто-то вышел', fixed: 'вышел' },
+    chat: { one: (n) => `${n} написал`, two: (a, b) => `${a} и ${b} написали`, many: (n) => `Новых сообщений: ${n}`, someone: 'Новое сообщение', fixed: 'написал' },
+    moved: 'Канал изменён',
     muted: 'Микрофон выключен',
     unmuted: 'Микрофон включён',
     deafened: 'Звук выключен',
@@ -159,6 +179,8 @@ const T: Record<Lang, Record<'joined' | 'left', Words> & Record<'muted' | 'unmut
   uz: {
     joined: { one: (n) => `${n} qoʻshildi`, two: (a, b) => `${a} va ${b} qoʻshildi`, many: (n) => `${n} kishi qoʻshildi`, someone: 'Kimdir qoʻshildi', fixed: 'qoʻshildi' },
     left: { one: (n) => `${n} chiqib ketdi`, two: (a, b) => `${a} va ${b} chiqib ketdi`, many: (n) => `${n} kishi chiqib ketdi`, someone: 'Kimdir chiqib ketdi', fixed: 'chiqib ketdi' },
+    chat: { one: (n) => `${n} yozdi`, two: (a, b) => `${a} va ${b} yozdi`, many: (n) => `${n} ta yangi xabar`, someone: 'Yangi xabar', fixed: 'yozdi' },
+    moved: 'Kanal almashdi',
     muted: 'Mikrofon oʻchdi',
     unmuted: 'Mikrofon yoqildi',
     deafened: 'Ovoz oʻchdi',
@@ -170,10 +192,12 @@ const T: Record<Lang, Record<'joined' | 'left', Words> & Record<'muted' | 'unmut
 
 /** The sentence for a notice. `withNames` false says it without anybody's name. */
 export function sentence(a: Announcement, lang: Lang, withNames: boolean): string {
-  if (a.kind !== 'joined' && a.kind !== 'left') return T[lang][a.kind]
+  if (a.kind !== 'joined' && a.kind !== 'left' && a.kind !== 'chat') return T[lang][a.kind]
   const w = T[lang][a.kind]
   const total = a.names.length + a.count
   if (!withNames || !a.names.length) return total <= 1 ? w.someone : w.many(total)
+  // One person writing three times is "3 new messages", not "Ali and Ali wrote".
+  if (a.kind === 'chat' && new Set(a.names).size === 1 && total > 1) return w.many(total)
   if (total === 1) return w.one(a.names[0])
   if (total === 2 && a.names.length === 2) return w.two(a.names[0], a.names[1])
   return w.many(total)
@@ -244,7 +268,7 @@ export interface Plan {
  * same notice without the name, in a voice for the user's own language. No voices at all: a tone.
  */
 export function planSpeech(a: Announcement, pref: Lang, voices: VoiceInfo[]): Plan {
-  const wantsName = (a.kind === 'joined' || a.kind === 'left') && a.names.length > 0
+  const wantsName = (a.kind === 'joined' || a.kind === 'left' || a.kind === 'chat') && a.names.length > 0
   if (wantsName) {
     const scripts = new Set(a.names.map(scriptOf))
     scripts.delete('none')

@@ -100,3 +100,16 @@ test('mute notices use the language of the first voice that exists', () => {
   assert.equal(planSpeech({ kind: 'muted', names: [], count: 0 }, 'uz', voices('en-US', 'ru-RU')).text, 'Микрофон выключен')
   assert.equal(planSpeech({ kind: 'back', names: [], count: 0 }, 'en', voices('en-GB')).text, 'Connection back')
 })
+
+test('moving channels is said once, and a chat batch from one person is a count', () => {
+  const moved = planBatch([ev('moved', 0), ev('moved', 100)], 200)
+  assert.deepEqual(moved.map((a) => a.kind), ['moved'])
+  const chat = planBatch([ev('chat', 0, 'Ali'), ev('chat', 50, 'Ali'), ev('chat', 80, 'Ali')], 200)
+  assert.equal(sentence(chat[0], 'en', true), '3 new messages')
+  assert.equal(sentence({ kind: 'chat', names: ['Ali'], count: 0 }, 'uz', true), 'Ali yozdi')
+  assert.equal(sentence({ kind: 'moved', names: [], count: 0 }, 'uz', true), 'Kanal almashdi')
+})
+
+test('stale after three seconds', () => {
+  assert.equal(STALE_MS, 3000)
+})
