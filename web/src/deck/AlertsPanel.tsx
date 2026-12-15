@@ -11,7 +11,7 @@ function Dot({ item }: { item: TimelineItem }) {
     const c = colorOf(item.color)
     return (
       <span className="dot" style={{ ['--c' as string]: c } as React.CSSProperties}>
-        {item.kind === 'mute' ? <Filled name="micoff" size={16} /> : item.kind === 'chat' ? <Filled name="chat" size={16} /> : item.kind === 'sound' ? <Filled name="sounds" size={16} /> : <Glyph index={item.color} size={16} />}
+        {item.kind === 'mute' ? <Filled name={/ un(muted|deafened)$/.test(item.text) ? 'mic' : 'micoff'} size={16} /> : item.kind === 'chat' ? <Filled name="chat" size={16} /> : item.kind === 'sound' ? <Filled name="sounds" size={16} /> : <Glyph index={item.color} size={16} />}
       </span>
     )
   }
