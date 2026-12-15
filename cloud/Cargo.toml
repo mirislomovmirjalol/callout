@@ -19,6 +19,10 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 futures = "0.3"
 
+[features]
+# Test-only sign-in provider and time hooks for e2e/accounts.mjs. Never enabled in a production build.
+test-provider = []
+
 [profile.release]
 opt-level = "s"
 lto = true

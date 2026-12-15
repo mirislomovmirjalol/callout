@@ -3,7 +3,10 @@
 //! A port of the Go server in `server/`: the same URLs, the same WebSocket
 //! endpoint (`/ws`), the same messages. See `cloud/README.md`.
 
+pub mod api;
 pub mod authcore;
+pub mod db;
+pub mod hub;
 pub mod core;
 pub mod perm;
 pub mod util;
@@ -18,6 +21,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     let url = req.url()?;
     match url.path() {
         "/healthz" => Response::ok("ok"),
+        p if p.starts_with("/api/") => api::handle(req, env).await,
         "/ws" => ws_entry(req, env).await,
         p if p.starts_with("/download/") => download(req, env).await,
         // Phone deck pages: /d/<space>/<token> has its own entry, not the main app.
@@ -28,6 +32,13 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             env.assets("ASSETS")?.fetch_request(Request::new(u.as_str(), Method::Get)?).await
         }
         _ => env.assets("ASSETS")?.fetch_request(req).await,
+    }
+}
+
+#[event(scheduled)]
+async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    if let Err(e) = api::cleanup(&env).await {
+        console_error!("cleanup: {e}");
     }
 }
 

@@ -107,9 +107,9 @@ pub fn can_friend(me: &str, other: &str, share_squad: bool, has_invite: bool) ->
     if share_squad || has_invite { Ok(()) } else { Err(Denied::Forbidden) }
 }
 
-/// Only a personal phone session may sign other devices out.
-pub fn can_revoke_device(actor_is_phone: bool, owns_target: bool) -> bool {
-    actor_is_phone && owns_target
+/// A personal device may sign any of its user's devices out; a club PC only itself.
+pub fn can_revoke_device(actor_is_personal: bool, target_is_self: bool, owns_target: bool) -> bool {
+    owns_target && (actor_is_personal || target_is_self)
 }
 
 #[cfg(test)]
@@ -167,9 +167,10 @@ mod tests {
     }
 
     #[test]
-    fn only_phones_sign_devices_out() {
-        assert!(can_revoke_device(true, true));
-        assert!(!can_revoke_device(false, true));
-        assert!(!can_revoke_device(true, false));
+    fn devices_sign_out_rules() {
+        assert!(can_revoke_device(true, false, true));
+        assert!(!can_revoke_device(false, false, true)); // a club PC cannot sign out the phone
+        assert!(can_revoke_device(false, true, true)); // but can sign itself out
+        assert!(!can_revoke_device(true, false, false)); // never somebody else's device
     }
 }

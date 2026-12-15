@@ -1,7 +1,7 @@
 //! Pure account logic: session kinds and expiry, the QR match number, Telegram verification, cookies and
 //! redirect safety. No runtime access, so everything here is unit-tested with `cargo test`.
 
-use crate::util::{b64url_decode, ct_eq, hex, hmac_sha256, sha256, sha256_hex};
+use crate::util::sha256_hex;
 
 pub const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 /// A phone stays signed in for a year, refreshed while it is used.
@@ -66,14 +66,6 @@ pub fn token_hash(token: &str) -> String {
     sha256_hex(token)
 }
 
-/// The 2-digit number (10..=99) both screens show during QR sign-in. Derived from the code, so the PC, the
-/// phone and the server always agree without storing anything.
-pub fn match_number(code: &str) -> u32 {
-    let h = sha256(code.as_bytes());
-    let n = u32::from_be_bytes([h[0], h[1], h[2], h[3]]);
-    10 + n % 90
-}
-
 /// A pairing code or claim as the server mints it: 43 base64url characters.
 pub fn valid_token_shape(s: &str) -> bool {
     s.len() == 43 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
@@ -96,8 +88,10 @@ pub fn parse_cookie(header: &str, name: &str) -> Option<String> {
     })
 }
 
-pub fn session_cookie(token: &str, max_age_s: u64, secure: bool) -> String {
-    format!("{COOKIE_NAME}={token}; Path=/; Max-Age={max_age_s}; HttpOnly; SameSite=Lax{}", if secure { "; Secure" } else { "" })
+/// `max_age_s: None` makes a browser-session cookie (no Max-Age, no Expires): the club PC's cookie.
+pub fn session_cookie(token: &str, max_age_s: Option<u64>, secure: bool) -> String {
+    let age = max_age_s.map(|a| format!("; Max-Age={a}")).unwrap_or_default();
+    format!("{COOKIE_NAME}={token}; Path=/{age}; HttpOnly; SameSite=Lax{}", if secure { "; Secure" } else { "" })
 }
 
 pub fn clear_cookie(name: &str, secure: bool) -> String {
@@ -110,36 +104,81 @@ pub fn display_name(raw: &str, fallback: &str) -> String {
     if n.is_empty() { fallback.to_string() } else { n }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum TelegramError {
-    MissingHash,
-    BadHash,
-    Expired,
+/// A random 2-digit number (10..=99) for a QR sign-in. It lives only in the database and on the PC.
+pub fn random_match() -> u32 {
+    let b = crate::util::random_bytes(4);
+    10 + u32::from_be_bytes([b[0], b[1], b[2], b[3]]) % 90
 }
 
-/// Telegram Login Widget check: `hash` must equal HMAC-SHA256 of the sorted `key=value` lines under
-/// SHA256(bot token), and `auth_date` must be recent. https://core.telegram.org/widgets/login#checking-authorization
-pub fn verify_telegram(params: &[(String, String)], bot_token: &str, now_s: u64) -> Result<(), TelegramError> {
-    let hash = params.iter().find(|(k, _)| k == "hash").map(|(_, v)| v.as_str()).ok_or(TelegramError::MissingHash)?;
-    let mut lines: Vec<String> = params.iter().filter(|(k, _)| k != "hash").map(|(k, v)| format!("{k}={v}")).collect();
-    lines.sort();
-    let key = sha256(bot_token.as_bytes());
-    let expected = hex(&hmac_sha256(&key, lines.join("\n").as_bytes()));
-    if !ct_eq(&expected, &hash.to_lowercase()) {
-        return Err(TelegramError::BadHash);
+/// What the phone is shown: `real` and two decoys, in an order that does not reveal which is real.
+/// `entropy` is random bytes (32 bytes needed). Always three distinct numbers in 10..=99.
+pub fn match_choices(real: u32, entropy: &[u8]) -> Vec<u32> {
+    let at = |i: usize| entropy.get(i).copied().unwrap_or(0) as u32;
+    let mut out = vec![real];
+    let mut i = 0;
+    while out.len() < 3 {
+        let n = 10 + (at(i) * 256 + at(i + 1)) % 90;
+        i += 2;
+        if !out.contains(&n) {
+            out.push(n);
+        }
+        if i > 24 {
+            // Entropy ran short: walk on from the last number.
+            let n = 10 + (out[out.len() - 1] - 10 + 7) % 90;
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
     }
-    let date: u64 = params.iter().find(|(k, _)| k == "auth_date").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
-    if now_s.saturating_sub(date) > 86_400 || date > now_s + 300 {
-        return Err(TelegramError::Expired);
-    }
-    Ok(())
+    // Fisher-Yates over three using the tail of the entropy.
+    let (a, b) = (at(28) as usize % 3, at(29) as usize % 2);
+    out.swap(2, a);
+    out.swap(1, b);
+    out
 }
 
-/// The payload of a JWT, without checking the signature. Only for an `id_token` that Google handed us directly
-/// over TLS in the token response, which the OpenID spec allows.
-pub fn jwt_payload(jwt: &str) -> Option<serde_json::Value> {
-    let part = jwt.split('.').nth(1)?;
-    serde_json::from_slice(&b64url_decode(part)?).ok()
+/// A coarse, honest "Chrome on Windows" from a User-Agent, for the phone's confirmation screen.
+pub fn describe_browser(ua: &str) -> String {
+    let browser = if ua.contains("Edg/") {
+        "Edge"
+    } else if ua.contains("OPR/") || ua.contains("Opera") {
+        "Opera"
+    } else if ua.contains("Firefox/") {
+        "Firefox"
+    } else if ua.contains("Chrome/") || ua.contains("CriOS/") {
+        "Chrome"
+    } else if ua.contains("Safari/") {
+        "Safari"
+    } else {
+        "Browser"
+    };
+    let os = if ua.contains("Windows") {
+        "Windows"
+    } else if ua.contains("iPhone") || ua.contains("iPad") {
+        "iOS"
+    } else if ua.contains("Android") {
+        "Android"
+    } else if ua.contains("Mac OS X") || ua.contains("Macintosh") {
+        "macOS"
+    } else if ua.contains("Linux") || ua.contains("X11") {
+        "Linux"
+    } else {
+        "unknown system"
+    };
+    format!("{browser} on {os}")
+}
+
+/// CSRF defence for every state-changing route: the browser's `Origin` must be present and exactly the origin of
+/// this request (scheme, host, port), or be in the operator's allow list. No `Origin` means refused, even though
+/// browsers always send it on cross-site POSTs, because a missing header is how a forged request would hide.
+pub fn origin_ok(origin: Option<&str>, own_origin: &str, extra_allowed: &str) -> bool {
+    let Some(o) = origin.map(str::trim).filter(|o| !o.is_empty() && *o != "null") else { return false };
+    o == own_origin || extra_allowed.split(',').map(str::trim).any(|a| !a.is_empty() && a == o)
+}
+
+/// Passkey and invite codes are typed or pasted by people: reject anything that is not a plain token.
+pub fn plain_token(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
 #[cfg(test)]
@@ -178,23 +217,52 @@ mod tests {
 
     #[test]
     fn cookie_flags() {
-        let c = session_cookie("tok", 60, true);
+        let c = session_cookie("tok", Some(60), true);
         assert!(c.contains("HttpOnly") && c.contains("Secure") && c.contains("SameSite=Lax") && c.contains("Max-Age=60"));
-        assert!(!session_cookie("tok", 60, false).contains("Secure"));
+        assert!(!session_cookie("tok", Some(60), false).contains("Secure"));
+        let club = session_cookie("tok", None, true);
+        assert!(!club.contains("Max-Age") && !club.contains("Expires") && club.contains("HttpOnly"));
         assert_eq!(parse_cookie("a=1; callout_sid=xyz; b=2", COOKIE_NAME).as_deref(), Some("xyz"));
         assert_eq!(parse_cookie("a=1", COOKIE_NAME), None);
         assert_eq!(parse_cookie("callout_sid=", COOKIE_NAME), None);
     }
 
     #[test]
-    fn match_number_is_two_digits_and_stable() {
-        for i in 0..500 {
-            let n = match_number(&format!("code-{i}"));
-            assert!((10..=99).contains(&n), "{n}");
+    fn match_numbers_and_choices() {
+        for i in 0..300u32 {
+            let real = random_match();
+            assert!((10..=99).contains(&real));
+            let entropy: Vec<u8> = (0..32).map(|j| (i * 31 + j * 17 + 5) as u8).collect();
+            let c = match_choices(real, &entropy);
+            assert_eq!(c.len(), 3);
+            assert!(c.contains(&real));
+            assert!(c.iter().all(|n| (10..=99).contains(n)));
+            assert!(c[0] != c[1] && c[1] != c[2] && c[0] != c[2], "{c:?}");
         }
-        assert_eq!(match_number("abc"), match_number("abc"));
-        let distinct: std::collections::HashSet<_> = (0..200).map(|i| match_number(&format!("c{i}"))).collect();
-        assert!(distinct.len() > 40);
+        // Even with no entropy at all the choices are valid and distinct.
+        let c = match_choices(50, &[]);
+        assert!(c.contains(&50) && c[0] != c[1] && c[1] != c[2] && c[0] != c[2]);
+    }
+
+    #[test]
+    fn browser_descriptions() {
+        assert_eq!(describe_browser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"), "Chrome on Windows");
+        assert_eq!(describe_browser("Mozilla/5.0 (Windows NT 10.0) Chrome/126 Safari/537 Edg/126"), "Edge on Windows");
+        assert_eq!(describe_browser("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1"), "Safari on iOS");
+        assert_eq!(describe_browser(""), "Browser on unknown system");
+    }
+
+    #[test]
+    fn origin_check_is_strict() {
+        let own = "https://callout.example";
+        assert!(origin_ok(Some(own), own, ""));
+        assert!(!origin_ok(None, own, ""));
+        assert!(!origin_ok(Some("null"), own, ""));
+        assert!(!origin_ok(Some("https://callout.example.evil.com"), own, ""));
+        assert!(!origin_ok(Some("http://callout.example"), own, ""));
+        assert!(!origin_ok(Some("https://callout.example:8443"), own, ""));
+        assert!(origin_ok(Some("http://localhost:5173"), own, "http://localhost:5173, x"));
+        assert!(!origin_ok(Some("http://localhost:5174"), own, "http://localhost:5173"));
     }
 
     #[test]
@@ -211,41 +279,6 @@ mod tests {
         for bad in ["//evil.com", "https://evil.com", "/\\evil.com", "javascript:alert(1)", "/a\r\nSet-Cookie: x=1", "/api/logout", ""] {
             assert_eq!(safe_next(bad), "/", "{bad}");
         }
-    }
-
-    fn signed(bot: &str, pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-        let mut lines: Vec<String> = pairs.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        lines.sort();
-        let h = hex(&hmac_sha256(&sha256(bot.as_bytes()), lines.join("\n").as_bytes()));
-        let mut v: Vec<(String, String)> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        v.push(("hash".into(), h));
-        v
-    }
-
-    #[test]
-    fn telegram_login_accepts_a_good_signature() {
-        let p = signed("123:ABC", &[("id", "42"), ("first_name", "Ana"), ("auth_date", "1000000")]);
-        assert_eq!(verify_telegram(&p, "123:ABC", 1_000_100), Ok(()));
-    }
-
-    #[test]
-    fn telegram_login_rejects_tampering_wrong_token_and_old_logins() {
-        let p = signed("123:ABC", &[("id", "42"), ("first_name", "Ana"), ("auth_date", "1000000")]);
-        assert_eq!(verify_telegram(&p, "other:token", 1_000_100), Err(TelegramError::BadHash));
-        let mut t = p.clone();
-        t[0].1 = "43".into();
-        assert_eq!(verify_telegram(&t, "123:ABC", 1_000_100), Err(TelegramError::BadHash));
-        assert_eq!(verify_telegram(&p, "123:ABC", 1_000_000 + 86_401), Err(TelegramError::Expired));
-        let no_hash: Vec<_> = p.iter().filter(|(k, _)| k != "hash").cloned().collect();
-        assert_eq!(verify_telegram(&no_hash, "123:ABC", 1_000_100), Err(TelegramError::MissingHash));
-    }
-
-    #[test]
-    fn jwt_payload_is_read() {
-        let payload = crate::util::b64url(br#"{"sub":"123","name":"Ana"}"#);
-        let v = jwt_payload(&format!("e30.{payload}.sig")).unwrap();
-        assert_eq!(v["sub"], "123");
-        assert!(jwt_payload("nope").is_none());
     }
 
     #[test]
