@@ -11,7 +11,7 @@ use worker::*;
 
 use crate::core::deck;
 use crate::core::{self, error_msg, Bucket, Chat, Code, In, Member, Meta, Out, Space as Model, Target};
-use crate::ice::ice_servers;
+use crate::ice::{ice_servers_for, TurnCache};
 
 /// Stored with each hibernatable socket. `member` is set once it has joined.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
@@ -46,6 +46,8 @@ pub struct Space {
     levels: RefCell<HashMap<String, Bucket>>,
     /// Every pairing attempt in this space is charged here. Lost on hibernation, which only refills it.
     pair_guard: RefCell<Bucket>,
+    /// Cloudflare TURN credentials minted for this space (a few minutes).
+    turn: TurnCache,
 }
 
 /// Random bytes from the platform CSPRNG.
@@ -89,7 +91,7 @@ impl DurableObject for Space {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), pair_guard: RefCell::new(Bucket::default()) }
+        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), pair_guard: RefCell::new(Bucket::default()), turn: RefCell::new(None) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -150,7 +152,7 @@ impl DurableObject for Space {
                     while model.members.iter().any(|m| m.id() == id) {
                         id = random_id();
                     }
-                    let ice = ice_servers(&self.env);
+                    let ice = ice_servers_for(&self.env, &self.turn, now_ms()).await;
                     model.join(&id, &msg, &ice, now_ms()).map(|outs| {
                         let joined = model.members.iter().find(|m| m.id() == id).cloned();
                         if let Some(m) = joined {
