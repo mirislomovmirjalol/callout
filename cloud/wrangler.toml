@@ -24,8 +24,8 @@ class_name = "Hub"
 [[d1_databases]]
 binding = "DB"
 database_name = "callout"
-# Placeholder: `wrangler d1 create callout` prints the real id. Local dev and tests use a local database.
-database_id = "00000000-0000-0000-0000-000000000000"
+# Local dev and tests use a local database (wrangler.test.toml).
+database_id = "f2bf0a1e-a5d5-4a8d-8475-c0bb2f42a41f"
 migrations_dir = "migrations"
 
 [triggers]
