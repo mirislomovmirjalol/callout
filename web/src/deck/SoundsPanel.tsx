@@ -2,7 +2,8 @@
 import { useRef, type CSSProperties } from 'react'
 import { command, deck } from './client'
 import { Filled } from './icons'
-import { colorOf, tick } from './util'
+import { tick } from './util'
+import { colorVar, type ObjectColor } from '@/lib/identity'
 import { useStore } from '@/lib/store'
 
 type IconName = Parameters<typeof Filled>[0]['name']
@@ -17,9 +18,9 @@ const ICON: Record<string, IconName> = {
   boing: 'spring',
 }
 
-function Tile({ id, label, i }: { id: string; label: string; i: number }) {
+function Tile({ id, label, i, tone }: { id: string; label: string; i: number; tone: ObjectColor }) {
   const ref = useRef<HTMLButtonElement>(null)
-  const color = colorOf(i)
+  const color = colorVar(tone)
   const play = (e: React.MouseEvent) => {
     tick()
     command({ action: 'sound', args: { sound: id } })
@@ -52,7 +53,7 @@ export function SoundsPanel() {
       <div className="scroll">
         <div className="tiles">
           {sounds.map((s, i) => (
-            <Tile key={s.id} id={s.id} label={s.label} i={i} />
+            <Tile key={s.id} id={s.id} label={s.label} i={i} tone={s.color} />
           ))}
         </div>
         <p className="note" style={{ marginTop: 16, padding: '0 4px' }}>

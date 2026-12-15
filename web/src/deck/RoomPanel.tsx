@@ -5,7 +5,8 @@ import { Filled, Glyph } from './icons'
 import { Circle, LiveCircle, Roll, Sheet, Slider, SwitchRow } from './ui'
 import { RESIZE, Spring } from './spring'
 import { usePresence } from '@/lib/presence'
-import { prettySpace, spaceColor, tick } from './util'
+import { prettySpace, tick } from './util'
+import { colorVar, GLYPHS, roomLook } from '@/lib/identity'
 import { useStore } from '@/lib/store'
 import type { DeckPerson } from '@/lib/deck-protocol'
 
@@ -175,14 +176,16 @@ export function RoomPanel() {
   const muted = view.pending.muted ?? st.muted
   const deafened = view.pending.deafened ?? st.deafened
   const open = people.find((p) => p.id === openId) ?? null
-  const color = spaceColor(st.space)
+  // The room's look on the PC (colour and glyph), with the hashed one for an older PC that does not send it.
+  const look = st.look ?? roomLook(st.space)
+  const color = colorVar(look.color)
 
   return (
     <div className="roomwrap">
       <div className="rleft">
-        <div className="rcard" style={{ ['--c' as string]: color } as React.CSSProperties}>
+        <div className="rcard" data-col={look.color} style={{ ['--c' as string]: color } as React.CSSProperties}>
           <span className="g">
-            <Glyph index={st.space.length} size={28} />
+            <Glyph index={Math.max(0, GLYPHS.indexOf(look.glyph))} size={28} />
           </span>
           <div className="rn">{prettySpace(st.space)}</div>
           <div className="rs">

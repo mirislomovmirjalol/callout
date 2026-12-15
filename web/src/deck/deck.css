@@ -81,6 +81,7 @@ input, textarea, select { font: inherit; font-size: 16px; letter-spacing: inheri
 
 /* ---------- room ---------- */
 .rcard { position: relative; height: 148px; border-radius: 24px; background: var(--c); color: #fff; overflow: hidden; flex: none; margin: 0 20px; isolation: isolate; contain: paint; }
+.rcard[data-col=graphite] { box-shadow: var(--inner); }
 .rcard .g { position: absolute; left: 20px; top: 20px; }
 .rcard .rn { position: absolute; left: 60px; top: 19px; right: 20px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rcard .rs { position: absolute; left: 60px; top: 47px; font-size: 14px; line-height: 18px; opacity: .72; }
