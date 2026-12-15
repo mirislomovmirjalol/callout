@@ -1,33 +1,29 @@
 # To do
 
 Unfinished work after v5, in suggested order. Each item says where its code lives.
-Last updated 2026-12-15 (after the motion, keyboard, haptics and speed pass).
+Last updated 2026-12-15, after all features were merged and deployed.
 
 ## Live now
-- Web app and server: https://callout.elsewise-web.workers.dev (Cloudflare Worker from `cloud/` on `v5`).
-- Branch `v5` passes the local test suite (`./scripts/e2e.sh`: e2e, channels, chat, deck).
+- Web app and server: https://callout.elsewise-web.workers.dev (Cloudflare Worker from `cloud/` on `v5`, D1 database `callout`).
+- All features are built and merged into `v5`: new design, iPhone Deck, chat, soundboard, mic doctor, voice assistant, voice positions, accounts with squads and friends, desktop apps with an update notice.
+- Tests: `./scripts/e2e.sh` passes locally (122 checks), and e2e, channels, chat and deck pass against the live site.
 
-## Fix soon
-- **Cloudflare TURN needs a key.** The Worker supports it (`cloud/src/ice.rs`) but nothing is enabled until the owner creates a TURN key and sets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` (steps in `cloud/README.md`). Then deploy.
-- **Deploy the Worker.** The live Worker predates the rate-limit, Deck throttling and code-rotation fixes; the local build passes all four e2e suites.
+## Needs the owner
+- **Sign-in provider.** Accounts are live but hidden until at least one provider is set, because the QR sign-in needs an already signed-in phone. Create a Telegram bot or Google OAuth keys and set the secrets (`cloud/README.md`).
+- **TURN relay key.** Create a Cloudflare Realtime TURN key and set `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` so strict club networks still connect.
+- **Uzbek voice clips** for the voice assistant: phrases are listed in `shared/sounds/voice/README.md`. Without them it uses the browser's speech voice or a tone.
 
 ## Needs a person to test
-- **iPhone Safari:** the chat tray staying above the keyboard and haptics (iOS 18+) were only checked in emulation.
+- **iPhone Safari:** the chat tray above the keyboard, haptics (iOS 18+), dragging voice positions, scanning the sign-in QR, and whether an Uzbek speech voice exists.
 - **Windows desktop app with CS2:** global hotkeys, the click-through overlay over the game, and the installer. Download it from the "Desktop release" GitHub Actions run on branch `ci-release`.
 - **macOS:** hotkeys (needs Input Monitoring permission), tray, `callout://` links, rejoining the last space.
 - **Installers aren't signed.** Windows SmartScreen and the macOS Gatekeeper first-open warning will appear. Signing costs money, so decide later.
 
-## Paused features (code on their own branches, pushed)
-- **`features-v5`**
-  - Mic doctor: done, with UI.
-  - Voice assistant: not started. It should be off by default, with Uzbek clips first; phrases to record go in `shared/sounds/voice/uz/`.
-  - Voice positions: not started. Gentle stereo only when more than 2 people, user-adjustable, and the added delay must be measured.
-- **`accounts`** (Cloudflare D1)
-  - Built and tested locally (`e2e/accounts.mjs`, API plus browsers): QR sign-in with number matching, sessions and Devices, squads (kick, lock, pass host, last 200 chat lines), friends and presence, and the UI for all of it.
-  - Not deployed. Create the D1 database, apply the migrations and add provider secrets: exact commands in `cloud/README.md`.
-  - Needs the owner: a Telegram bot (OIDC client id and secret) and Google OAuth keys. Steam is a stub.
-  - Other people see a signed-in person's circle glyph from their name, not their chosen glyph (only the person's own Home and friends list use it).
-  - Not tried on real hardware: scanning the QR with an iPhone camera, the Telegram and Google redirects.
+## Known gaps
+- Voice positions adds about 15 ms (WebAudio playout path), only while it is active (3+ people). Settings warns about it. A cheaper path wasn't found.
+- Other people see a signed-in person's glyph from their name, not the one they chose.
+- On a phone, after typing in chat and then opening the squad tray, the stage can shift about 34 px left.
+- Speech voices ignore the chosen output device (browser limit); clips and tones follow it.
 
 ## Delay
 - Today about 85–88 ms mouth to ear with default settings.
