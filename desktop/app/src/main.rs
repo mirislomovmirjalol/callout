@@ -38,6 +38,8 @@ pub struct Args {
     pub t0: u64,
     pub shot: Option<String>,
     pub shot_overlay: Option<String>,
+    /// Records a frame sequence with live springs: `travel` or `tray`.
+    pub strip: Option<String>,
     pub screen: String,
     pub dark: bool,
     pub size: Option<(f32, f32)>,
@@ -60,6 +62,10 @@ fn parse_args() -> Args {
             "--t0" => a.t0 = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--shot" => a.shot = it.next(),
             "--shot-overlay" => a.shot_overlay = it.next(),
+            "--strip" => {
+                a.strip = it.next();
+                a.shot = Some("strip".into());
+            }
             "--screen" => a.screen = it.next().unwrap_or_default(),
             "--theme" => a.dark = it.next().as_deref() != Some("light"),
             "--size" => {
@@ -118,7 +124,7 @@ fn main() {
             tx.unbounded_send(deeplink::Incoming::Link(l)).ok();
         }
     }
-    if args.shot.is_some() || args.shot_overlay.is_some() {
+    if (args.shot.is_some() && args.strip.is_none()) || args.shot_overlay.is_some() {
         motion::force_still();
     }
     let app = application().with_assets(assets::Assets).with_quit_mode(QuitMode::Explicit);
@@ -251,7 +257,9 @@ fn open_main(args: &Args, hub: &Entity<hub::Hub>, incoming: futures::channel::mp
             }
         };
         cx.update(|cx| setup_main(handle, &args2, &hub_for_links, incoming, cx));
-        if let Some(path) = args3.shot.clone() {
+        if let Some(scenario) = args3.strip.clone() {
+            cx.update(|cx| strip_main(handle, scenario, cx));
+        } else if let Some(path) = args3.shot.clone() {
             cx.update(|cx| shot_main(handle, path, cx));
         }
     })
@@ -345,8 +353,8 @@ fn apply_shot_state(view: &mut root::RootView, args: &Args, window: &mut gpui::W
         view.sheet_open(step, window, cx);
     }
     if args.screen == "person" {
-        let at = gpui::point(gpui::px(args.size.map(|s| s.0 / 2.0 - 200.0).unwrap_or(500.0)), gpui::px(args.size.map(|s| s.1 / 2.0 + 60.0).unwrap_or(500.0)));
-        view.sheet_open_pop(Step::Person("p1".into()), at, window, cx);
+        // the real placement: from where the circle was painted; the point is only the first-frame fallback
+        view.sheet_open_pop(Step::Person("p1".into()), gpui::point(gpui::px(500.), gpui::px(500.)), window, cx);
     }
     if args.screen == "chat" || args.chat {
         view.chat_open = true;
@@ -420,3 +428,74 @@ fn shot_overlay(ctl: Entity<overlay::OverlayController>, path: String, cx: &mut 
 
 #[cfg(not(feature = "shots"))]
 fn shot_overlay(_: Entity<overlay::OverlayController>, _: String, _: &mut App) {}
+
+/// Frames of a motion with the springs running for real: one capture about every 40 ms of wall time.
+#[cfg(feature = "shots")]
+fn strip_main(handle: WindowHandle<root::RootView>, scenario: String, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        let dir = format!("/tmp/callout-shots/strip-{scenario}");
+        std::fs::create_dir_all(&dir).ok();
+        let t0 = std::time::Instant::now();
+        let mut n = 0usize;
+        let snap = |cx: &mut gpui::AsyncApp, n: &mut usize, label: &str| {
+            let path = format!("{dir}/{:02}-{label}-{}ms.png", *n, t0.elapsed().as_millis());
+            *n += 1;
+            cx.update(|cx| {
+                cx.update_window(handle.into(), |_, window, cx| {
+                    window.draw(cx).clear(cx);
+                    if let Ok(img) = window.render_to_image() {
+                        img.save(&path).ok();
+                    }
+                })
+                .ok();
+            });
+        };
+        let wait = |cx: &mut gpui::AsyncApp, ms: u64| {
+            let ex = cx.background_executor().clone();
+            async move { ex.timer(Duration::from_millis(ms)).await }
+        };
+        wait(cx, 1500).await;
+        snap(cx, &mut n, "before");
+        match scenario.as_str() {
+            "travel" => {
+                cx.update(|cx| {
+                    handle
+                        .update(cx, |view, _, cx| {
+                            let b = view.rects.borrow().get("room:squad-x").copied();
+                            if let Some(b) = b {
+                                view.travel_from = Some(("squad-x".into(), b, std::time::Instant::now()));
+                            }
+                            view.hub.read(cx).send(callout_core::Command::Join { target: "squad-x".into(), password: String::new() });
+                        })
+                        .ok();
+                });
+                for _ in 0..40 {
+                    wait(cx, 20).await;
+                    snap(cx, &mut n, "travel");
+                }
+            }
+            _ => {
+                cx.update(|cx| {
+                    handle.update(cx, |view, w, cx| view.sheet_open(sheet::Step::Settings, w, cx)).ok();
+                });
+                for _ in 0..14 {
+                    wait(cx, 15).await;
+                    snap(cx, &mut n, "open");
+                }
+                wait(cx, 400).await;
+                cx.update(|cx| {
+                    handle.update(cx, |view, w, cx| view.sheet_go(sheet::Step::Mic, false, w, cx)).ok();
+                });
+                for _ in 0..14 {
+                    wait(cx, 15).await;
+                    snap(cx, &mut n, "step");
+                }
+            }
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+#[cfg(not(feature = "shots"))]
+fn strip_main(_: WindowHandle<root::RootView>, _: String, _: &mut App) {}

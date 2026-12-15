@@ -175,10 +175,10 @@ impl Render for OverlayView {
         for r in &self.model.rows {
             let ring = (r.fill > 0).then_some((1.0, 2.0, 2.0));
             let c = circle(&pal, pal.person(r.color), Palette::is_graphite_person(r.color), hash(&r.name) % 8, 28.0, ring).into_any_element();
-            col = col.child(pill(ROW_H, Some(c), r.name.clone(), FontWeight::SEMIBOLD, op));
+            col = col.child(pill(ROW_H, Some(c), r.name.clone(), FontWeight::MEDIUM, op));
         }
         if let Some(flag) = self.model.me_flag {
-            col = col.child(pill(NOTICE_H, None, flag.to_string(), FontWeight::MEDIUM, op));
+            col = col.child(pill(NOTICE_H, None, flag.to_string(), FontWeight::NORMAL, op));
         }
         for n in &self.model.notices {
             let a = n.alpha as f32 / 16.0 * op;
@@ -186,7 +186,7 @@ impl Render for OverlayView {
             let shift = (1.0 - slide) * 36.0 * if right { 1.0 } else { -1.0 };
             let text = if n.name.is_empty() { n.text.clone() } else if matches!(n.kind, NoticeKind::Chat) { format!("{}: {}", n.name, n.text) } else { format!("{} {}", n.name, n.text) };
             let lead = n.color.map(|c| circle(&pal, pal.person(c), Palette::is_graphite_person(c), hash(&n.name) % 8, 24.0, None).into_any_element());
-            col = col.child(pill(NOTICE_H, lead, text, FontWeight::MEDIUM, a).relative().left(px(shift)));
+            col = col.child(pill(NOTICE_H, lead, text, FontWeight::NORMAL, a).relative().left(px(shift)));
         }
         div().size_full().child(col)
     }

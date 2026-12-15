@@ -16,10 +16,11 @@ use crate::{
 };
 use callout_core::*;
 use gpui::{
-    AnimationExt as _, AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveText, IntoElement,
-    KeyDownEvent, MouseButton, ScrollHandle, SharedString, SpringAnimation, StyledText, Window, div, prelude::*, px,
+    AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveText, IntoElement,
+    KeyDownEvent, MouseButton, Pixels, ScrollHandle, SharedString, SpringAnimation, StyledText, Window, div, prelude::*, px,
 };
 use std::{
+    cell::RefCell,
     collections::HashMap,
     ops::Range,
     rc::Rc,
@@ -56,6 +57,25 @@ pub struct RootView {
     pub draft_look: (usize, usize),
     /// The sound tile that was just played, for its ripple.
     pub ripple: Option<(usize, Instant)>,
+    /// Where things were last painted (person circles, room cards), by key, for placing trays and the card travel.
+    pub rects: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    /// The home card that was tapped, until the room it opens arrives.
+    pub travel_from: Option<(String, Bounds<Pixels>, Instant)>,
+    pub travel: Option<Travel>,
+    /// Opacity of the room header's content and of the rest of the room while the card travels.
+    pub card_alpha: f32,
+    pub rest_alpha: f32,
+    pub travel_t: f32,
+}
+
+/// The tapped room card growing and moving to become the room header (stiffness 380, damping 39).
+pub struct Travel {
+    from: Bounds<Pixels>,
+    color: usize,
+    glyph: usize,
+    t: motion::Spring,
+    clock: motion::Clock,
+    started: bool,
 }
 
 impl RootView {
@@ -149,6 +169,12 @@ impl RootView {
             looks: crate::store::load_looks(),
             draft_look: (0, 0),
             ripple: None,
+            rects: Default::default(),
+            travel_from: None,
+            travel: None,
+            card_alpha: 1.0,
+            rest_alpha: 1.0,
+            travel_t: 1.0,
         }
     }
 
@@ -420,16 +446,90 @@ impl Render for RootView {
         let stage_right = if lay.chat == ChatMode::Tray { 0.0 } else { self.fx.chat_reserve.x };
         let stage_w = (self.width - stage_left - stage_right).max(240.0);
 
+        let mut travel_card: Option<AnyElement> = None;
+        self.card_alpha = 1.0;
+        self.rest_alpha = 1.0;
+        self.travel_t = 1.0;
+        if !in_room {
+            self.rects.borrow_mut().remove("header");
+        }
+        if let Some((name, b, at)) = self.travel_from.clone() {
+            if in_room && name == st.space {
+                self.travel_from = None;
+                let (color, glyph) = self.room_look(&name);
+                self.travel = Some(Travel { from: b, color, glyph, t: motion::Spring::new(0.0, motion::RESIZE).eps(0.002), clock: motion::Clock::default(), started: false });
+            } else if at.elapsed() > Duration::from_secs(6) {
+                self.travel_from = None;
+            }
+        }
+        let fin = self.rects.borrow().get("header").copied();
+        let mut travel_done = false;
+        if let (Some(tr), true) = (self.travel.as_mut(), in_room) {
+            window.request_animation_frame();
+            match fin {
+                // the header has not been laid out yet: hold everything invisible for this one frame
+                None => {
+                    self.card_alpha = 0.0;
+                    self.rest_alpha = 0.0;
+                    self.travel_t = 0.0;
+                }
+                Some(f) => {
+                    if !tr.started {
+                        tr.started = true;
+                        tr.t.to(1.0);
+                        tr.clock.dt(now);
+                    } else {
+                        let dt = tr.clock.dt(now);
+                        tr.t.step(dt);
+                    }
+                    let t = tr.t.x.clamp(0.0, 1.0);
+                    let l = |a: Pixels, b: Pixels| motion::lerp(f32::from(a), f32::from(b), t);
+                    let (x, y, w, h) = (l(tr.from.origin.x, f.origin.x), l(tr.from.origin.y, f.origin.y), l(tr.from.size.width, f.size.width), l(tr.from.size.height, f.size.height));
+                    self.travel_t = t;
+                    self.card_alpha = ((t - 0.75) / 0.25).clamp(0.0, 1.0);
+                    self.rest_alpha = ((t - 0.3) / 0.7).clamp(0.0, 1.0);
+                    let (name, gi) = (st.space.clone(), tr.glyph);
+                    let fade = (1.0 - t / 0.4).clamp(0.0, 1.0);
+                    let tr_color = tr.color;
+                    travel_card = Some(
+                        div()
+                            .absolute()
+                            .left(px(x))
+                            .top(px(y))
+                            .w(px(w))
+                            .h(px(h))
+                            .rounded(px(theme::CARD_R))
+                            .bg(pal.object(tr_color))
+                            .text_color(gpui::white())
+                            .overflow_hidden()
+                            .child(div().absolute().left(px(20.)).top(px(20.)).opacity(fade).child(glyph(gi, 24., gpui::white())))
+                            .child(div().absolute().left(px(20.)).bottom(px(40.)).opacity(fade).whitespace_nowrap().text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(name)))
+                            .into_any_element(),
+                    );
+                    travel_done = !tr.t.active();
+                }
+            }
+        }
+        if travel_done {
+            self.travel = None;
+        }
         let body: AnyElement = if in_room {
             self.room_view(&st, &pal, lay, stage_w, stage_left, stage_right, window, cx)
         } else {
             self.home_view(&st, &pal, lay, stage_w, window, cx)
         };
+        // Home fades away while the tapped card travels (and stays up for the one frame before the header is laid out).
+        let home_ghost = (in_room && self.travel.is_some() && self.travel_t < 0.5).then(|| {
+            let a = 1.0 - self.travel_t / 0.5;
+            let h = self.home_view(&st, &pal, lay, stage_w, window, cx);
+            div().absolute().top_0().left_0().size_full().opacity(a).child(h)
+        });
 
         let chat_panel = (lay.chat != ChatMode::Tray && (want_chat || self.fx.chat_reserve.x > 1.0)).then(|| self.chat_column(&st, &pal, lay, window, cx));
         let rail = lay.rail.then(|| self.rail(&st, &pal, &rooms, active, cx));
         let (notices, notices_moving) = self.notices(&st, &pal, chat_visible, cx);
         let sheet = self.sheet_layer(&st, &pal, stage_left, if lay.chat == ChatMode::Tray { 0.0 } else { stage_right }, window, cx);
+        self.rects.borrow_mut().retain(|k, _| !k.starts_with("person:"));
         let link_dialog = self.hub.read(cx).pending_link.clone().map(|l| self.link_dialog(l, &st, &pal, cx));
 
         let ripple_on = self.ripple.is_some_and(|(_, t)| now.duration_since(t).as_millis() < 540);
@@ -464,6 +564,8 @@ impl Render for RootView {
             .font_family(BODY)
             .text_size(px(theme::TEXT_SIZE))
             .font_weight(FontWeight::NORMAL)
+            .children(home_ghost)
+            .children(travel_card)
             .child(body)
             .children(rail)
             .children(chat_panel)
@@ -578,7 +680,7 @@ impl RootView {
             .bg(pal.tile_p)
             .text_color(pal.text)
             .text_size(px(14.))
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(FontWeight::NORMAL)
             .child(SharedString::from(title.to_string()))
             .when(!sub.is_empty(), |d| d.child(div().font_weight(FontWeight::NORMAL).text_color(pal.text2).child(SharedString::from(sub.to_string()))))
             .with_animation(
@@ -619,9 +721,17 @@ impl RootView {
                 .text_color(gpui::white())
                 .when(ci == GRAPHITE && pal.dark, |d| d.border_1().border_color(gpui::hsla(0., 0., 1., 0.08)))
                 .child(div().absolute().left(px(20.)).top(px(20.)).child(glyph(gi, 24., gpui::white())))
-                .child(div().absolute().left(px(20.)).right(px(16.)).bottom(px(40.)).truncate().text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(name.clone())))
+                .child(div().absolute().left(px(20.)).right(px(16.)).bottom(px(40.)).truncate().text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(name.clone())))
                 .child(div().absolute().left(px(20.)).bottom(px(18.)).text_size(px(14.)).line_height(px(18.)).text_color(alpha(gpui::white(), 0.72)).child(if st.settings.last_space.as_deref() == Some(name.as_str()) { "Last room" } else { "Tap to join" }));
-            grid = grid.child(self.press_btn(&id, card_w, card_h, 0.98, cx, inner).on_click(cx.listener(move |this, _, _, cx| this.join_target(target.clone(), cx))));
+            let rects = self.rects.clone();
+            let key = format!("room:{name}");
+            let inner = inner.child(gpui::canvas(move |b, _, _| { rects.borrow_mut().insert(key.clone(), b); }, |_, _, _, _| {}).absolute().size_full());
+            grid = grid.child(self.press_btn(&id, card_w, card_h, 0.98, cx, inner).on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(b) = this.rects.borrow().get(&format!("room:{target}")).copied() {
+                    this.travel_from = Some((target.clone(), b, Instant::now()));
+                }
+                this.join_target(target.clone(), cx)
+            })));
         }
         let plain_card = |id: &str, ic: &str, text: &str, cx: &mut Context<Self>| {
             let inner = div()
@@ -631,7 +741,7 @@ impl RootView {
                 .rounded(px(theme::CARD_R))
                 .bg(pal.tile)
                 .child(div().absolute().left(px(20.)).top(px(20.)).child(icon(ic, 24., pal.text)))
-                .child(div().absolute().left(px(20.)).bottom(px(18.)).text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(text.to_string())));
+                .child(div().absolute().left(px(20.)).bottom(px(18.)).text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(text.to_string())));
             self.press_btn(id, card_w, card_h, 0.98, cx, inner)
         };
         grid = grid
@@ -668,7 +778,7 @@ impl RootView {
                         .gap(px(10.))
                         .h(px(44.))
                         .cursor_pointer()
-                        .font_weight(FontWeight::MEDIUM)
+                        .font_weight(FontWeight::NORMAL)
                         .child(circle(pal, pal.person(mc), Palette::is_graphite_person(mc), hash(&name) % 8, 28.0, None))
                         .child(SharedString::from(name.clone()))
                         .on_click(cx.listener(|this, _, w, cx| this.sheet_open(Step::Profile, w, cx))),
@@ -706,7 +816,7 @@ impl RootView {
                     .items_center()
                     .justify_between()
                     .mb(px(18.))
-                    .child(div().text_size(px(28.)).line_height(px(34.)).font_weight(FontWeight::SEMIBOLD).child("Rooms"))
+                    .child(div().text_size(px(28.)).line_height(px(34.)).font_weight(FontWeight::MEDIUM).child("Rooms"))
                     .child(plus),
             )
             .child(grid)
@@ -747,9 +857,14 @@ impl RootView {
             .w(px(card_w))
             .h(px(if wide { theme::HEADER_H } else { theme::HEADER_H_NARROW }))
             .rounded(px(theme::CARD_R))
-            .bg(room_color)
+            .bg(if self.travel.is_some() { gpui::transparent_black() } else { room_color })
+            .opacity(self.card_alpha)
             .text_color(gpui::white())
-            .when(ci == GRAPHITE && pal.dark, |d| d.border_1().border_color(gpui::hsla(0., 0., 1., 0.08)));
+            .when(ci == GRAPHITE && pal.dark, |d| d.border_1().border_color(gpui::hsla(0., 0., 1., 0.08)))
+            .child({
+                let rects = self.rects.clone();
+                gpui::canvas(move |b, _, _| { rects.borrow_mut().insert("header".into(), b); }, |_, _, _, _| {}).absolute().size_full()
+            });
         let (gx, gy, gs) = if wide { (28.0, 28.0, 34.0) } else { (20.0, 20.0, 28.0) };
         card = card
             .child(div().absolute().left(px(gx)).top(px(gy)).child(glyph(gi, gs, gpui::white())))
@@ -762,7 +877,7 @@ impl RootView {
                     .truncate()
                     .text_size(px(if wide { 28.0 } else { 20.0 }))
                     .line_height(px(if wide { 38.0 } else { 26.0 }))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .child(SharedString::from(st.space.clone())),
             );
         let locked = st.locked;
@@ -783,7 +898,7 @@ impl RootView {
                         .gap(px(7.))
                         .cursor_pointer()
                         .text_size(px(14.))
-                        .font_weight(FontWeight::MEDIUM)
+                        .font_weight(FontWeight::NORMAL)
                         .bg(if on { alpha(gpui::white(), 0.92) } else { alpha(gpui::white(), 0.14) })
                         .text_color(if on { gpui::hsla(0., 0., 0.043, 1.) } else { alpha(gpui::white(), 0.88) })
                         .hover(move |s| if on { s } else { s.bg(alpha(gpui::white(), 0.24)) })
@@ -823,7 +938,7 @@ impl RootView {
                     .gap(px(2.))
                     .cursor_pointer()
                     .text_size(px(14.))
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_weight(FontWeight::NORMAL)
                     .text_color(alpha(gpui::white(), 0.72))
                     .hover(|s| s.bg(alpha(gpui::white(), 0.16)))
                     .child(morph_label("chan", &cur))
@@ -836,9 +951,10 @@ impl RootView {
         }
         card = card
             .child(
-                self.press_btn("invite", if wide { 98.0 } else { 78.0 }, if wide { 38.0 } else { 32.0 }, 0.96, cx, {
+                self.press_btn("invite", (if wide { 86.0 } else { 72.0 }) + if locked { 20.0 } else { 0.0 }, if wide { 38.0 } else { 32.0 }, 0.96, cx, {
                     div()
                         .h(px(if wide { 38. } else { 32. }))
+                        .justify_center()
                         .px(px(if wide { 18. } else { 14. }))
                         .rounded(px(if wide { 19. } else { 16. }))
                         .bg(alpha(gpui::white(), 0.2))
@@ -846,7 +962,7 @@ impl RootView {
                         .items_center()
                         .gap(px(6.))
                         .text_size(px(if wide { 15. } else { 14. }))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .font_weight(FontWeight::MEDIUM)
                         .when(locked, |d| d.child(icon("lock", 14., gpui::white())))
                         .child("Invite")
                 })
@@ -856,11 +972,11 @@ impl RootView {
                 .on_click(cx.listener(|this, _, w, cx| this.sheet_open(Step::Invite, w, cx))),
             )
             .child(
-                div().absolute().left_0().bottom_0().w_full().h(px(if wide { 76. } else { 62. })).child(art::voice_line(Rc::new(self.fx.voice.hist.clone()), self.fx.voice.frac(), gpui::white()).size_full()),
+                div().absolute().left_0().bottom_0().w_full().h(px(if wide { 76. } else { 62. })).overflow_hidden().rounded_b(px(theme::CARD_R)).child(art::voice_line(Rc::new(self.fx.voice.hist.clone()), self.fx.voice.frac(), gpui::white()).size_full()),
             );
 
         // people
-        let mut grid = div().flex().flex_wrap().justify_center().gap_x(px(40.)).gap_y(px(48.)).mt(px(56.)).w(px(card_w));
+        let mut grid = div().flex().flex_wrap().justify_center().gap_x(px(40.)).gap_y(px(48.)).mt(px(56.)).w(px(card_w)).opacity(self.rest_alpha);
         for p in &people {
             grid = grid.child(self.person_cell(st, p, pal, cx));
         }
@@ -914,7 +1030,9 @@ impl RootView {
                 .justify_center()
                 .child(div().size(px(24.)).rounded_full().bg(pal.tile_p).flex().items_center().justify_center().child(icon(if deaf { "headphones-off" } else { "mic-off" }, 14., pal.text)))
         });
-        let inner = div().relative().size(px(size)).child(c).children(badge);
+        let rects = self.rects.clone();
+        let key = format!("person:{}", p.id);
+        let inner = div().relative().size(px(size)).child(c).children(badge).child(gpui::canvas(move |b, _, _| { rects.borrow_mut().insert(key.clone(), b); }, |_, _, _, _| {}).absolute().size_full());
         let id = format!("person-{}", p.id);
         self.press_btn(&id, size, size, 0.96, cx, inner)
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, w, cx| {
@@ -954,7 +1072,7 @@ impl RootView {
                                     .gap(px(8.))
                                     .whitespace_nowrap()
                                     .text_size(px(14.))
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .font_weight(FontWeight::NORMAL)
                                     .child(SharedString::from(label.to_string()))
                                     .when(!k.is_empty(), |d| d.child(key_hint(k, pal))),
                             )
@@ -983,7 +1101,7 @@ impl RootView {
                             .items_center()
                             .justify_center()
                             .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(FontWeight::MEDIUM)
                             .child(format!("{n}")),
                     )
                 });
@@ -1014,7 +1132,7 @@ impl RootView {
         } else {
             bar = bar.border_1().border_color(pal.hair);
         }
-        div().absolute().left(px(stage_left)).right(px(stage_right)).bottom(px(24.)).flex().justify_center().child(bar).into_any_element()
+        div().absolute().left(px(stage_left)).right(px(stage_right)).bottom(px(24.)).flex().justify_center().opacity(self.rest_alpha).child(bar).into_any_element()
     }
 
     // ---- chat ----------------------------------------------------------------------------
@@ -1051,7 +1169,7 @@ impl RootView {
                 None => circle(pal, pal.tile_p, false, hash(&first.name) % 8, 24.0, None),
             };
             let mut msgs = div().flex().flex_col().gap(px(4.)).flex_1().min_w_0();
-            msgs = msgs.child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(first.name.clone())));
+            msgs = msgs.child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(first.name.clone())));
             for m in &st.chat[i..j] {
                 msgs = msgs.child(self.message_text(m, pal));
             }
@@ -1126,7 +1244,7 @@ impl RootView {
         let right = reserve - (theme::CHAT_W + theme::CHAT_MARGIN) ;
         let toggle = lay.chat == ChatMode::Toggle;
         let body = self.chat_body(st, pal, cx);
-        let mut head = div().relative().flex_none().h(px(theme::HEAD_H)).child(div().absolute().left(px(24.)).top(px(24.)).h(px(30.)).text_size(px(20.)).line_height(px(30.)).font_weight(FontWeight::SEMIBOLD).child("Chat"));
+        let mut head = div().relative().flex_none().h(px(theme::HEAD_H)).child(div().absolute().left(px(24.)).top(px(24.)).h(px(30.)).text_size(px(20.)).line_height(px(30.)).font_weight(FontWeight::MEDIUM).child("Chat"));
         if toggle {
             head = head.child(
                 self.press_btn("chat-close", 30.0, 30.0, 0.96, cx, div().size(px(30.)).rounded_full().bg(pal.tile).flex().items_center().justify_center().child(icon("close", 18., pal.text)))
@@ -1207,7 +1325,7 @@ impl RootView {
                     .gap(px(8.))
                     .max_w(px(420.))
                     .text_size(px(14.))
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_weight(FontWeight::NORMAL)
                     .children(av)
                     .child(div().truncate().child(SharedString::from(text))),
             );
@@ -1243,7 +1361,7 @@ impl RootView {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .child(div().text_size(px(20.)).line_height(px(30.)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(format!("Join {space}?"))))
+                    .child(div().text_size(px(20.)).line_height(px(30.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(format!("Join {space}?"))))
                     .child(note(&format!("This link is from outside the app and uses {host}, not your server."), pal))
                     .child(
                         div()
@@ -1281,7 +1399,7 @@ fn key_hint(k: &str, pal: &Palette) -> gpui::Div {
         .items_center()
         .justify_center()
         .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
+        .font_weight(FontWeight::MEDIUM)
         .text_color(pal.text2)
         .child(SharedString::from(k.to_string()))
 }
@@ -1301,7 +1419,7 @@ impl IntoCell for AnyElement {
             .items_center()
             .text_center()
             .child(self)
-            .child(div().mt(px(16.)).text_size(px(17.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).whitespace_nowrap().child(SharedString::from(name.to_string())))
+            .child(div().mt(px(16.)).text_size(px(17.)).line_height(px(20.)).font_weight(FontWeight::NORMAL).whitespace_nowrap().child(SharedString::from(name.to_string())))
             .when_some(sub, |d, s| d.child(div().mt(px(2.)).text_size(px(14.)).line_height(px(18.)).text_color(pal.text2).whitespace_nowrap().child(SharedString::from(s.to_string()))))
             .into_any_element()
     }

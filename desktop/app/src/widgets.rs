@@ -76,7 +76,7 @@ pub fn tile(id: impl Into<ElementId>, pal: &Palette) -> Stateful<gpui::Div> {
         .rounded(px(crate::theme::TILE_R))
         .bg(t)
         .text_color(pal.text)
-        .font_weight(gpui::FontWeight::MEDIUM)
+        .font_weight(gpui::FontWeight::NORMAL)
         .cursor(CursorStyle::PointingHand)
         .hover(move |s| s.bg(tp))
         .active(move |s| s.bg(tp))
@@ -123,7 +123,7 @@ fn pill_button(id: impl Into<ElementId>, label: &str, bg: Hsla, fg: Hsla, pal: &
         .rounded(px(24.))
         .bg(bg)
         .text_color(fg)
-        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .font_weight(gpui::FontWeight::MEDIUM)
         .cursor(CursorStyle::PointingHand)
         .hover(move |s| s.bg(hover))
         .child(SharedString::from(label.to_string()))
@@ -178,7 +178,7 @@ pub fn key(text: &str, pal: &Palette) -> gpui::Div {
         .rounded(px(8.))
         .bg(pal.tile_p)
         .text_size(px(12.))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .font_weight(gpui::FontWeight::MEDIUM)
         .text_color(pal.text)
         .child(SharedString::from(text.to_string()))
 }
@@ -217,7 +217,7 @@ pub fn slider(
             .items_center()
             .justify_between()
             .text_color(text_color)
-            .font_weight(gpui::FontWeight::MEDIUM)
+            .font_weight(gpui::FontWeight::NORMAL)
             .child(SharedString::from(label.to_string()))
             .child(SharedString::from(shown.to_string()));
         r = match width {
@@ -277,7 +277,7 @@ pub fn meter(level: f32, threshold: Option<f32>, pal: &Palette) -> gpui::Div {
 
 /// The lowercase caption above a group of controls.
 pub fn caption(text: &str, pal: &Palette) -> gpui::Div {
-    div().mx(px(4.)).mb(px(10.)).text_size(px(14.)).font_weight(gpui::FontWeight::MEDIUM).text_color(pal.text2).child(SharedString::from(text.to_string()))
+    div().mx(px(4.)).mb(px(10.)).text_size(px(14.)).font_weight(gpui::FontWeight::NORMAL).text_color(pal.text2).child(SharedString::from(text.to_string()))
 }
 
 pub fn note(text: &str, pal: &Palette) -> gpui::Div {

@@ -312,7 +312,7 @@ impl RootView {
             .h(px(30.))
             .text_size(px(20.))
             .line_height(px(30.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(FontWeight::MEDIUM)
             .child(div().absolute().top_0().left_0().whitespace_nowrap().opacity(fade).child(title_cur))
             .children(title_prev.filter(|t| *t != cur.title).map(|t| div().absolute().top_0().left_0().whitespace_nowrap().opacity(1.0 - fade).child(t)));
         let close = self
@@ -379,12 +379,41 @@ impl RootView {
         let holder = if let Some(at) = pop {
             let (w, h) = (self.width, self.height);
             let th = hh + theme::HEAD_H;
-            let mut left = f32::from(at.x) + 36.0;
-            if left + 360.0 > w - 16.0 {
-                left = f32::from(at.x) - 36.0 - 360.0;
-            }
-            let top = (f32::from(at.y) - 150.0).clamp(16.0, (h - th - 16.0).max(16.0));
-            div().absolute().top(px(top)).left(px(left.max(16.0))).child(tray).into_any_element()
+            let (left, top) = {
+                let rects = self.rects.borrow();
+                let mine = if let Step::Person(id) = &step { rects.get(&format!("person:{id}")).copied() } else { None };
+                match mine {
+                    Some(c) => {
+                        let (cl, cr, ct, cb) = (f32::from(c.left()), f32::from(c.right()), f32::from(c.top()), f32::from(c.bottom()));
+                        let right_limit = w - stage_right - 16.0;
+                        let others: Vec<(f32, f32, f32, f32)> = rects
+                            .iter()
+                            .filter(|(k, _)| k.starts_with("person:") && **k != format!("person:{}", if let Step::Person(id) = &step { id } else { "" }))
+                            .map(|(_, b)| (f32::from(b.left()), f32::from(b.right()), f32::from(b.top()), f32::from(b.bottom() + px(40.))))
+                            .collect();
+                        let max_top = (h - th - 16.0).max(16.0);
+                        // Beside the circle, on the side that hides fewer people; ties go to the side with more room.
+                        let mut best: Option<(usize, f32, f32, f32)> = None;
+                        for (side_right, x) in [(true, cr + 12.0), (false, cl - 12.0 - 360.0)] {
+                            if x < 16.0 || x + 360.0 > right_limit {
+                                continue;
+                            }
+                            for t in [ct - 24.0, (ct + cb) / 2.0 - th / 2.0] {
+                                let t = t.clamp(16.0, max_top);
+                                let hit = others.iter().filter(|o| o.0 < x + 360.0 && o.1 > x && o.2 < t + th && o.3 > t).count();
+                                let room = if side_right { right_limit - cr } else { cl };
+                                let better = best.is_none_or(|b| hit < b.0 || (hit == b.0 && room > b.3));
+                                if better {
+                                    best = Some((hit, x, t, room));
+                                }
+                            }
+                        }
+                        best.map(|b| (b.1, b.2)).unwrap_or(((cr + 12.0).min(right_limit - 360.0).max(16.0), ct.clamp(16.0, max_top)))
+                    }
+                    None => ((f32::from(at.x) + 36.0).min(w - 376.0).max(16.0), (f32::from(at.y) - 150.0).clamp(16.0, (h - th - 16.0).max(16.0))),
+                }
+            };
+            div().absolute().top(px(top)).left(px(left)).child(tray).into_any_element()
         } else {
             div()
                 .absolute()
@@ -489,7 +518,7 @@ impl RootView {
                 .rounded(px(theme::TILE_R))
                 .bg(pal.tile)
                 .text_size(px(15.))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(FontWeight::NORMAL)
                 .cursor_pointer()
                 .hover({
                     let tp = pal.tile_p;
@@ -505,7 +534,7 @@ impl RootView {
                 })
                 .child(div().size(px(28.)).flex_none().rounded_full().bg(color).flex().items_center().justify_center().child(icon(ICONS[i], 16., gpui::white())))
                 .child(div().flex_1().truncate().child(NAMES[i]))
-                .child(div().absolute().right(px(11.)).top(px(5.)).text_size(px(10.5)).line_height(px(12.)).font_weight(FontWeight::MEDIUM).text_color(pal.text2).child(format!("{}", i + 1)))
+                .child(div().absolute().right(px(11.)).top(px(5.)).text_size(px(10.5)).line_height(px(12.)).font_weight(FontWeight::NORMAL).text_color(pal.text2).child(format!("{}", i + 1)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.hub.read(cx).send(Command::Sound(name.clone()));
                     this.ripple = Some((i, Instant::now()));
@@ -541,7 +570,7 @@ impl RootView {
                     .items_center()
                     .justify_center()
                     .gap(px(8.))
-                    .font_weight(FontWeight::MEDIUM)
+                    .font_weight(FontWeight::NORMAL)
                     .child(icon("link", 18., pal.text2))
                     .child(div().max_w(px(320.)).truncate().child(SharedString::from(shown))),
             )
@@ -630,7 +659,7 @@ impl RootView {
                     .when(ci == crate::tokens::GRAPHITE && pal.dark, |d| d.border_1().border_color(gpui::hsla(0., 0., 1., 0.08)))
                     .text_color(gpui::white())
                     .child(div().absolute().left(px(20.)).top(px(20.)).child(glyph(gi, 24., gpui::white())))
-                    .child(div().absolute().left(px(20.)).bottom(px(40.)).max_w(px(180.)).truncate().text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(name.clone())))
+                    .child(div().absolute().left(px(20.)).bottom(px(40.)).max_w(px(180.)).truncate().text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(name.clone())))
                     .child(div().absolute().left(px(20.)).bottom(px(18.)).text_size(px(14.)).text_color(alpha(gpui::white(), 0.72)).child("Empty")),
             );
         let mut gp = div().flex().justify_between().mb(px(16.));
@@ -687,7 +716,7 @@ impl RootView {
             .flex_col()
             .items_center()
             .child(circle(pal, pal.person(p.color), Palette::is_graphite_person(p.color), hash(&name) % 8, 72.0, None))
-            .child(div().mt(px(16.)).text_size(px(20.)).line_height(px(26.)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(if is_me { "You".to_string() } else { name.clone() })))
+            .child(div().mt(px(16.)).text_size(px(20.)).line_height(px(26.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(if is_me { "You".to_string() } else { name.clone() })))
             .child(div().mt(px(2.)).text_size(px(14.)).line_height(px(18.)).text_color(pal.text2).child(SharedString::from(sub)));
         let head_h = 72.0 + 16.0 + 26.0 + 2.0 + 18.0 + 22.0;
         if is_me {

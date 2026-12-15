@@ -264,7 +264,7 @@ impl RootView {
                             .gap(px(10.))
                             .pb(px(14.))
                             .cursor_pointer()
-                            .font_weight(FontWeight::MEDIUM)
+                            .font_weight(FontWeight::NORMAL)
                             .text_size(px(14.))
                             .child(
                                 div()
