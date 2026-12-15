@@ -15,6 +15,7 @@ pub mod sdp;
 pub mod session;
 pub mod settings;
 pub mod signaling;
+pub mod update;
 
 pub use audio::headless::{HeadlessAudio, Meter};
 
