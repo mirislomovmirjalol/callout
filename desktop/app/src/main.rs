@@ -1,15 +1,20 @@
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
+mod art;
 mod assets;
 mod deeplink;
 mod engine;
+mod fx;
 mod icon;
 mod hub;
 mod input;
 mod logic;
+mod motion;
 mod overlay;
 mod platform;
+mod qr;
 mod root;
+mod sheet;
 mod settings;
 mod store;
 mod theme;
@@ -310,15 +315,42 @@ fn setup_main(
         .ok();
 }
 
-fn apply_shot_state(view: &mut root::RootView, args: &Args, _window: &mut gpui::Window, cx: &mut gpui::Context<root::RootView>) {
-    match args.screen.as_str() {
-        "settings" => view.screen = root::Screen::Settings,
-        "room" => {
-            view.hub.read(cx).send(callout_core::Command::Join { target: "squad-x".into(), password: String::new() });
-        }
-        _ => {}
+fn apply_shot_state(view: &mut root::RootView, args: &Args, window: &mut gpui::Window, cx: &mut gpui::Context<root::RootView>) {
+    use sheet::Step;
+    let step = match args.screen.as_str() {
+        "settings" => Some(Step::Settings),
+        "mic" => Some(Step::Mic),
+        "noise" => Some(Step::Noise),
+        "overlay-settings" => Some(Step::Overlay),
+        "invite" => Some(Step::Invite),
+        "sounds" => Some(Step::Sounds),
+        "newroom" => Some(Step::NewRoomName),
+        "newroom-look" => Some(Step::NewRoomLook),
+        "channels" => Some(Step::Channels),
+        "join" => Some(Step::Join),
+        "profile" => Some(Step::Profile),
+        _ => None,
+    };
+    if args.screen == "room" {
+        view.hub.read(cx).send(callout_core::Command::Join { target: "squad-x".into(), password: String::new() });
     }
-    view.chat_open = args.chat;
+    if let Some(step) = step {
+        if matches!(step, Step::NewRoomLook) {
+            view.room_name.update(cx, |i, cx| i.set_text("Friday five", cx));
+            view.draft_look = (2, 2);
+        }
+        view.sheet_open(step, window, cx);
+    }
+    if args.screen == "person" {
+        let at = gpui::point(gpui::px(args.size.map(|s| s.0 / 2.0 - 200.0).unwrap_or(500.0)), gpui::px(args.size.map(|s| s.1 / 2.0 + 60.0).unwrap_or(500.0)));
+        view.sheet_open_pop(Step::Person("p1".into()), at, window, cx);
+    }
+    if args.screen == "chat" || args.chat {
+        view.chat_open = true;
+        if logic::room_layout(view.width).chat == logic::ChatMode::Tray {
+            view.sheet_open(Step::Chat, window, cx);
+        }
+    }
     cx.notify();
 }
 

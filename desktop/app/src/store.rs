@@ -1,7 +1,7 @@
 //! UI-only preferences that the engine's settings do not carry: where the window was.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct WindowGeom {
@@ -20,6 +20,26 @@ fn path() -> Option<PathBuf> {
         std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?
     };
     Some(base.join("Callout").join("window.json"))
+}
+
+fn looks_path() -> Option<PathBuf> {
+    path().map(|p| p.with_file_name("rooms.json"))
+}
+
+/// The colour and glyph picked for each room, by room name: (object colour index, glyph index).
+pub fn load_looks() -> HashMap<String, (usize, usize)> {
+    looks_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save_looks(looks: &HashMap<String, (usize, usize)>) {
+    if let Some(p) = looks_path() {
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec(looks) {
+            let _ = std::fs::write(p, json);
+        }
+    }
 }
 
 pub fn load() -> Option<WindowGeom> {

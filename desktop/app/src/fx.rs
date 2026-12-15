@@ -143,7 +143,7 @@ impl Fx {
             ring.alpha.step(dt, 0.04, 0.1);
             ring.gap.to(3.0 + 2.0 * lv);
             ring.gap.step(dt);
-            if mine.contains(&p.id) {
+            if mine.contains(p.id.as_str()) {
                 amp += fill;
             }
         }

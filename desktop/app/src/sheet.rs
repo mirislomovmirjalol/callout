@@ -368,8 +368,8 @@ impl RootView {
             .child(stage);
         if shadow {
             tray = tray.shadow(vec![
-                gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.22), offset: point(px(0.), px(12.)), blur_radius: px(40.), spread_radius: px(-8.) },
-                gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.06), offset: point(px(0.), px(0.)), blur_radius: px(0.5), spread_radius: px(0.5) },
+                gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.22), offset: point(px(0.), px(12.)), blur_radius: px(40.), spread_radius: px(-8.), inset: false },
+                gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.06), offset: point(px(0.), px(0.)), blur_radius: px(0.5), spread_radius: px(0.5), inset: false },
             ]);
         }
 

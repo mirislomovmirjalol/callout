@@ -52,7 +52,8 @@ pub fn circle(pal: &Palette, color: Hsla, graphite: bool, glyph_idx: usize, size
                 .left(px(-o))
                 .size(px(size + 2.0 * o))
                 .rounded_full()
-                .border_3()
+                .when(rw >= 3.0, |d| d.border_3())
+                .when(rw < 3.0, |d| d.border_2())
                 .border_color(alpha(color, a)),
         );
     }

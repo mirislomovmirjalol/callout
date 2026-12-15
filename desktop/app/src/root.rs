@@ -870,7 +870,7 @@ impl RootView {
             grid = grid.child(self.person_cell(st, p, pal, cx));
         }
         if people.len() <= 1 {
-            grid = grid.child(div().w_full().text_align_center().text_color(pal.text2).child("Just you for now. Send the invite to your squad."));
+            grid = grid.child(div().w_full().text_center().text_color(pal.text2).child("Just you for now. Send the invite to your squad."));
         }
 
         let scroll = div()
@@ -1015,7 +1015,7 @@ impl RootView {
         }));
         let mut bar = div().flex().gap(px(8.)).p(px(8.)).rounded(px(40.)).bg(pal.tray).child(mic).child(deaf).child(sounds).child(chat).child(leave);
         if pal.shadow {
-            bar = bar.shadow(vec![gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.22), offset: gpui::point(px(0.), px(12.)), blur_radius: px(40.), spread_radius: px(-8.) }]);
+            bar = bar.shadow(vec![gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.22), offset: gpui::point(px(0.), px(12.)), blur_radius: px(40.), spread_radius: px(-8.), inset: false }]);
         } else {
             bar = bar.border_1().border_color(pal.hair);
         }
@@ -1157,7 +1157,7 @@ impl RootView {
             .child(head)
             .child(div().flex_1().min_h_0().child(body));
         if pal.shadow {
-            col = col.shadow(vec![gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.22), offset: gpui::point(px(0.), px(12.)), blur_radius: px(40.), spread_radius: px(-8.) }]);
+            col = col.shadow(vec![gpui::BoxShadow { color: gpui::hsla(0., 0., 0., 0.22), offset: gpui::point(px(0.), px(12.)), blur_radius: px(40.), spread_radius: px(-8.), inset: false }]);
         } else {
             col = col.border_1().border_color(pal.hair);
         }
@@ -1304,7 +1304,7 @@ impl IntoCell for AnyElement {
             .flex()
             .flex_col()
             .items_center()
-            .text_align_center()
+            .text_center()
             .child(self)
             .child(div().mt(px(16.)).text_size(px(17.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).whitespace_nowrap().child(SharedString::from(name.to_string())))
             .when_some(sub, |d, s| d.child(div().mt(px(2.)).text_size(px(14.)).line_height(px(18.)).text_color(pal.text2).whitespace_nowrap().child(SharedString::from(s.to_string()))))
