@@ -8,13 +8,8 @@ Last updated 2026-12-15 (after the motion, keyboard, haptics and speed pass).
 - Branch `v5` passes the local test suite (`./scripts/e2e.sh`: e2e, channels, chat, deck).
 
 ## Fix soon
-- **Two rate-limit checks fail on the Cloudflare server, but pass on the Go server.**
-  - `e2e/chat.mjs` "sending too fast shows a notice in the chat": the Worker's chat limit doesn't send the same `slow_down` notice the web app expects.
-  - `e2e/deck.mjs` "guessing codes gets throttled": the Worker answers `expired` instead of throttling repeated wrong Deck codes.
-  - `e2e/deck.mjs` on the live Worker also fails "the PC tray shows a QR code with a single-use link" (likely the QR chunk is now lazy-loaded and slower over the network; check the test's wait) and "three scans in a row from a phone that lost its page all pair" (only 2 of 3 paired: the Worker's code rotation differs from Go's).
-  - Fix them in `cloud/src/core.rs` and `cloud/src/core/deck.rs`, to match `server/`.
-- **Phone Deck colours.** The Room and Sounds tabs still use their own colours and glyphs. Use `look` and the sound colours, which are already in the deck state (`web/src/deck/**`).
-- **No relay for strict networks.** Cloudflare Realtime TURN isn't wired up (TODO in `cloud/src/ice.rs`). Some club networks may block direct connections.
+- **Cloudflare TURN needs a key.** The Worker supports it (`cloud/src/ice.rs`) but nothing is enabled until the owner creates a TURN key and sets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` (steps in `cloud/README.md`). Then deploy.
+- **Deploy the Worker.** The live Worker predates the rate-limit, Deck throttling and code-rotation fixes; the local build passes all four e2e suites.
 
 ## Needs a person to test
 - **iPhone Safari:** the chat tray staying above the keyboard and haptics (iOS 18+) were only checked in emulation.
@@ -38,6 +33,5 @@ Last updated 2026-12-15 (after the motion, keyboard, haptics and speed pass).
 - **Untested:** the automatic switch back from low-latency output on slow PCs.
 
 ## Later
-- Desktop auto-update UI: `desktop/core/src/update.rs` checks GitHub Releases, but the app doesn't show it yet. Releases are created by pushing a `desktop-v*` tag.
+- Desktop update row: Home shows "Update available" when GitHub has a newer `desktop-v*` release; it only appears after the next redraw and wasn't screenshot-checked.
 - Retire the Go server once the Worker matches it fully, so features are built only once. Keep it for LAN-only use if wanted.
-- Clippy warnings in `desktop/`.
