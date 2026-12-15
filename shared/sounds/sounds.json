@@ -1,10 +1,10 @@
 [
-  {"id": "ding", "label": "Nice"},
-  {"id": "airhorn", "label": "Horn"},
-  {"id": "rimshot", "label": "Drum roll"},
-  {"id": "boing", "label": "Ace"},
-  {"id": "sad-trombone", "label": "Sad trombone"},
-  {"id": "crickets", "label": "Clock"},
-  {"id": "fanfare", "label": "Cheer"},
-  {"id": "buzzer", "label": "Nope"}
+  {"id": "ding", "label": "Nice", "color": "green"},
+  {"id": "airhorn", "label": "Horn", "color": "orange"},
+  {"id": "rimshot", "label": "Drum roll", "color": "violet"},
+  {"id": "boing", "label": "Ace", "color": "blue"},
+  {"id": "sad-trombone", "label": "Sad trombone", "color": "graphite"},
+  {"id": "crickets", "label": "Clock", "color": "gold"},
+  {"id": "fanfare", "label": "Cheer", "color": "pink"},
+  {"id": "buzzer", "label": "Nope", "color": "red"}
 ]
