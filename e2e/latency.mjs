@@ -9,10 +9,16 @@
 //
 // Env:
 //   SETTINGS='{"suppression":"rnnoise"}'  app settings to start from (merged into localStorage)
+//   FEATURES='{"positions":true,"positionsForce":true}'  voice features (voice positions work with one teammate when forced)
 //   RUNS=3  SECONDS=12  SPEECH=/path/to/speech.wav (default: macOS `say`, else a synthetic voice)
 //   SETTLE_MS=4000  how long to wait after connecting before measuring
 //   LABEL=name  JSON=1  print one JSON line at the end
 //   SEND=1  also measure the send path alone (what the talker's call chain adds before the packet leaves)
+//   PLAYOUT=1  also tap the app's own audio graph just before its output (only exists when voices play through
+//              WebAudio: boost or voice positions) and report playMs. playMs minus delayMs is what that graph adds
+//              on top of the received track; positions off plays natively and has no such tap. Also reports the
+//              app context's baseLatency/outputLatency in ms.
+//   LS='{"key":"value"}'  extra raw localStorage entries (experiments)
 //   DEBUG=1  forward the pages' and workers' console output
 //
 // Reports p50 and worst over the runs, plus NetEq's own counters for the measured window: concealed,
@@ -30,6 +36,8 @@ const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/
 const RUNS = Number(process.env.RUNS || 3);
 const SECONDS = Number(process.env.SECONDS || 12);
 const SETTINGS = JSON.parse(process.env.SETTINGS || '{}');
+const FEATURES = JSON.parse(process.env.FEATURES || '{}');
+const LS = JSON.parse(process.env.LS || '{}');
 
 function speech() {
   if (process.env.SPEECH) return readFileSync(process.env.SPEECH).toString('base64');
@@ -63,11 +71,13 @@ const METER = `registerProcessor('meter', class extends AudioWorkletProcessor {
   }
 })`;
 
-function instrument({ meter, wav, settings, name, sendTap }) {
+function instrument({ meter, wav, settings, features, ls, name, sendTap, playout }) {
   localStorage.setItem('callout.settings.v2', JSON.stringify({ nickname: name, cues: false, micAuto: false, ...settings }));
+  if (Object.keys(features).length) localStorage.setItem('callout.features.v2', JSON.stringify(features));
+  for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v);
   localStorage.setItem('callout.intro.v1', '1');
   localStorage.setItem('callout.onboarded.v1', '1');
-  const log = (window.__meter = { in: { env: [], clock: [] }, out: { env: [], clock: [] }, send: { env: [], clock: [] }, hop: { env: [], clock: [] } });
+  const log = (window.__meter = { in: { env: [], clock: [] }, out: { env: [], clock: [] }, send: { env: [], clock: [] }, hop: { env: [], clock: [] }, play: { env: [], clock: [] } });
   const url = URL.createObjectURL(new Blob([meter], { type: 'text/javascript' }));
   const tap = async (ctx, side) => {
     await ctx.audioWorklet.addModule(url);
@@ -98,6 +108,29 @@ function instrument({ meter, wav, settings, name, sendTap }) {
     })();
     return (await stub).clone();
   };
+  if (playout) {
+    // The app's graph for voice positions ends in a StereoPannerNode: put a meter between it and the speakers.
+    const create = AudioContext.prototype.createStereoPanner;
+    AudioContext.prototype.createStereoPanner = function () {
+      const panner = create.call(this);
+      const connect = panner.connect.bind(panner);
+      const ctx = this;
+      window.__appCtx = ctx;
+      let ready = null;
+      panner.connect = (dest, ...rest) => {
+        const out = connect(dest, ...rest);
+        if (dest === ctx.destination && !ready) {
+          ready = tap(ctx, 'play').then((node) => {
+            panner.disconnect();
+            connect(node);
+            node.connect(ctx.destination);
+          });
+        }
+        return out;
+      };
+      return panner;
+    };
+  }
   const Native = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends Native {
     addTrack(track, ...streams) {
@@ -126,7 +159,7 @@ function instrument({ meter, wav, settings, name, sendTap }) {
 
 async function join(browser, space, name, wav) {
   const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1000, height: 700 } });
-  await ctx.addInitScript(instrument, { meter: METER, wav, settings: SETTINGS, name, sendTap: !!process.env.SEND });
+  await ctx.addInitScript(instrument, { meter: METER, wav, settings: SETTINGS, features: FEATURES, ls: LS, name, sendTap: !!process.env.SEND, playout: !!process.env.PLAYOUT });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] ${e.message}`));
   if (process.env.DEBUG) {
@@ -162,12 +195,15 @@ async function run(wav) {
     const sent = process.env.SEND ? await talker.evaluate(() => ({ send: window.__meter.send, hop: window.__meter.hop })) : null;
     const ear = await listener.evaluate(() => window.__meter.out);
     const peer = (await listener.evaluate(() => window.__callout.peers()))[0];
+    const play = process.env.PLAYOUT ? await listener.evaluate(() => ({ meter: window.__meter.play, base: window.__appCtx ? window.__appCtx.baseLatency * 1000 : null, out: window.__appCtx ? window.__appCtx.outputLatency * 1000 : null })) : null;
+    const playMs = play && play.meter.env.length ? envelopeDelay(mic, play.meter).delayMs : null;
     const ms = (key) => (before && after ? Math.round(((after[key] ?? 0) - (before[key] ?? 0)) / 48) : null);
     const sendMs = sent && envelopeDelay(mic, sent.send).delayMs;
     const hopMs = sent && envelopeDelay(mic, sent.hop).delayMs;
     return {
       ...envelopeDelay(mic, ear),
       ...(sent ? { sendMs, hopMs } : {}),
+      ...(play ? { playMs, playPath: playMs === null ? null : playMs - envelopeDelay(mic, ear).delayMs, baseMs: play.base && Math.round(play.base * 10) / 10, outMs: play.out && Math.round(play.out * 10) / 10 } : {}),
       jitterBufferMs: peer.jitterBufferMs,
       appEstimate: peer.delayMs,
       jitterMs: after ? Math.round((after.jitter ?? 0) * 1000) : null,

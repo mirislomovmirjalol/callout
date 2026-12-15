@@ -1,7 +1,10 @@
+import { announce } from './assistant'
+import type { AssistantEvent } from './assistant-core'
 import { chatStore } from './chat'
+import { watchStore } from './mic-watch'
 import { deckStore, disconnectPhones, openDeck } from './deck-host'
 import type { ChatMessage } from './protocol'
-import { moveToChannel, sessionStore } from './session'
+import { getPlacements, moveToChannel, sessionStore } from './session'
 import { settingsStore } from './settings'
 import { soundLog, type SoundEvent } from './soundboard'
 import type { LinkType } from './stats'
@@ -17,7 +20,7 @@ export interface DebugPeer {
   delayMs: number | null
   jitterBufferMs: number | null
   outputMs: number | null
-  playout: 'native' | 'boost' | null
+  playout: 'native' | 'boost' | 'placed' | null
   packetsReceived: number
 }
 
@@ -43,6 +46,12 @@ declare global {
       chat(): ChatMessage[]
       /** Soundboard clips received, newest last. */
       sounds(): SoundEvent[]
+      /** Voice positions: pan of each remote voice by peer id, null when it plays untouched. */
+      placements(): Record<string, number | null>
+      /** Voice assistant: pretend something happened. */
+      announce(kind: AssistantEvent, name?: string): void
+      /** Kind of the mic doctor's issue shown right now, or null. */
+      watch(): string | null
       /** Phone deck (deck-host.ts). */
       deck: {
         open(): void
@@ -82,6 +91,9 @@ window.__callout = {
   moveTo: (id) => moveToChannel(id),
   chat: () => chatStore.get().messages,
   sounds: () => soundLog.slice(),
+  watch: () => watchStore.get().issue?.kind ?? null,
+  announce: (kind, name) => announce(kind, name),
+  placements: getPlacements,
   deck: {
     open: openDeck,
     close: disconnectPhones,

@@ -14,7 +14,7 @@ export type StepName =
   | 'channels'
   | 'newchannel'
   | 'chat'
-  | 'clubcheck'
+  | 'doctor'
   | 'phone'
   | 'signin'
   | 'account'
@@ -34,6 +34,8 @@ export type StepName =
   | 'settings.overlay'
   | 'settings.keys'
   | 'settings.look'
+  | 'settings.assistant'
+  | 'settings.positions'
 
 export type StepParams = Record<string, unknown>
 

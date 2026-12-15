@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { ChatColumn, focusChat } from '@/components/ChatColumn'
 import { Dock } from '@/components/Dock'
 import { Icon } from '@/components/Icon'
+import { MicRow } from '@/components/MicRow'
 import { PersonCircle } from '@/components/PersonCircle'
 import { RoomHeader } from '@/components/RoomCard'
 import { VoiceLine } from '@/components/VoiceLine'
@@ -15,6 +16,7 @@ import { fromDb, useStoreLevel } from '@/lib/level'
 import { CHANNEL_CAPACITY } from '@/lib/limits'
 import { usePresence } from '@/lib/presence'
 import { moveToChannel, toggleDeafen, toggleMute } from '@/lib/session'
+import { watchStore } from '@/lib/mic-watch'
 import { levelStore, sessionStore } from '@/lib/session-state'
 import { RESIZE, Spring, reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
@@ -214,14 +216,15 @@ function Alone() {
 
 function ClubNudge() {
   const done = useClubCheckDone()
-  if (done) return null
+  const issue = useStore(watchStore, (s) => s.issue !== null)
+  if (done || issue) return null
   return (
     <div className="nudge">
       <p>
-        <b>Loud room?</b> <span>A 10-second check sets your mic gate.</span>
+        <b>Loud room?</b> <span>A 10-second check fixes your mic.</span>
       </p>
-      <button type="button" className="pill-btn" onClick={() => tray.open('clubcheck')}>
-        Start the check
+      <button type="button" className="pill-btn" onClick={() => tray.open('doctor')}>
+        Check my mic
       </button>
       <button type="button" className="x" aria-label="Dismiss" onClick={setClubCheckDone}>
         <Icon name="x" size={18} stroke={2} />
@@ -314,6 +317,7 @@ export function Room() {
               <VoiceLine />
             </RoomHeader>
           </div>
+          <MicRow />
           <ClubNudge />
           <People />
           <Alone />
