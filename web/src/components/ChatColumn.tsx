@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChatBody, CHAT_INPUT_ID } from '@/components/ChatPanel'
 import { tray, trayState } from '@/components/tray/tray-store'
 import { setChatVisible } from '@/lib/chat'
-import { clamp, lerp, OPEN, reducedMotion, Spring } from '@/lib/spring'
+import { clamp, OPEN, reducedMotion, Spring } from '@/lib/spring'
 import { CHAT_INSET, insetStage } from '@/lib/stage'
 import { peekTravel } from '@/lib/travel'
 import { createStore, useStore } from '@/lib/store'
@@ -47,12 +47,28 @@ export function ChatColumn() {
   const xs = useRef<Spring | null>(null)
   const first = useRef(true)
   const arrived = useRef(peekTravel() !== null)
-  const exit = useRef(0)
+  const exit = useRef<Animation | null>(null)
   if (!xs.current) xs.current = new Spring(show ? 0 : CHAT_INSET + 20, { ...OPEN, eps: 0.05 })
 
   useLayoutEffect(() => {
     const spring = xs.current!
-    window.cancelAnimationFrame(exit.current)
+    // A column that was leaving and is wanted again picks up where it is, with its speed, rather than jumping.
+    const leaving = exit.current
+    exit.current = null
+    const e0 = el.current
+    const resumed = !!(leaving && e0)
+    if (leaving && e0) {
+      const read = () => new DOMMatrix(getComputedStyle(e0).transform).m42
+      const x = read()
+      const t = Number(leaving.currentTime ?? 0)
+      leaving.currentTime = Math.min(140, t + 6)
+      const v = (read() - x) / 0.006
+      leaving.currentTime = t
+      leaving.cancel()
+      spring.x = x
+      spring.v = v
+      e0.style.transform = `translateX(${x}px)`
+    }
     const paint = (x: number) => {
       const e = el.current
       if (!e) return
@@ -73,8 +89,8 @@ export function ChatColumn() {
         spring.set(0)
         insetStage(CHAT_INSET, true)
       } else {
-        // The element mounts on the next render; start from off screen.
-        spring.x = CHAT_INSET + 20
+        // The element mounts on the next render; start from off screen (unless it was still leaving).
+        if (!resumed) spring.x = CHAT_INSET + 20
         void spring.to(0)
         insetStage(CHAT_INSET)
       }
@@ -85,16 +101,22 @@ export function ChatColumn() {
       } else if (reducedMotion()) {
         setMounted(false)
       } else {
+        // Leaving the screen is the one ease-in: 140 ms on the compositor, then unmount.
         spring.stop()
-        const x0 = spring.x
-        const t0 = performance.now()
-        const run = (now: number) => {
-          const t = clamp((now - t0) / 140, 0, 1)
-          paint(lerp(x0, CHAT_INSET + 20, t * t)) // leaving the screen: the one ease-in
-          if (t < 1) exit.current = requestAnimationFrame(run)
-          else setMounted(false)
+        const e = el.current
+        if (!e) setMounted(false)
+        else {
+          const a = e.animate([{ transform: `translateX(${spring.x}px)` }, { transform: `translateX(${CHAT_INSET + 20}px)` }], {
+            duration: 140,
+            easing: 'cubic-bezier(.11,0,.5,0)',
+            fill: 'forwards',
+          })
+          exit.current = a
+          a.onfinish = () => {
+            exit.current = null
+            setMounted(false)
+          }
         }
-        exit.current = requestAnimationFrame(run)
       }
     }
     first.current = false

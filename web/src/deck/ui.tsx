@@ -143,6 +143,9 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
     if (scrim.current) scrim.current.style.opacity = String(Math.max(0, 1 - y / Math.max(1, el.offsetHeight)))
   }
 
+  /** Close animations (sheet and scrim), on the compositor. */
+  const closing = useRef<Animation[]>([])
+
   useEffect(() => {
     const el = sheet.current
     if (!mounted || !el) return
@@ -151,17 +154,45 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
       spring.current.on = apply
     }
     const sp = spring.current
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (open) {
-      if (sp.x === sp.t && sp.t > 0 && !drag.current) sp.set(el.offsetHeight + 40)
+      if (closing.current.length) {
+        // Opened again mid-close: carry on from where it is and how fast it moves.
+        const read = () => new DOMMatrix(getComputedStyle(el).transform).m42
+        const y = read()
+        const main = closing.current[0]
+        const t = Number(main.currentTime ?? 0)
+        main.currentTime = Math.min(140, t + 6)
+        const v = (read() - y) / 0.006
+        main.currentTime = t
+        closing.current.forEach((a) => a.cancel())
+        closing.current = []
+        sp.stop()
+        sp.x = y
+        sp.v = v
+        apply(y)
+      } else if (sp.x === sp.t && sp.t > 0 && !drag.current) sp.set(el.offsetHeight + 40)
       void sp.to(0, { k: 1300, c: 72 })
     } else {
+      // Close: 140 ms, accelerating (the one ease-in, it is leaving the screen), transform and opacity only, handed
+      // to the compositor. It unmounts when it ends, not when a spring has crept to rest.
+      sp.stop()
       const dist = el.offsetHeight + 40
-      // Leaving the screen is the one place for an ease-in: a stiff spring pulled the other way.
-      void sp.to(dist, { k: 900, c: 70 }).then(() => {
-        if (!sp.t) return
-        setMounted(false)
-        spring.current = null
+      const y0 = Math.min(sp.x, dist)
+      const p0 = Math.max(0, 1 - y0 / Math.max(1, el.offsetHeight))
+      const dur = reduce ? 100 : 140
+      const main = el.animate(reduce ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: `translateY(${y0}px)` }, { transform: `translateY(${dist}px)` }], {
+        duration: dur,
+        easing: 'cubic-bezier(.11,0,.5,0)',
+        fill: 'forwards',
       })
+      closing.current = [main]
+      if (scrim.current) closing.current.push(scrim.current.animate([{ opacity: p0 }, { opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.5,1,.89,1)', fill: 'forwards' }))
+      main.onfinish = () => {
+        closing.current = []
+        spring.current = null
+        setMounted(false)
+      }
     }
   }, [open, mounted])
 
