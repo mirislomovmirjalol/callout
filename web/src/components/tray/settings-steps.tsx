@@ -1,14 +1,14 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
+import { setClubCheckDone } from '@/hooks/use-onboarding'
 import { AppearanceSection, MicSection, NoiseSection, OutputSection, OverlaySection, PttSection, ShortcutsSection, SoundsSection, VoiceSection } from '@/components/settings-sections'
 import { Row } from '@/components/tray/ui'
 import type { StepDef } from '@/components/tray/step-types'
-import { tray, trayState, type StepName } from '@/components/tray/tray-store'
-import { setClubCheckDone } from '@/hooks/use-onboarding'
+import { tray, type StepName } from '@/components/tray/tray-store'
 import { isOverlaySupported } from '@/overlay/controller'
 import { useSetting } from '@/lib/settings'
 
 const VoiceLabSection = lazy(() => import('@/components/VoiceLab').then((m) => ({ default: m.VoiceLabSection })))
-const ClubCheck = lazy(() => import('@/components/ClubCheck').then((m) => ({ default: m.ClubCheck })))
+const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({ default: m.MicDoctorBody })))
 
 const MODE: Record<string, string> = { voice: 'Voice', ptt: 'Push to talk', open: 'Open mic' }
 const NOISE: Record<string, string> = { off: 'Off', browser: 'Browser', rnnoise: 'AI', gtcrn: 'Max' }
@@ -41,25 +41,21 @@ function LabBody() {
   )
 }
 
-function ClubBody() {
-  const done = () => {
-    setClubCheckDone()
-    if (trayState.get().depth > 1) tray.back()
-    else tray.close()
-  }
+function DoctorBody() {
+  // Opening the doctor from anywhere counts as having seen the loud-room nudge.
+  useEffect(() => setClubCheckDone(), [])
   return (
     <Suspense fallback={null}>
-      <p className="note" style={{ margin: '-4px 4px 14px' }}>Listens to the room, then to you, and places the gate between them.</p>
-      <ClubCheck onFinish={done} onSkip={done} />
+      <MicDoctorBody />
     </Suspense>
   )
 }
 
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
 
-export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'clubcheck' | `settings.${string}`>, StepDef> = {
+export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | `settings.${string}`>, StepDef> = {
   settings: def('Settings', SettingsList),
-  clubcheck: def('Club check', ClubBody),
+  doctor: def('Check microphone', DoctorBody),
   'settings.mic': def('Microphone', MicSection),
   'settings.out': def('Headphones', OutputSection),
   'settings.voice': def('Talk with', VoiceSection),

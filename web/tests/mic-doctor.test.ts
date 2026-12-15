@@ -6,6 +6,7 @@ import {
   QUIET_SECONDS,
   SPEECH_SECONDS,
   combineFixes,
+  describeChanges,
   diagnose,
   suggestGainDb,
   suggestThreshold,
@@ -196,4 +197,11 @@ test('every fix of a result combines into one change, most urgent first', () => 
   assert.equal(all.patch.suppression, 'rnnoise')
   assert.equal(all.patch.micGainDb, 3)
   assert.equal(combineFixes([]), null)
+})
+
+test('changes read as short lines', () => {
+  const before = { micId: 'a', micGainDb: 0, micAuto: false, suppression: 'off', echoCancellation: false, transmitMode: 'voice', threshold: -50 } as const
+  const after = { ...before, micId: 'b', micGainDb: 12, micAuto: true, suppression: 'rnnoise', threshold: -44 } as const
+  assert.deepEqual(describeChanges(before, after, [{ id: 'b', label: 'Built-in' }]), ['Mic: Built-in', 'Auto level on', 'Mic volume +12 dB', 'Noise: AI filter', 'Gate −44 dB'])
+  assert.deepEqual(describeChanges(before, before), [])
 })

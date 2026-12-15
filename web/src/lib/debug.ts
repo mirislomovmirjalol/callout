@@ -1,4 +1,5 @@
 import { chatStore } from './chat'
+import { watchStore } from './mic-watch'
 import { deckStore, disconnectPhones, openDeck } from './deck-host'
 import type { ChatMessage } from './protocol'
 import { moveToChannel, sessionStore } from './session'
@@ -43,6 +44,8 @@ declare global {
       chat(): ChatMessage[]
       /** Soundboard clips received, newest last. */
       sounds(): SoundEvent[]
+      /** Kind of the mic doctor's issue shown right now, or null. */
+      watch(): string | null
       /** Phone deck (deck-host.ts). */
       deck: {
         open(): void
@@ -82,6 +85,7 @@ window.__callout = {
   moveTo: (id) => moveToChannel(id),
   chat: () => chatStore.get().messages,
   sounds: () => soundLog.slice(),
+  watch: () => watchStore.get().issue?.kind ?? null,
   deck: {
     open: openDeck,
     close: disconnectPhones,

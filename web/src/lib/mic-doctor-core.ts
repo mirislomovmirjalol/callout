@@ -497,3 +497,31 @@ export function diagnose(ctx: DoctorContext, rec: Recording, processed?: Process
   const issues = ISSUE_PRIORITY.filter((k) => found.has(k)).map((k) => describe(k, ctx, plan))
   return { issues, plan, levels, sampleStart }
 }
+
+// ---- what changed ----------------------------------------------------------------------------------
+
+const SUPPRESSION_NAME: Record<Suppression, string> = { off: 'off', browser: 'browser filter', rnnoise: 'AI filter', gtcrn: 'strongest filter' }
+const signed = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(n % 1 ? 1 : 0)} dB`
+
+export interface SettingsView {
+  micId: string
+  micGainDb: number
+  micAuto: boolean
+  suppression: Suppression
+  echoCancellation: boolean
+  transmitMode: TransmitMode
+  threshold: number
+}
+
+/** The changes the doctor made, as short lines for the player to read. */
+export function describeChanges(before: SettingsView, after: SettingsView, devices: Device[] = []): string[] {
+  const out: string[] = []
+  if (before.micId !== after.micId) out.push(`Mic: ${devices.find((d) => d.id === after.micId)?.label || 'system default'}`)
+  if (before.micAuto !== after.micAuto && after.micAuto) out.push('Auto level on')
+  if (Math.abs(before.micGainDb - after.micGainDb) >= 0.5) out.push(`Mic volume ${signed(after.micGainDb)}`)
+  if (before.suppression !== after.suppression) out.push(`Noise: ${SUPPRESSION_NAME[after.suppression]}`)
+  if (before.echoCancellation !== after.echoCancellation && after.echoCancellation) out.push('Echo cancellation on')
+  if (before.transmitMode !== after.transmitMode) out.push(after.transmitMode === 'ptt' ? 'Push to talk' : after.transmitMode === 'voice' ? 'Voice gate' : 'Open mic')
+  if (after.transmitMode === 'voice' && Math.abs(before.threshold - after.threshold) >= 1) out.push(`Gate ${signed(after.threshold).replace(' dB', '')} dB`)
+  return out
+}

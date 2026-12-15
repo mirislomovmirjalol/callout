@@ -13,7 +13,7 @@ export type StepName =
   | 'channels'
   | 'newchannel'
   | 'chat'
-  | 'clubcheck'
+  | 'doctor'
   | 'settings'
   | 'settings.mic'
   | 'settings.out'

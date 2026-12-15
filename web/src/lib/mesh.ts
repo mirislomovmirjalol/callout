@@ -72,6 +72,13 @@ export class Mesh {
     this.links.forEach((link) => link.setOutputDevice(deviceId))
   }
 
+  /** Linear 0..1 level of every connected voice, by peer id. */
+  levels(): Record<string, number> {
+    const out: Record<string, number> = {}
+    this.links.forEach((link, id) => (out[id] = link.voiceLevel()))
+    return out
+  }
+
   remove(id: string) {
     this.links.get(id)?.close()
     this.links.delete(id)

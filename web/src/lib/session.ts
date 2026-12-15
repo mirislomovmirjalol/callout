@@ -50,6 +50,16 @@ let engine: AudioEngine | null = null
 export function getEngine(): AudioEngine | null {
   return engine
 }
+
+/** Level of each remote voice right now (0..1 linear), by peer id. */
+export function getRemoteLevels(): Record<string, number> {
+  return mesh?.levels() ?? {}
+}
+
+/** Open the microphone again with the current settings (the mic watch offers it when the mic stopped). */
+export function restartMic(): Promise<void> {
+  return engine ? engine.reconfigure(micConfigFrom(settingsStore.get())) : Promise.resolve()
+}
 let signaling: Signaling | null = null
 let mesh: Mesh | null = null
 let joinToken = 0

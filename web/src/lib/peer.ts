@@ -58,6 +58,7 @@ export class PeerLink {
   private disconnectTimer: number | undefined
   private retryTimer: number | undefined
   private lastVoiceAt = 0
+  private rawLevel = 0
   private lastStatsAt = 0
   private offerSentAt = 0
   private statsBusy = false
@@ -96,6 +97,11 @@ export class PeerLink {
     void this.audio?.setOutputDevice(deviceId)
   }
 
+  /** The decoded voice's level right now, 0..1 linear (the mic watch compares it with the mic to find echo). */
+  voiceLevel(): number {
+    return this.rawLevel
+  }
+
   /** Called every 100 ms: speaking detection, plus stats every 2 s. */
   poll(now: number) {
     const pc = this.pc
@@ -106,6 +112,7 @@ export class PeerLink {
       if (receiver.track.kind !== 'audio' || typeof receiver.getSynchronizationSources !== 'function') continue
       level = Math.max(level, receiver.getSynchronizationSources()[0]?.audioLevel ?? 0)
     }
+    this.rawLevel = level
     if (level > SPEAKING_LEVEL) this.lastVoiceAt = now
     const speaking = now - this.lastVoiceAt < SPEAKING_HOLD_MS
     this.env.update(this.id, {
