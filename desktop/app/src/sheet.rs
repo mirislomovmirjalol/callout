@@ -140,13 +140,12 @@ impl Sheet {
                 self.pop = None;
             }
         }
-        if let Some(t0) = self.swap_at {
-            if motion::progress(t0, now, 200) >= 1.0 {
+        if let Some(t0) = self.swap_at
+            && motion::progress(t0, now, 200) >= 1.0 {
                 self.swap_at = None;
                 self.prev = None;
                 self.prev_title = None;
             }
-        }
     }
 }
 

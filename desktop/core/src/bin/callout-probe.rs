@@ -159,11 +159,10 @@ fn main() {
     let mut settled = args.settle <= 0.0;
     let mut seen_chat = 0usize;
     let dump = |meter: &Option<Arc<Meter>>| {
-        if let (Some(path), Some(m)) = (&args.meter, meter) {
-            if let Err(e) = std::fs::write(path, m.to_json().to_string()) {
+        if let (Some(path), Some(m)) = (&args.meter, meter)
+            && let Err(e) = std::fs::write(path, m.to_json().to_string()) {
                 eprintln!("meter: {e}");
             }
-        }
     };
     loop {
         if args.seconds >= 0.0 && started.elapsed().as_secs_f64() >= args.seconds {

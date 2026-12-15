@@ -241,7 +241,7 @@ pub fn encode(text: &str) -> Option<Qr> {
     }
     let room = cap * 8 - bits.len();
     push(0, room.min(4), &mut bits);
-    while bits.len() % 8 != 0 {
+    while !bits.len().is_multiple_of(8) {
         bits.push(false);
     }
     let mut data: Vec<u8> = bits.chunks(8).map(|c| c.iter().fold(0u8, |a, b| (a << 1) | *b as u8)).collect();

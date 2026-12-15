@@ -35,11 +35,10 @@ impl Updates {
         let found = updates.found.clone();
         let _ = std::thread::Builder::new().name("callout-update".into()).spawn(move || {
             loop {
-                if let Some(info) = check(env!("CARGO_PKG_VERSION")) {
-                    if let Ok(mut slot) = found.lock() {
+                if let Some(info) = check(env!("CARGO_PKG_VERSION"))
+                    && let Ok(mut slot) = found.lock() {
                         *slot = Some(info);
                     }
-                }
                 std::thread::sleep(EVERY);
             }
         });

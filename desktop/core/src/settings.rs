@@ -421,9 +421,7 @@ mod tests {
     fn save_is_atomic_and_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub").join("settings.json");
-        let mut s = Settings::default();
-        s.nickname = "Zed".into();
-        s.recent = vec!["a".into(), "b".into(), "a".into()];
+        let s = Settings { nickname: "Zed".into(), recent: vec!["a".into(), "b".into(), "a".into()], ..Default::default() };
         save(&path, &s).unwrap();
         let back = load(&path);
         assert_eq!(back.nickname, "Zed");

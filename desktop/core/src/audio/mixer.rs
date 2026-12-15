@@ -164,6 +164,8 @@ pub struct Mixer {
     rate: u32,
     cmds: Consumer<MixCmd>,
     trash: Producer<Box<PeerSlot>>,
+    // Boxed on purpose: slots are handed over and retired as boxes (see `trash`), so the audio thread never allocates or frees.
+    #[allow(clippy::vec_box)]
     peers: Vec<Box<PeerSlot>>,
     bank: Vec<Vec<f32>>,
     playing: [Option<Playing>; MAX_CLIPS],
@@ -240,11 +242,10 @@ impl Mixer {
                     }
                 }
                 MixCmd::Play { clip, gain } => {
-                    if clip < self.bank.len() {
-                        if let Some(slot) = self.playing.iter_mut().find(|s| s.is_none()) {
+                    if clip < self.bank.len()
+                        && let Some(slot) = self.playing.iter_mut().find(|s| s.is_none()) {
                             *slot = Some(Playing { clip, pos: 0, gain });
                         }
-                    }
                 }
             }
         }

@@ -743,6 +743,17 @@ impl RootView {
                     .on_click(cx.listener(|this, _, w, cx| this.sheet_open(Step::Server, w, cx))),
             );
         }
+        let update = self.hub.read(cx).updates.as_ref().and_then(|u| u.available());
+        if let Some(info) = update {
+            let url = info.url.clone();
+            notes = notes.child(
+                tile("home-update", pal)
+                    .child(icon("link", 20., pal.text2))
+                    .child(div().flex_1().child(SharedString::from(format!("Update available: {}", info.version))))
+                    .child(icon("forward", 18., pal.text2))
+                    .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
+            );
+        }
         let name = if st.settings.nickname.is_empty() { "Set your name".to_string() } else { st.settings.nickname.clone() };
         let me = st.channels.iter().flat_map(|c| &c.people).find(|p| p.id == st.self_id);
         let mc = me.map(|p| p.color).unwrap_or(1);
@@ -1051,7 +1062,8 @@ impl RootView {
         let key = |id: &str, ic: &str, label: &str, k: &str, bg: gpui::Hsla, fg: gpui::Hsla, badge: Option<usize>, this: &mut Self, cx: &mut Context<Self>| {
             let inner = div().size(px(48.)).rounded_full().bg(bg).flex().items_center().justify_center().child(icon(ic, 22., fg));
             let tip = this.tip.as_deref() == Some(id);
-            let btn = this
+            
+            this
                 .press_btn(id, 48.0, 48.0, 0.96, cx, inner)
                 .on_hover(this.hover_tip(id, cx))
                 .when(tip, |d| {
@@ -1107,8 +1119,7 @@ impl RootView {
                             .font_weight(FontWeight::MEDIUM)
                             .child(format!("{n}")),
                     )
-                });
-            btn
+                })
         };
         let (mf, df) = (self.fx.mute.x.clamp(0.0, 1.0), self.fx.deaf.x.clamp(0.0, 1.0));
         let mic = key("dock-mic", if st.muted { "mic-off" } else { "mic" }, if st.muted { "Unmute" } else { "Mute" }, "M", lerp_c(pal.tile, pal.red, mf), lerp_c(pal.text, gpui::white(), mf), None, self, cx)
@@ -1301,7 +1312,7 @@ impl RootView {
             let age = now.duration_since(n.arrived).as_millis() as u64;
             let Some(ph) = logic::notice_phase(age) else { continue };
             any = true;
-            moving |= age < 460 || age > logic::NOTICE_LIFETIME_MS - 260;
+            moving |= !(460..=logic::NOTICE_LIFETIME_MS - 260).contains(&age);
             let drop = motion::lerp(-56.0, 0.0, motion::ease_out(ph.slide));
             let text = if n.notice.name.is_empty() {
                 n.notice.text.clone()

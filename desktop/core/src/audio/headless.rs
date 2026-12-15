@@ -148,11 +148,10 @@ pub fn start_input(mut feeder: Feeder, cfg: HeadlessAudio) -> Driver {
                     }
                     None => block.fill(0.0),
                 }
-                if let Some(m) = &cfg.meter {
-                    if let Ok(mut t) = m.input.lock() {
+                if let Some(m) = &cfg.meter
+                    && let Ok(mut t) = m.input.lock() {
                         t.feed(&block, unix_ms());
                     }
-                }
                 feeder.push_slice(&block);
                 wait_until(start + Duration::from_micros(tick * BLOCK as u64 * 1_000_000 / 48_000));
             }
@@ -177,11 +176,10 @@ pub fn start_output(mixer: Arc<Mutex<Mixer>>, cfg: HeadlessAudio) -> Driver {
                 if let Ok(mut m) = mixer.lock() {
                     m.render(&mut block);
                 }
-                if let Some(m) = &cfg.meter {
-                    if let Ok(mut t) = m.output.lock() {
+                if let Some(m) = &cfg.meter
+                    && let Ok(mut t) = m.output.lock() {
                         t.feed(&block, unix_ms());
                     }
-                }
                 wait_until(start + Duration::from_micros(tick * BLOCK as u64 * 1_000_000 / 48_000));
             }
         })

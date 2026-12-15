@@ -283,11 +283,10 @@ impl Link {
     }
 
     async fn run(mut self, mut rx: UnboundedReceiver<LinkCmd>) {
-        if self.offerer {
-            if self.create_pc(1) {
+        if self.offerer
+            && self.create_pc(1) {
                 self.negotiate(false).await;
             }
-        }
         let mut stats_tick = tokio::time::interval(STATS_EVERY);
         stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         while !self.closed {
@@ -462,11 +461,10 @@ impl Link {
         let Some(ctx) = &self.ctx else { return };
         let pc = ctx.pc.clone();
         let generation = self.generation;
-        if pc.signaling_state() == SignalingState::HaveLocalOffer {
-            if let Ok(rollback) = SessionDescription::parse("", SdpType::Rollback) {
+        if pc.signaling_state() == SignalingState::HaveLocalOffer
+            && let Ok(rollback) = SessionDescription::parse("", SdpType::Rollback) {
                 let _ = pc.set_local_description(rollback).await;
             }
-        }
         if ice_restart {
             pc.restart_ice();
         }
@@ -655,11 +653,10 @@ impl Link {
         let now = Instant::now();
         let mut transport_pair: Option<&str> = None;
         for s in &all {
-            if let RtcStats::Transport(t) = s {
-                if !t.transport.selected_candidate_pair_id.is_empty() {
+            if let RtcStats::Transport(t) = s
+                && !t.transport.selected_candidate_pair_id.is_empty() {
                     transport_pair = Some(&t.transport.selected_candidate_pair_id);
                 }
-            }
         }
         let mut pair = None;
         for s in &all {

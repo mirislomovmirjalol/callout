@@ -172,6 +172,6 @@ mod tests {
                 break;
             }
         }
-        assert!(got >= 4 && got <= 6, "{got}");
+        assert!((4..=6).contains(&got), "{got}");
     }
 }

@@ -216,8 +216,11 @@ impl Pipeline {
     }
 }
 
+/// Receives every 10 ms frame the sender produces.
+pub type FrameSink = Box<dyn FnMut(&[i16]) + Send>;
+
 /// Starts the sender thread. `sink` receives every 10 ms frame (480 samples) as 16-bit PCM.
-pub fn start_sender(controls: Arc<CaptureControls>, mut sink: Box<dyn FnMut(&[i16]) + Send>) -> (Sender, Feeder) {
+pub fn start_sender(controls: Arc<CaptureControls>, mut sink: FrameSink) -> (Sender, Feeder) {
     // About 400 ms of room: the callback side never blocks, and a stalled sender sheds old audio.
     let (prod, cons) = RingBuffer::new(FRAME * 40);
     let stop = Arc::new(AtomicBool::new(false));
