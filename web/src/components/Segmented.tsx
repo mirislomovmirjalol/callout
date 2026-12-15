@@ -37,7 +37,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
       <span id={labelId} className={labelHidden ? 'sr' : 'lbl'} style={labelHidden ? undefined : { display: 'block' }}>
         {label}
       </span>
-      <div role="radiogroup" aria-labelledby={labelId} className="seg" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <div role="radiogroup" aria-labelledby={labelId} className="seg" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, '--n': options.length, '--i': Math.max(0, options.findIndex((o) => o.value === value)) } as React.CSSProperties}>
         {options.map((option, index) => (
           <button
             key={option.value}

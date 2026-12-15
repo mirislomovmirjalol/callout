@@ -86,6 +86,8 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef(0)
+  // Only messages that arrive while this is open animate in; the history that was already there does not.
+  const baseline = useRef(messages.at(-1)?.id ?? 0)
 
   // In the tray the chat is on screen for as long as this body is mounted.
   useEffect(() => {
@@ -148,7 +150,7 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
             </div>
           ) : (
             groups.map((g) => (
-              <div key={g.key} className="mg" style={{ '--c': `var(--person-${g.color % 10})` } as CSSProperties}>
+              <div key={g.key} className={cn('mg', g.key > baseline.current && 'new')} style={{ '--c': `var(--person-${g.color % 10})` } as CSSProperties}>
                 <PersonCircle name={g.name} color={g.color} size={24} />
                 <div>
                   <div className="mn">
@@ -156,7 +158,7 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
                     <time dateTime={new Date(g.messages[0].at).toISOString()}>{time(g.messages[0].at)}</time>
                   </div>
                   {g.messages.map((m) => (
-                    <div key={m.id} className="mt0" title={time(m.at)}>
+                    <div key={m.id} className={cn('mt0', m.id > baseline.current && g.key <= baseline.current && 'new')} title={time(m.at)}>
                       <Linked text={m.text} />
                     </div>
                   ))}

@@ -6,6 +6,24 @@ import { colorOf, tick } from './util'
 import { levels } from './client'
 import { useStore } from '@/lib/store'
 
+/** A number whose digits roll to the new value (each digit is a strip that slides). */
+export function Roll({ value }: { value: number }) {
+  const s = String(Math.max(0, Math.round(value)))
+  return (
+    <span className="roll" aria-hidden="true">
+      {[...s].map((d, i) => (
+        <span key={`${s.length}-${i}`} className="dg">
+          <span className="strip" style={{ transform: `translateY(${-Number(d) * 10}%)` }}>
+            {'0123456789'.split('').map((x) => (
+              <i key={x}>{x}</i>
+            ))}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function Circle({ color, size = 84, ring, children, badge }: { color: number; size?: number; ring?: boolean; children?: ReactNode; badge?: ReactNode }) {
   return (
     <span className={`pc${ring ? ' on' : ''}`} style={{ width: size, height: size, ['--c' as string]: colorOf(color) } as CSSProperties}>
@@ -48,8 +66,8 @@ export function Slider({
   const text = (
     <>
       <span>{label}</span>
-      <span className="pct">
-        {Math.round(shown)}
+      <span className="pct" aria-hidden="true">
+        <Roll value={shown} />
         {suffix}
       </span>
     </>
@@ -116,7 +134,7 @@ export function SwitchRow({ label, sub, on, onChange }: { label: string; sub?: s
 
 export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<{ value: T; label: string }>; onChange: (v: T) => void }) {
   return (
-    <div className="seg" role="radiogroup" aria-label={label}>
+    <div className="seg" role="radiogroup" aria-label={label} style={{ ['--n' as string]: options.length, ['--i' as string]: Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => { tick(); onChange(o.value) }}>
           {o.label}

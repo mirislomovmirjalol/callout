@@ -15,7 +15,7 @@ interface Group {
   name: string
   color: number
   at: number
-  texts: string[]
+  texts: Array<{ id: number; text: string }>
 }
 
 function group(msgs: ChatMessage[], colorFor: (m: ChatMessage) => number): Group[] {
@@ -23,9 +23,9 @@ function group(msgs: ChatMessage[], colorFor: (m: ChatMessage) => number): Group
   for (const m of msgs) {
     const last = out[out.length - 1]
     if (last && last.from === m.from && m.at - last.at < 120_000) {
-      last.texts.push(m.text)
+      last.texts.push({ id: m.id, text: m.text })
       last.at = m.at
-    } else out.push({ key: String(m.id), from: m.from, name: m.name, color: colorFor(m), at: m.at, texts: [m.text] })
+    } else out.push({ key: String(m.id), from: m.from, name: m.name, color: colorFor(m), at: m.at, texts: [{ id: m.id, text: m.text }] })
   }
   return out
 }
@@ -37,6 +37,9 @@ export function ChatPanel({ active }: { active: boolean }) {
   const [sent, setSent] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  // Only messages that arrive while the tab is open animate in.
+  const baseline = useRef(chat.at(-1)?.id ?? 0)
+  if (!active) baseline.current = chat.at(-1)?.id ?? 0
 
   useEffect(() => {
     setChatOpen(active)
@@ -75,16 +78,16 @@ export function ChatPanel({ active }: { active: boolean }) {
       >
         {groups.length === 0 && <p className="empty">No messages yet. Say something to the room.</p>}
         {groups.map((g) => (
-          <div key={g.key} className="mg">
+          <div key={g.key} className={`mg${Number(g.key) > baseline.current ? ' new' : ''}`}>
             <Circle color={g.color} size={28} />
             <div>
               <div className="mn">
                 {g.from === state?.selfId ? 'You' : g.name}
                 <span className="num">{hhmm(g.at)}</span>
               </div>
-              {g.texts.map((t, i) => (
-                <div key={i} className="mt">
-                  {t}
+              {g.texts.map((t) => (
+                <div key={t.id} className={`mt${t.id > baseline.current && Number(g.key) <= baseline.current ? ' new' : ''}`}>
+                  {t.text}
                 </div>
               ))}
             </div>

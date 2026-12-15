@@ -1,5 +1,5 @@
 import { rememberMyColor, useMyColor } from '@/lib/me'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChatColumn, focusChat } from '@/components/ChatColumn'
 import { Dock } from '@/components/Dock'
 import { Icon } from '@/components/Icon'
@@ -13,6 +13,7 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import '@/lib/debug'
 import { fromDb, useStoreLevel } from '@/lib/level'
 import { CHANNEL_CAPACITY } from '@/lib/limits'
+import { usePresence } from '@/lib/presence'
 import { moveToChannel, toggleDeafen, toggleMute } from '@/lib/session'
 import { levelStore, sessionStore } from '@/lib/session-state'
 import { RESIZE, Spring, reducedMotion } from '@/lib/spring'
@@ -70,8 +71,8 @@ function Self({ ps }: { ps: number }) {
   )
 }
 
-function Peer({ id, ps }: { id: string; ps: number }) {
-  const v = useSelect(
+function Peer({ id, ps, leaving }: { id: string; ps: number; leaving?: boolean }) {
+  const live = useSelect(
     sessionStore,
     (s) => {
       const p = s.peers.find((x) => x.id === id)
@@ -81,11 +82,15 @@ function Peer({ id, ps }: { id: string; ps: number }) {
     },
     (a, b) => (a === null || b === null ? a === b : sameFields(a, b)),
   )
+  // Somebody who just left is drawn from what we last knew while they scale and fade away.
+  const last = useRef(live)
+  if (live) last.current = live
+  const v = live ?? (leaving ? last.current : null)
   const level = useStoreLevel(sessionStore, (s) => s.peers.find((p) => p.id === id)?.level ?? 0, id)
   if (!v) return null
   const sub = v.deafened ? 'Deafened' : v.muted ? 'Muted' : v.weak ? 'Weak connection' : v.away ? 'Away' : v.link === 'disconnected' || v.link === 'failed' ? 'Reconnecting' : ''
   return (
-    <button type="button" className="person" data-p={id} aria-label={`${v.name}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, id)}>
+    <button type="button" className={leaving ? 'person leaving' : 'person'} data-p={id} disabled={leaving} tabIndex={leaving ? -1 : undefined} aria-hidden={leaving || undefined} aria-label={`${v.name}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, id)}>
       <PersonCircle name={v.name} color={v.color} size={ps} live={v.speaking && !v.muted && !v.deafened} level={level} dim={v.away} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
       <span className="nm">{v.name}</span>
       {sub && <span className="sub">{sub}</span>}
@@ -96,6 +101,8 @@ function Peer({ id, ps }: { id: string; ps: number }) {
 /** People as circles in a centred, wrapping grid. Rows are balanced: four people are 2 and 2, never 3 and 1. */
 function People() {
   const ids = useSelect(sessionStore, (s) => s.peers.map((p) => p.id), sameList)
+  const present = usePresence(useMemo(() => ids.map((id) => ({ id })), [ids]), 260)
+  const shownKey = present.map((p) => p.item.id).join(',')
   const ps = usePs()
   const grid = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(Math.min(3, ids.length + 1))
@@ -128,6 +135,19 @@ function People() {
     const before = rects.current
     if (known.current && !reducedMotion()) {
       el.querySelectorAll<HTMLElement>('.person').forEach((p) => {
+        if (p.classList.contains('leaving')) {
+          // Leaving: scale down and fade, on a spring, then the list drops it.
+          if (!p.dataset.out) {
+            p.dataset.out = '1'
+            const out = new Spring(0, { ...RESIZE, eps: 0.0008 })
+            out.on = (v) => {
+              p.style.opacity = String(1 - v)
+              p.style.transform = `scale(${1 - 0.18 * v})`
+            }
+            void out.to(1)
+          }
+          return
+        }
         const id = p.dataset.p!
         const a = before.get(id)
         const b = now.get(id)!
@@ -154,12 +174,12 @@ function People() {
     }
     rects.current = now
     known.current = new Set(now.keys())
-  }, [ids.join(','), cols])
+  }, [shownKey, cols])
 
   return (
     <div ref={grid} className="people" role="group" aria-label="People in this room" style={{ '--cols': cols, '--ps': `${ps}px` } as React.CSSProperties}>
-      {ids.map((id) => (
-        <Peer key={id} id={id} ps={ps} />
+      {present.map(({ item, leaving }) => (
+        <Peer key={item.id} id={item.id} ps={ps} leaving={leaving} />
       ))}
       <Self ps={ps} />
     </div>
