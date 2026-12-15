@@ -12,6 +12,8 @@ pub const MAX_PEERS_PER_CHANNEL: usize = 10;
 pub const MAX_PEERS_PER_SPACE: usize = 40;
 pub const MAX_CHANNELS: usize = 12;
 pub const MAX_NAME_LEN: usize = 24;
+/// Length of the people palette in shared/tokens.json.
+pub const MAX_PERSON_COLORS: u32 = 10;
 pub const MAX_CHAT_LEN: usize = 500;
 pub const MAX_CHAT_HISTORY: usize = 50;
 pub const MAX_PASSWORD_LEN: usize = 128;
@@ -95,6 +97,9 @@ pub struct In {
     pub ptt: Option<bool>,
     #[serde(default)]
     pub away: Option<bool>,
+    /// `join`: the colour this person would like, used when nobody in the space has it.
+    #[serde(default)]
+    pub color: Option<u32>,
     #[serde(default)]
     pub text: Option<String>,
     #[serde(default)]
@@ -254,6 +259,14 @@ impl Space {
         Space { meta, members, chat, meta_dirty: false, chat_dirty: false, join_account: None }
     }
 
+    /// The colour asked for when it is free, else the lowest free one.
+    fn pick_color(&self, want: Option<u32>) -> u32 {
+        match want {
+            Some(c) if c < MAX_PERSON_COLORS && !self.members.iter().any(|m| m.peer.color == c) => c,
+            _ => self.free_color(),
+        }
+    }
+
     /// The lowest colour index nobody in the space has.
     fn free_color(&self) -> u32 {
         (0..).find(|c| !self.members.iter().any(|m| m.peer.color == *c)).unwrap()
@@ -353,7 +366,7 @@ impl Space {
             return Err(Code::ChannelFull);
         }
         let seq = self.next_seq(now_ms);
-        let color = self.free_color();
+        let color = self.pick_color(m.color);
         self.members.push(Member {
             peer: Peer {
                 id: id.to_string(),

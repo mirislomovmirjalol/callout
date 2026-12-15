@@ -73,12 +73,12 @@ export const sessionStore = createStore<SessionState>(initialState)
 export const levelStore = createStore({ level: -120, open: false })
 
 export const ERROR_MESSAGES: Record<LobbyErrorCode, string> = {
-  bad_request: 'That space name or nickname was not accepted. Check both and try again.',
-  bad_password: 'Wrong space password.',
-  space_full: 'This space is full. A space holds up to 40 people.',
+  bad_request: 'That room name or nickname was not accepted. Check both and try again.',
+  bad_password: 'Wrong room password.',
+  space_full: 'This room is full. A room holds up to 40 people.',
   channel_full: 'That channel is full. A channel holds up to 10 people.',
-  already_joined: 'This connection is already in a space. Reload the page and try again.',
-  too_many_channels: 'This space already has 12 channels.',
+  already_joined: 'This connection is already in a room. Reload the page and try again.',
+  too_many_channels: 'This room already has 12 channels.',
   slow_down: 'You are sending too fast. Wait a moment.',
   mic_denied: 'Microphone access is blocked. Allow it in your browser’s site settings, then try again.',
   mic_missing: 'No microphone was found. Plug one in and try again.',

@@ -1,9 +1,11 @@
 ; Inno Setup script for Callout. Per-user install, no admin rights.
 ; Build: iscc desktop\app\windows\installer.iss   (after cargo build --release -p callout)
-; Output: desktop\dist\Callout-Setup.exe
+; Output: desktop\dist\Callout-Setup-<version>.exe  (pass /DAppVersion=x.y.z to override)
 
 #define AppName "Callout"
-#define AppVersion "0.5.0"
+#ifndef AppVersion
+  #define AppVersion "0.5.0"
+#endif
 #define AppExe "callout.exe"
 
 [Setup]
@@ -19,7 +21,7 @@ DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExe}
 SetupIconFile=..\assets\icon\callout.ico
 OutputDir=..\..\dist
-OutputBaseFilename=Callout-Setup
+OutputBaseFilename=Callout-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

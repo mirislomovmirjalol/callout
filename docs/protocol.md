@@ -8,7 +8,7 @@ JSON messages over the WebSocket at `/ws`. Types live in
 
 | Message | Meaning |
 |---|---|
-| `{t:'join', space, name, password, muted, deafened, channel?, ptt?, away?}` | Enter a space. `channel` defaults to `lobby`. |
+| `{t:'join', space, name, password, muted, deafened, channel?, ptt?, away?, color?}` | Enter a space. `channel` defaults to `lobby`. `color` is the colour the person would like; they get it when nobody in the space has it, else the lowest free one. |
 | `{t:'move', channel}` | Switch channel. |
 | `{t:'create_channel', name}` | Create a channel and move into it. If the name exists, just move there. |
 | `{t:'signal', to, data}` | Pass WebRTC data to one person in the same channel. |
@@ -41,7 +41,7 @@ JSON messages over the WebSocket at `/ws`. Types live in
 - Custom channels disappear when the space empties.
 - `color` indexes the teammate colors in [`shared/tokens.json`](../shared/tokens.json) (wrap around with modulo). It stays the same until the person leaves.
 - Chat: bursts of 6, then one message a second. Soundboard: bursts of 3, then one every 2 s. Beyond that the sender gets `slow_down`.
-- Soundboard ids: `airhorn`, `rimshot`, `sad-trombone`, `ding`, `buzzer`, `crickets`, `fanfare`, `boing`. Unknown ids are ignored.
+- Soundboard: the ids, names and order are in [`shared/sounds/sounds.json`](../shared/sounds/sounds.json) (`ding` Nice, `airhorn` Horn, `rimshot` Drum roll, `boing` Ace, `sad-trombone`, `crickets` Clock, `fanfare` Cheer, `buzzer` Nope). The web app, the phone page and the desktop app all read that file. Unknown ids are ignored.
 - Whoever enters a channel sends the offers. On a move, the mover closes its old connections first.
 
 ## Phone deck

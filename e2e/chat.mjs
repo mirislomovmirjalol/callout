@@ -51,7 +51,7 @@ async function openPerson(browser, name) {
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
   await page.goto(`${BASE_URL}/r/${space}`, { waitUntil: 'domcontentloaded' });
   await page.getByPlaceholder(/name/i).first().fill(name);
-  await page.getByRole('button', { name: /join/i }).first().click();
+  await page.getByRole('button', { name: /^join$/i }).first().click();
   await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
   return { name, page };
 }
@@ -103,7 +103,7 @@ try {
 
   // ---- soundboard
   await anna.page.getByRole('button', { name: 'Soundboard' }).click();
-  await anna.page.getByRole('button', { name: 'Airhorn' }).click();
+  await anna.page.getByRole('button', { name: 'Horn' }).click();
   const horn = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'airhorn'));
   check('a soundboard clip arrives for someone in the channel', horn && horn.name === 'Anna' && horn.played === true, JSON.stringify(horn));
   check('it does not reach another channel', !(await soundsOf(cleo)).some((s) => s.sound === 'airhorn'));

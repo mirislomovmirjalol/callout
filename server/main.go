@@ -35,7 +35,7 @@ func main() {
 	mux.Handle("/ws", hub.Handler([]string{"localhost:*", "127.0.0.1:*", "*.trycloudflare.com", os.Getenv("PUBLIC_HOST")}))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	web := distFileSystem(*distDir)
-	mux.Handle("/download/", downloadHandler(web))
+	mux.Handle("/download/callout-ptt.exe", downloadHandler(web)) // /download itself is a page of the web app
 	mux.Handle("/", spaHandler(web))
 
 	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}

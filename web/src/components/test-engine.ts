@@ -34,7 +34,7 @@ export class InSpaceError extends Error {}
 export async function acquireEngine(onLevel?: (db: number) => void): Promise<EngineLease> {
   if (sessionStore.get().phase !== 'lobby') {
     const live = sessionEngine()
-    if (!live) throw new InSpaceError('A space is using the microphone.')
+    if (!live) throw new InSpaceError('A room is using the microphone.')
     return { engine: live, release: () => undefined }
   }
   const s = settingsStore.get()

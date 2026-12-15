@@ -26,3 +26,12 @@ export function pushNotice(kind: NoticeKind, text: string, color?: number) {
 export function useNotices(): Notice[] {
   return useStore(noticeStore, (s) => s.list)
 }
+
+/** Who a notice is about: "Malika joined", "Malika: hi", "You played Horn". */
+export function noticeWho(n: Notice): string | null {
+  if (n.kind === 'join') return n.text.replace(/ joined$/, '')
+  if (n.kind === 'leave') return n.text.replace(/ left$/, '')
+  if (n.kind === 'chat') return n.text.split(': ')[0]
+  if (n.kind === 'sound') return n.text.split(' played ')[0]
+  return null
+}
