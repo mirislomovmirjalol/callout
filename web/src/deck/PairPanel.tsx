@@ -84,9 +84,6 @@ export function PairPanel({ onClose }: { onClose?: () => void }) {
                 Phone connected
                 <small>Controls this PC</small>
               </span>
-              <button type="button" className="dk-btn" onClick={disconnectPhones}>
-                Disconnect
-              </button>
             </div>
           ))}
           {!full && (
@@ -94,6 +91,9 @@ export function PairPanel({ onClose }: { onClose?: () => void }) {
               Add another phone
             </button>
           )}
+          <button type="button" className="dk-quiet" onClick={disconnectPhones}>
+            {d.phones.length === 1 ? 'Disconnect phone' : 'Disconnect phones'}
+          </button>
         </div>
       )}
     </div>

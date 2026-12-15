@@ -70,7 +70,7 @@ export type ServerMessage =
   | { t: 'pong' }
   /** Phone deck, PC side (see deck-host.ts and docs/protocol.md). */
   | { t: 'deck_ready'; code: string; ttl: number }
-  | { t: 'deck_joined'; phone: string; count: number }
+  | { t: 'deck_joined'; phone: string; count: number; token?: string }
   | { t: 'deck_left'; phone: string; count: number }
   | { t: 'deck_cmd'; from: string; action: string; args?: unknown }
 
@@ -95,6 +95,7 @@ export type ClientMessage =
   | { t: 'ping' }
   | { t: 'deck_open' }
   | { t: 'deck_close' }
+  | { t: 'deck_restore'; tokens: string[] }
   | { t: 'deck_state'; s: unknown; to?: string }
   | { t: 'deck_levels'; l: number[]; n: number }
   | { t: 'deck_chat'; m: ChatMessage[]; full: boolean; to?: string }

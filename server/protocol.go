@@ -24,6 +24,7 @@ type inMsg struct {
 	Sound    string          `json:"sound,omitempty"`
 	Action   string          `json:"action,omitempty"` // deck_cmd
 	Args     json.RawMessage `json:"args,omitempty"`   // deck_cmd
+	Tokens   []string        `json:"tokens,omitempty"` // deck_restore
 }
 
 type peerInfo struct {

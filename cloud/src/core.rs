@@ -98,6 +98,9 @@ pub struct In {
     pub action: Option<String>,
     #[serde(default)]
     pub args: Option<Box<RawValue>>,
+    /// `deck_restore`: the tokens a reconnected PC gives back.
+    #[serde(default)]
+    pub tokens: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

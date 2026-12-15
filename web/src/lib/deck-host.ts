@@ -12,7 +12,7 @@ import {
   type DeckMode,
   type DeckState,
 } from './deck-protocol'
-import { noticeStore } from './notices'
+import { noticeStore, pushNotice } from './notices'
 import type { ChatMessage, ServerMessage } from './protocol'
 import {
   levelStore,
@@ -59,6 +59,36 @@ export const dbToLevel = (db: number) => Math.round(Math.min(1, Math.max(0, (db 
 const MAX_FRAME_CHAT = DECK_CHAT_KEEP
 const LEVELS_HZ = 15
 
+/**
+ * The tokens of the phones paired with this PC. The server forgets them when our socket drops, so after a reconnect
+ * (or a page reload) we hand them back with `deck_restore` and the phones can come back by themselves.
+ * Kept per tab in sessionStorage; Disconnect and leaving the room clear them.
+ */
+let tokens: string[] = []
+/** The space the tokens belong to; the session's own `space` is already empty when we are told we left. */
+let tokenSpace = ''
+const tokenKey = () => `callout.deck.tokens.${tokenSpace}`
+function saveTokens() {
+  try {
+    if (tokens.length) sessionStorage.setItem(tokenKey(), JSON.stringify(tokens))
+    else sessionStorage.removeItem(tokenKey())
+  } catch {
+    // storage off: phones just have to scan again after a reload
+  }
+}
+function loadTokens(): string[] {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(tokenKey()) ?? '[]')
+    return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string').slice(-2) : []
+  } catch {
+    return []
+  }
+}
+function forgetTokens() {
+  tokens = []
+  saveTokens()
+}
+
 let wanted = false
 let seq = 0
 let lastSent = 0
@@ -100,6 +130,7 @@ export function releaseDeck(): void {
 /** Disconnect every phone for good: their tokens stop working, and a fresh code is issued if the panel is open. */
 export function disconnectPhones(): void {
   if (sessionStore.get().phase !== 'room') return
+  forgetTokens()
   sendDeck({ t: 'deck_close' })
   deckStore.set({ ...IDLE, phase: 'opening' })
   stopLevels()
@@ -317,6 +348,8 @@ function applySetting(key: unknown, value: unknown): boolean {
     case 'outputVolume':
       if (typeof value !== 'number' || !Number.isFinite(value)) return false
       updateSettings({ outputVolume: Math.min(100, Math.max(0, Math.round(value))) })
+      // The PC has no master volume control of its own, so say who turned everyone down to nothing.
+      if (Math.round(value) <= 0) pushNotice('info', 'The phone turned the volume to 0')
       return true
     default:
       return false
@@ -331,6 +364,9 @@ function onServerMessage(m: ServerMessage) {
       // A new socket has no deck: the old token died with the old one.
       if (deckStore.get().phase !== 'off') deckStore.set(IDLE)
       stopLevels()
+      tokenSpace = sessionStore.get().space
+      if (!tokens.length) tokens = loadTokens()
+      if (tokens.length) sendDeck({ t: 'deck_restore', tokens })
       if (wanted) requestCode()
       return
     case 'deck_ready':
@@ -339,6 +375,11 @@ function onServerMessage(m: ServerMessage) {
     case 'deck_joined': {
       const phones = [...deckStore.get().phones.filter((p) => p.id !== m.phone), { id: m.phone, at: Date.now() }]
       // The code was used up by this phone.
+      if (m.token) {
+        tokenSpace = sessionStore.get().space
+        tokens = [...tokens.filter((t) => t !== m.token), m.token].slice(-2)
+        saveTokens()
+      }
       deckStore.patch({ phones, phase: 'ready', code: null, url: null })
       sendState(m.phone)
       sendHistory(m.phone)
@@ -363,9 +404,10 @@ setDeckHandler(onServerMessage)
 
 sessionStore.subscribe(() => {
   if (sessionStore.get().phase !== 'room' && deckStore.get().phase !== 'off') {
-    // We left the space: the server dropped the token with our socket.
+    // We left the space: the server dropped everything with our socket, and so do we.
     deckStore.set(IDLE)
     stopLevels()
+    forgetTokens()
     return
   }
   scheduleState()

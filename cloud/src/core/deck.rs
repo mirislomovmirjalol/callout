@@ -79,6 +79,11 @@ pub fn token_from_bytes(b: &[u8; 16]) -> String {
     out
 }
 
+/// 22 base64url characters, what `token_from_bytes` makes.
+pub fn valid_token(t: &str) -> bool {
+    t.len() == 22 && t.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+}
+
 /// `^[a-z][a-z0-9_]{0,31}$`
 pub fn valid_action(a: &str) -> bool {
     let b = a.as_bytes();
@@ -103,8 +108,13 @@ pub fn hello_msg(id: &str, space: &str, token: Option<&str>) -> String {
     }
     v.to_string()
 }
-pub fn joined_msg(phone: &str, count: usize) -> String {
-    serde_json::json!({ "t": "deck_joined", "phone": phone, "count": count }).to_string()
+/// `token` is set when the phone just paired, so the PC can restore it after a reconnect.
+pub fn joined_msg(phone: &str, count: usize, token: Option<&str>) -> String {
+    let mut v = serde_json::json!({ "t": "deck_joined", "phone": phone, "count": count });
+    if let Some(t) = token {
+        v["token"] = t.into();
+    }
+    v.to_string()
 }
 pub fn left_msg(phone: &str, count: usize) -> String {
     serde_json::json!({ "t": "deck_left", "phone": phone, "count": count }).to_string()
@@ -159,7 +169,9 @@ impl Space {
     /// A phone shows a pairing code. On success the code is burned and the PC's id and the new token come back.
     /// `guard` is the space's attempt budget: it is charged first, so a throttled space answers `SlowDown`
     /// without looking at the code.
-    pub fn deck_pair(&mut self, code: &str, fresh_token: &str, now_ms: u64, guard: &mut Bucket) -> Result<(String, String), Code> {
+    /// `live` are the tokens of phones connected right now: when the PC is full, the oldest token not in `live`
+    /// makes room, so a phone that lost its page and scanned again does not use up the slots for good.
+    pub fn deck_pair(&mut self, code: &str, fresh_token: &str, now_ms: u64, guard: &mut Bucket, live: &[String]) -> Result<(String, String), Code> {
         if !guard.take(now_ms as f64, PAIR_BURST, PAIR_EVERY_MS) {
             return Err(Code::SlowDown);
         }
@@ -176,11 +188,31 @@ impl Space {
         let i = hit.ok_or(Code::DeckExpired)?;
         let auth = self.members[i].deck.as_mut().expect("matched above");
         if auth.tokens.len() >= MAX_PHONES {
-            return Err(Code::DeckFull);
+            let idle = auth.tokens.iter().position(|t| !live.iter().any(|l| same_token(l, t)));
+            match idle {
+                Some(i) => {
+                    auth.tokens.remove(i);
+                }
+                None => return Err(Code::DeckFull),
+            }
         }
         auth.code = None;
         auth.tokens.push(fresh_token.to_string());
         Ok((self.members[i].id().to_string(), fresh_token.to_string()))
+    }
+
+    /// A PC that reconnected gives its phones' tokens back (it learned them from `deck_joined`).
+    pub fn deck_restore(&mut self, id: &str, tokens: &[String], now_ms: u64) -> Result<(), Code> {
+        let i = self.me(id).ok_or(Code::BadRequest)?;
+        if tokens.len() > MAX_PHONES || !tokens.iter().all(|t| valid_token(t)) {
+            return Err(Code::BadRequest);
+        }
+        let auth = self.members[i].deck.get_or_insert_with(DeckAuth::default);
+        if !auth.bucket.take(now_ms as f64, OPEN_BURST, OPEN_EVERY_MS) {
+            return Err(Code::SlowDown);
+        }
+        auth.tokens = tokens.to_vec();
+        Ok(())
     }
 
     /// A returning phone shows its token: the id of the PC that issued it.
@@ -256,8 +288,8 @@ mod tests {
         assert!(out.text.contains(r#""t":"deck_ready""#) && out.text.contains(r#""ttl":120"#));
         let mut guard = Bucket::default();
         // Another code, wrong space member, or nothing: expired.
-        assert_eq!(s.deck_pair("zzzzzzzz", "tok1", T0 + 1, &mut guard), Err(Code::DeckExpired));
-        let (owner, tok) = s.deck_pair("ABCD2345", "tok1", T0 + 2, &mut guard).unwrap();
+        assert_eq!(s.deck_pair("zzzzzzzz", "tok1", T0 + 1, &mut guard, &[]), Err(Code::DeckExpired));
+        let (owner, tok) = s.deck_pair("ABCD2345", "tok1", T0 + 2, &mut guard, &[]).unwrap();
         assert_eq!((owner.as_str(), tok.as_str()), (ids[0].as_str(), "tok1"));
         assert_eq!(s.deck_resume("tok1").unwrap(), ids[0]);
         assert!(s.token_valid(&ids[0], "tok1") && !s.token_valid(&ids[1], "tok1"));
@@ -273,8 +305,8 @@ mod tests {
         let (mut s, ids) = space_with(1);
         open(&mut s, &ids[0], "abcd2345", T0).unwrap();
         let mut g = Bucket::default();
-        assert!(s.deck_pair("abcd2345", "t1", T0 + 5, &mut g).is_ok());
-        assert_eq!(s.deck_pair("abcd2345", "t2", T0 + 6, &mut g), Err(Code::DeckExpired));
+        assert!(s.deck_pair("abcd2345", "t1", T0 + 5, &mut g, &[]).is_ok());
+        assert_eq!(s.deck_pair("abcd2345", "t2", T0 + 6, &mut g, &[]), Err(Code::DeckExpired));
         assert_eq!(s.deck_resume("t2"), Err(Code::DeckInvalid));
     }
 
@@ -283,8 +315,8 @@ mod tests {
         let (mut s, ids) = space_with(1);
         open(&mut s, &ids[0], "abcd2345", T0).unwrap();
         let mut g = Bucket::default();
-        assert_eq!(s.deck_pair("abcd2345", "t", T0 + CODE_TTL_MS, &mut g), Err(Code::DeckExpired));
-        assert!(s.deck_pair("abcd2345", "t", T0 + CODE_TTL_MS - 1, &mut Bucket::default()).is_ok());
+        assert_eq!(s.deck_pair("abcd2345", "t", T0 + CODE_TTL_MS, &mut g, &[]), Err(Code::DeckExpired));
+        assert!(s.deck_pair("abcd2345", "t", T0 + CODE_TTL_MS - 1, &mut Bucket::default(), &[]).is_ok());
     }
 
     #[test]
@@ -293,8 +325,8 @@ mod tests {
         open(&mut s, &ids[0], "aaaaaaaa", T0).unwrap();
         open(&mut s, &ids[0], "bbbbbbbb", T0 + 10).unwrap();
         let mut g = Bucket::default();
-        assert_eq!(s.deck_pair("aaaaaaaa", "t", T0 + 20, &mut g), Err(Code::DeckExpired));
-        assert!(s.deck_pair("bbbbbbbb", "t", T0 + 20, &mut g).is_ok());
+        assert_eq!(s.deck_pair("aaaaaaaa", "t", T0 + 20, &mut g, &[]), Err(Code::DeckExpired));
+        assert!(s.deck_pair("bbbbbbbb", "t", T0 + 20, &mut g, &[]).is_ok());
     }
 
     #[test]
@@ -302,20 +334,20 @@ mod tests {
         let (mut s, ids) = space_with(1);
         open(&mut s, &ids[0], "abcd2345", T0).unwrap();
         let mut g = Bucket::default();
-        let wrong = (0..20).map(|_| s.deck_pair("wrongxxx", "t", T0 + 100, &mut g)).collect::<Vec<_>>();
+        let wrong = (0..20).map(|_| s.deck_pair("wrongxxx", "t", T0 + 100, &mut g, &[])).collect::<Vec<_>>();
         assert_eq!(wrong.iter().filter(|r| **r == Err(Code::DeckExpired)).count(), 8);
         assert_eq!(wrong.iter().filter(|r| **r == Err(Code::SlowDown)).count(), 12);
         // The right code is refused too while the space is throttled (no oracle) ...
-        assert_eq!(s.deck_pair("abcd2345", "t", T0 + 100, &mut g), Err(Code::SlowDown));
+        assert_eq!(s.deck_pair("abcd2345", "t", T0 + 100, &mut g, &[]), Err(Code::SlowDown));
         // ... and works again once the budget refills.
-        assert!(s.deck_pair("abcd2345", "t", T0 + 100 + 3000, &mut g).is_ok());
+        assert!(s.deck_pair("abcd2345", "t", T0 + 100 + 3000, &mut g, &[]).is_ok());
     }
 
     #[test]
     fn disconnect_revokes_every_token() {
         let (mut s, ids) = space_with(1);
         open(&mut s, &ids[0], "abcd2345", T0).unwrap();
-        s.deck_pair("abcd2345", "t1", T0 + 1, &mut Bucket::default()).unwrap();
+        s.deck_pair("abcd2345", "t1", T0 + 1, &mut Bucket::default(), &[]).unwrap();
         s.deck_close(&ids[0]).unwrap();
         assert_eq!(s.deck_resume("t1"), Err(Code::DeckInvalid));
         assert!(!s.token_valid(&ids[0], "t1"));
@@ -323,33 +355,66 @@ mod tests {
         // A code issued before the close does not survive either.
         open(&mut s, &ids[0], "zzzzzzzz", T0 + 2).unwrap();
         s.deck_close(&ids[0]).unwrap();
-        assert_eq!(s.deck_pair("zzzzzzzz", "t", T0 + 3, &mut Bucket::default()), Err(Code::DeckExpired));
+        assert_eq!(s.deck_pair("zzzzzzzz", "t", T0 + 3, &mut Bucket::default(), &[]), Err(Code::DeckExpired));
     }
 
     #[test]
     fn credentials_die_with_the_pc() {
         let (mut s, ids) = space_with(2);
         open(&mut s, &ids[0], "abcd2345", T0).unwrap();
-        s.deck_pair("abcd2345", "tok", T0 + 1, &mut Bucket::default()).unwrap();
+        s.deck_pair("abcd2345", "tok", T0 + 1, &mut Bucket::default(), &[]).unwrap();
         s.leave(&ids[0]);
         assert_eq!(s.deck_resume("tok"), Err(Code::DeckInvalid));
     }
 
     #[test]
-    fn two_phones_per_pc() {
+    fn two_phones_per_pc_when_both_are_connected() {
         let (mut s, ids) = space_with(1);
         let mut g = Bucket::default();
+        let live = ["t0".to_string(), "t1".to_string()];
         for (i, code) in ["aaaaaaaa", "bbbbbbbb", "cccccccc"].iter().enumerate() {
             open(&mut s, &ids[0], code, T0 + i as u64).unwrap();
-            let r = s.deck_pair(code, &format!("t{i}"), T0 + 10 + i as u64, &mut g);
+            let r = s.deck_pair(code, &format!("t{i}"), T0 + 10 + i as u64, &mut g, &live);
             if i < 2 {
                 assert!(r.is_ok());
             } else {
                 assert_eq!(r, Err(Code::DeckFull));
             }
         }
-        // The refused code was not burned.
+        // The refused code was not burned, and no token was dropped.
         assert!(s.deck_resume("t2").is_err());
+        assert!(s.deck_resume("t0").is_ok() && s.deck_resume("t1").is_ok());
+    }
+
+    #[test]
+    fn a_rescan_replaces_the_oldest_idle_token() {
+        let (mut s, ids) = space_with(1);
+        let mut g = Bucket::default();
+        for (i, code) in ["aaaaaaaa", "bbbbbbbb", "cccccccc"].iter().enumerate() {
+            open(&mut s, &ids[0], code, T0 + i as u64).unwrap();
+            // Nobody is connected: the phone lost its page each time.
+            s.deck_pair(code, &format!("t{i}"), T0 + 10 + i as u64, &mut g, &[]).unwrap();
+        }
+        assert_eq!(s.deck_resume("t0"), Err(Code::DeckInvalid));
+        assert!(s.deck_resume("t1").is_ok() && s.deck_resume("t2").is_ok());
+        // With t1 connected, t2 (idle) is the one to go, not the older live one.
+        open(&mut s, &ids[0], "dddddddd", T0 + 20).unwrap();
+        s.deck_pair("dddddddd", "t3", T0 + 30, &mut g, &["t1".to_string()]).unwrap();
+        assert!(s.deck_resume("t1").is_ok() && s.deck_resume("t3").is_ok());
+        assert_eq!(s.deck_resume("t2"), Err(Code::DeckInvalid));
+    }
+
+    #[test]
+    fn a_reconnected_pc_restores_its_tokens() {
+        let (mut s, ids) = space_with(1);
+        let tok = token_from_bytes(&[7; 16]);
+        assert_eq!(s.deck_resume(&tok), Err(Code::DeckInvalid));
+        s.deck_restore(&ids[0], &[tok.clone()], T0).unwrap();
+        assert_eq!(s.deck_resume(&tok).unwrap(), ids[0]);
+        assert_eq!(s.deck_restore(&ids[0], &["short".into()], T0), Err(Code::BadRequest));
+        assert_eq!(s.deck_restore(&ids[0], &[tok.clone(), tok.clone(), tok.clone()], T0), Err(Code::BadRequest));
+        assert_eq!(s.deck_restore("ghost", &[tok], T0), Err(Code::BadRequest));
+        assert!(valid_token("MDEyMzQ1Njc4OWFiY2RlZg") && !valid_token("MDEyMzQ1Njc4OWFiY2Rl!g"));
     }
 
     #[test]

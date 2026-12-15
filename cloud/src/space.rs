@@ -232,8 +232,14 @@ impl Space {
         let (sockets, members) = self.load_members();
         let mut model = Model::new(None, Chat::default(), members);
         let now = now_ms();
+        let live: Vec<String> = self
+            .state
+            .get_websockets()
+            .into_iter()
+            .filter_map(|w| w.deserialize_attachment::<Attachment>().ok().flatten()?.phone.map(|p| p.token))
+            .collect();
         let paired = match (code, token) {
-            (Some(code), _) => model.deck_pair(code, &new_deck_token(), now, &mut self.pair_guard.borrow_mut()).map(|(o, t)| (o, t, true)),
+            (Some(code), _) => model.deck_pair(code, &new_deck_token(), now, &mut self.pair_guard.borrow_mut(), &live).map(|(o, t)| (o, t, true)),
             (None, Some(token)) => model.deck_resume(token).map(|o| (o, token.to_string(), false)),
             (None, None) => Err(Code::DeckInvalid),
         };
@@ -273,7 +279,7 @@ impl Space {
         let _ = ws.send_with_str(&deck::hello_msg(&id, &route, fresh.then_some(token.as_str())));
         if let Some(pc) = owner_ws {
             let count = self.phone_sockets(&owner_id).len();
-            let _ = pc.send_with_str(&deck::joined_msg(&id, count));
+            let _ = pc.send_with_str(&deck::joined_msg(&id, count, fresh.then_some(token.as_str())));
         }
         Ok(())
     }
@@ -312,7 +318,7 @@ impl Space {
     fn deck_member_message(&self, ws: &WebSocket, me: &Attachment, my_id: Option<&str>, msg: &In, raw: &[u8]) -> Result<()> {
         let t = msg.t.as_deref().unwrap_or("");
         let Some(id) = my_id else {
-            if matches!(t, "deck_open" | "deck_close") {
+            if matches!(t, "deck_open" | "deck_close" | "deck_restore") {
                 let _ = ws.send_with_str(&error_msg(Code::BadRequest));
             }
             return Ok(());
@@ -330,6 +336,12 @@ impl Space {
                     save(&model);
                     let _ = ws.send_with_str(&out.text);
                 }
+                Err(code) => {
+                    let _ = ws.send_with_str(&error_msg(code));
+                }
+            },
+            "deck_restore" => match model.deck_restore(id, msg.tokens.as_deref().unwrap_or(&[]), now_ms()) {
+                Ok(()) => save(&model),
                 Err(code) => {
                     let _ = ws.send_with_str(&error_msg(code));
                 }

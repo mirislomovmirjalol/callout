@@ -84,6 +84,8 @@ func (h *Hub) handle(ctx context.Context, c *Client, m inMsg, raw []byte) {
 		err = h.deckOpen(c)
 	case "deck_close":
 		err = h.deckClose(c)
+	case "deck_restore":
+		err = h.deckRestore(c, m.Tokens)
 	case "deck_state", "deck_levels", "deck_chat":
 		h.deckRelay(c, m, raw)
 	}

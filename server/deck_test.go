@@ -233,3 +233,72 @@ func TestDeckCommandsAreLimitedAndValidated(t *testing.T) {
 	p.send(map[string]any{"t": "join", "space": "club", "name": "x"})
 	pc.expectNone("chat")
 }
+
+func TestDeckRescanDoesNotUseUpTheSlots(t *testing.T) {
+	_, url := newTestServer(t)
+	pc, code := pcWithCode(t, nil, url, "club")
+	// The same phone scans three times, each time having lost its page (no live socket) before the next scan.
+	var first string
+	for i := 0; i < 3; i++ {
+		p, h := phone(t, url, "club", "pair="+code)
+		if h["t"] != "deck_hello" {
+			t.Fatalf("scan %d refused: %v", i, h)
+		}
+		if i == 0 {
+			first = h["token"].(string)
+		}
+		_ = p.conn.CloseNow()
+		pc.next("deck_left")
+		pc.send(map[string]any{"t": "deck_open"})
+		code = pc.next("deck_ready")["code"].(string)
+	}
+	if _, h := phone(t, url, "club", "deck="+first); h["code"] != "deck_invalid" {
+		t.Fatalf("the oldest token should have been dropped: %v", h)
+	}
+}
+
+func TestDeckFullWhenBothPhonesAreLive(t *testing.T) {
+	_, url := newTestServer(t)
+	pc, code := pcWithCode(t, nil, url, "club")
+	for i := 0; i < 2; i++ {
+		phone(t, url, "club", "pair="+code)
+		pc.send(map[string]any{"t": "deck_open"})
+		code = pc.next("deck_ready")["code"].(string)
+	}
+	if _, h := phone(t, url, "club", "pair="+code); h["code"] != "deck_full" {
+		t.Fatalf("both phones are connected, a third must be refused: %v", h)
+	}
+}
+
+func TestDeckRestoreAfterThePCReconnects(t *testing.T) {
+	_, url := newTestServer(t)
+	pc, code := pcWithCode(t, nil, url, "club")
+	_, h := phone(t, url, "club", "pair="+code)
+	token := h["token"].(string)
+	if j := pc.next("deck_joined"); j["token"] != token {
+		t.Fatalf("the PC is told the token so it can restore it: %v", j)
+	}
+	// The PC's socket drops and it joins again: the old token died with the old socket.
+	_ = pc.conn.CloseNow()
+	time.Sleep(100 * time.Millisecond)
+	pc2 := dial(t, url+"/ws")
+	pc2.join("club", "Pc")
+	if _, h := phone(t, url, "club", "deck="+token); h["code"] != "deck_invalid" {
+		t.Fatalf("before the restore the token is dead: %v", h)
+	}
+	pc2.send(map[string]any{"t": "deck_restore", "tokens": []string{token}})
+	p2, h2 := phone(t, url, "club", "deck="+token)
+	if h2["t"] != "deck_hello" {
+		t.Fatalf("after the restore the phone comes back: %v", h2)
+	}
+	pc2.next("deck_joined")
+	_ = p2
+	pc2.send(map[string]any{"t": "deck_restore", "tokens": []string{"short"}})
+	if e := pc2.next("error"); e["code"] != "bad_request" {
+		t.Fatalf("a malformed token is refused: %v", e)
+	}
+	pc2.send(map[string]any{"t": "deck_restore", "tokens": []string{token, token, token}})
+	if e := pc2.next("error"); e["code"] != "bad_request" {
+		t.Fatalf("too many tokens: %v", e)
+	}
+}

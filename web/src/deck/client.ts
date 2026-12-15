@@ -31,6 +31,8 @@ export interface DeckView {
   derived: TimelineItem[]
   /** Round trip phone to server in ms. */
   rtt: number | null
+  /** The PC dropped off the server a moment ago; we keep knocking for a minute. */
+  pcLost: boolean
 }
 
 export const deck = createStore<DeckView>({
@@ -42,6 +44,7 @@ export const deck = createStore<DeckView>({
   pending: {},
   derived: [],
   rtt: null,
+  pcLost: false,
 })
 
 /** Speaking levels change 15 times a second; they live apart so only the rings re-render. */
@@ -64,6 +67,13 @@ let lastPong = 0
 let syncTimer = 0
 let chatTabOpen = false
 let seenNotice = 0
+/** When the PC last said it left. A PC that reconnects hands our token back within a second or two. */
+let pcLostAt = 0
+const PC_WAIT_MS = 60_000
+/** The test shortens the wait (window.__deckWaitMs) so it does not sit through a minute. */
+const pcWait = () => (window as unknown as { __deckWaitMs?: number }).__deckWaitMs ?? PC_WAIT_MS
+/** The code did not work and we tried the stored token instead. */
+let fellBack = false
 
 const tokenKey = (space: string) => `callout.deck.${space}`
 
@@ -154,7 +164,9 @@ function gone(reason: GoneReason) {
 /** Reconnect by hand from the disconnected screen. */
 export function retryNow() {
   attempt = 0
-  deck.patch({ link: 'connecting', gone: null })
+  pcLostAt = 0
+  fellBack = false
+  deck.patch({ link: 'connecting', gone: null, pcLost: false })
   open()
 }
 
@@ -178,7 +190,8 @@ function onMessage(raw: string, sock: WebSocket) {
         route = { space: route.space, token: m.token }
         history.replaceState(null, '', `/d/${route.space}`)
       }
-      deck.patch({ link: 'open', gone: null })
+      pcLostAt = 0
+      deck.patch({ link: 'open', gone: null, pcLost: false })
       window.clearTimeout(syncTimer)
       // The PC answers our arrival by itself; ask again if it stays quiet.
       syncTimer = window.setTimeout(() => {
@@ -208,20 +221,26 @@ function onMessage(raw: string, sock: WebSocket) {
         if (route) saveToken(route.space, null)
         gone('disconnected')
       } else if (m.reason === 'replaced') gone('replaced')
-      else gone('pc')
+      else {
+        // The PC left or dropped. It may be back in a second: the socket closes next and we knock again.
+        pcLostAt = Date.now()
+        deck.patch({ pcLost: true })
+      }
       return
     case 'error':
       if (m.code === 'deck_expired') {
         // A used or old code: a phone that already paired can still come back with its token.
         if (route?.code && route.token) {
+          fellBack = true
           route = { space: route.space, token: route.token }
           history.replaceState(null, '', `/d/${route.space}`)
           ws?.close()
         } else gone('expired')
       } else if (m.code === 'deck_invalid') {
-        const wasPaired = !!route?.token
-        if (route) saveToken(route.space, null)
-        gone(wasPaired ? 'pc' : 'invalid')
+        if (pcLostAt && Date.now() - pcLostAt < pcWait()) {
+          deck.patch({ pcLost: true })
+          ws?.close() // knock again with the backoff
+        } else gone(fellBack ? 'expired' : route?.token ? 'pc' : 'invalid')
       } else if (m.code === 'deck_full') gone('full')
       else if (m.code === 'slow_down' && deck.get().link !== 'open') gone('slow')
       return

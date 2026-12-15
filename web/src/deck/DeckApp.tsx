@@ -76,6 +76,7 @@ export function DeckApp() {
   const link = useStore(deck, (s) => s.link)
   const gone = useStore(deck, (s) => s.gone)
   const state = useStore(deck, (s) => s.state)
+  const pcLost = useStore(deck, (s) => s.pcLost)
   const unread = useStore(deck, (s) => s.unread)
   const [tab, setTab] = useState<Tab>('room')
   const kb = useViewport()
@@ -106,7 +107,7 @@ export function DeckApp() {
 
   const idx = TABS.findIndex((t) => t.id === tab)
   const pcDown = state && state.socket !== 'open'
-  const banner = gone ? null : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
+  const banner = gone ? null : pcLost ? 'Waiting for your PC…' : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
 
   return (
     <div id="deck" className={kb ? 'kb' : undefined}>

@@ -41,7 +41,10 @@ const (
 	pairEvery = 3 * time.Second
 )
 
-var actionRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var (
+	actionRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	tokenRe  = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
+)
 
 func newDeckToken() string {
 	var b [16]byte // 128 bits
@@ -155,6 +158,41 @@ func tokenIndex(tokens []string, token string) bool {
 	return hit == 1
 }
 
+// evictIdleToken frees a slot by dropping the oldest token whose phone is not connected: a phone that
+// lost its page and scanned again must not use up the slots for good. False when every token is in use.
+func (c *Client) evictIdleToken() bool {
+	for i, t := range c.deckTokens {
+		live := false
+		for _, p := range c.phones {
+			live = live || p.deckTok == t
+		}
+		if !live {
+			c.deckTokens = append(c.deckTokens[:i:i], c.deckTokens[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// deckRestore gives a PC that reconnected its phones' tokens back, so they can come back too.
+func (h *Hub) deckRestore(c *Client, tokens []string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if c.space == nil || len(tokens) > maxPhonesPerPC {
+		return errBadRequest
+	}
+	if !c.deckOpens.take(time.Now(), 5, time.Second) {
+		return errSlowDown
+	}
+	for _, t := range tokens {
+		if !tokenRe.MatchString(t) {
+			return errBadRequest
+		}
+	}
+	c.deckTokens = append([]string(nil), tokens...)
+	return nil
+}
+
 // pair resolves a phone's credentials (hub.mu held). With a code it burns the code and makes a token.
 // It returns the PC, the phone's token, and whether the token is new.
 func (h *Hub) pair(s *Space, code, token string) (*Client, string, bool, error) {
@@ -178,7 +216,7 @@ func (h *Hub) pair(s *Space, code, token string) (*Client, string, bool, error) 
 		if pc == nil {
 			return nil, "", false, errDeckExpired
 		}
-		if len(pc.deckTokens) >= maxPhonesPerPC {
+		if len(pc.deckTokens) >= maxPhonesPerPC && !pc.evictIdleToken() {
 			return nil, "", false, errDeckFull
 		}
 		pc.deckCode = ""
@@ -230,7 +268,11 @@ func (h *Hub) ServeDeck(ctx context.Context, conn *websocket.Conn, space, code, 
 		hello["token"] = tok
 	}
 	p.enqueue(mustJSON(hello))
-	pc.enqueue(mustJSON(map[string]any{"t": "deck_joined", "phone": p.id, "count": n}))
+	joined := map[string]any{"t": "deck_joined", "phone": p.id, "count": n}
+	if fresh {
+		joined["token"] = tok // so a reconnecting PC can restore it (deck_restore)
+	}
+	pc.enqueue(mustJSON(joined))
 	h.mu.Unlock()
 
 	ctx, cancel := context.WithCancel(ctx)

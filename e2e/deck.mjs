@@ -47,6 +47,17 @@ const MIC_STUB = () => {
 async function openPerson(browser, name, room = space) {
   const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1400, height: 800 } });
   await ctx.addInitScript(MIC_STUB);
+  // Remember every socket so the test can drop the PC's connection like a network blip would.
+  await ctx.addInitScript(() => {
+    const Native = window.WebSocket;
+    window.__sockets = [];
+    window.WebSocket = class extends Native {
+      constructor(...a) {
+        super(...a);
+        window.__sockets.push(this);
+      }
+    };
+  });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
   await page.goto(`${BASE_URL}/r/${room}`, { waitUntil: 'domcontentloaded' });
@@ -60,6 +71,7 @@ const IPHONE = { ...devices['iPhone 14'], viewport: { width: 390, height: 844 },
 
 async function openPhone(browser, url, ctxOpts = {}) {
   const ctx = await browser.newContext({ ...IPHONE, ...ctxOpts });
+  await ctx.addInitScript(() => (window.__deckWaitMs = 8000)); // a PC that stays away is given up on after 8 s instead of 60
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[phone] page error: ${e.message}`));
   await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -209,6 +221,17 @@ try {
   const dirs = await pc.page.evaluate(() => window.__callout.deck.state().phones.length);
   check('and no second one', dirs === 1);
 
+  // ---- the PC's connection blips: the phone waits and comes back by itself
+  await pc.page.evaluate(() => window.__sockets.filter((x) => x.readyState === 1).forEach((x) => x.close()));
+  check('the phone says it is waiting for the PC', await until(() => phone.evaluate(() => window.__deck.view().pcLost || window.__deck.view().link !== 'open')));
+  check('and is back when the PC reconnects, with no new scan', await until(async () => (await link(phone)) === 'open' && (await phone.evaluate(() => !window.__deck.view().pcLost)) && (await pc.page.evaluate(() => window.__callout.deck.state().phones.length)) === 1, 20_000));
+  check('the phone was never sent to a gone screen', (await gone(phone)) === null);
+  await phone.getByRole('tab', { name: 'Room' }).click();
+  await phone.getByRole('button', { name: /^Mute/ }).click();
+  check('and still controls the PC', await until(() => pc.page.evaluate(() => window.__callout.deck.me().muted)));
+  await phone.getByRole('button', { name: /^Muted/ }).click();
+  await until(() => pc.page.evaluate(() => !window.__callout.deck.me().muted));
+
   // ---- a used code does not work again
   const second = await openPhone(browser, `${BASE_URL}/d/${space}/${code1}`);
   check('a used code is refused as expired', await until(async () => (await gone(second.page)) === 'expired'));
@@ -248,7 +271,7 @@ try {
   await ph3.ctx.close();
 
   // ---- Disconnect on the PC
-  await tray.getByRole('button', { name: 'Disconnect' }).first().click();
+  await tray.getByRole('button', { name: /^Disconnect/ }).click();
   check('Disconnect sends the phone away', await until(async () => (await gone(phone)) === 'disconnected'));
   check('the phone says it was disconnected', await until(() => phone.getByText('Disconnected by the PC').isVisible()));
   await shot(phone, 'disconnected');
@@ -262,13 +285,31 @@ try {
     return u && u !== url2 && u !== url ? u : false;
   });
   check('the PC offers a fresh code after Disconnect', !!urlNew);
-  const again = await openPhone(browser, urlNew);
-  check('and a phone can pair again with it', await until(async () => (await link(again.page)) === 'open'));
+  // Scanning again after losing the page must not use up the two slots: three scans in a row all pair.
+  await sleep(10_000); // the pairing budget of the space refills one slot every 3 seconds
+  let cur = urlNew;
+  let okScans = 0;
+  for (let i = 0; i < 3; i++) {
+    const p = await openPhone(browser, cur);
+    if (await until(async () => (await link(p.page)) === 'open')) okScans++;
+    else console.log(`scan ${i} failed: gone=${await gone(p.page)} url=${cur}`);
+    await p.ctx.close(); // the page is gone, the token stays on the PC
+    await until(() => pc.page.evaluate(() => window.__callout.deck.state().phones.length === 0));
+    const used = cur;
+    await pc.page.evaluate(() => window.__callout.deck.open());
+    cur = await until(async () => {
+      const x = await pc.page.evaluate(() => window.__callout.deck.state().url);
+      return x && x !== used ? x : false;
+    });
+  }
+  check('three scans in a row from a phone that lost its page all pair', okScans === 3, String(okScans));
+  const again = await openPhone(browser, cur);
+  check('and a phone can pair again with the newest code', await until(async () => (await link(again.page)) === 'open'));
 
   // ---- the PC leaves: phones are told
   await pc.page.keyboard.press('Escape');
   await pc.page.getByRole('button', { name: 'Leave' }).click();
-  check('when the PC leaves the phone shows PC gone', await until(async () => (await gone(again.page)) === 'pc', 12_000));
+  check('when the PC leaves the phone waits, then shows PC gone', (await until(() => again.page.getByText('Waiting for your PC').isVisible())) && (await until(async () => (await gone(again.page)) === 'pc', 25_000)));
   await shot(again.page, 'pc-gone');
   check('the phone says the PC went away', await until(() => again.page.getByText('Your PC went away').isVisible()));
 } finally {

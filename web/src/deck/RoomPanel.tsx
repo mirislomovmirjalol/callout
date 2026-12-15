@@ -74,7 +74,7 @@ function PersonSheet({ person, onClose }: { person: DeckPerson | null; onClose: 
       <div className="stack">
         <div className="sheet-who">
           <Circle color={p.color} size={72} />
-          <p className="note">{p.ping === null ? 'Connecting' : `${p.ping} ms`}</p>
+          <p className="note">{p.ping ? `${p.ping} ms away` : 'Connected'}</p>
         </div>
         <Slider
           label="Volume"
