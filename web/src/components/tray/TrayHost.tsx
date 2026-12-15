@@ -19,7 +19,11 @@ let STEPS: Steps | null = null
 let loading: Promise<Steps> | null = null
 /** The step bodies pull in the call code, so they load on first use (or when the page is idle). */
 export function loadSteps(): Promise<Steps> {
-  loading ??= import('./steps').then((m) => (STEPS = m.STEPS))
+  loading ??= import('./steps').then((m) => {
+    // The settings pages are their own chunk: fetch them a little later, off the critical path.
+    window.setTimeout(m.warmSettings, 2500)
+    return (STEPS = m.STEPS)
+  })
   return loading
 }
 

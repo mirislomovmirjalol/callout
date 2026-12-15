@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
-import { twMerge } from 'tailwind-merge'
 
+/** Class names for the app's own CSS classes. Plain clsx: tailwind-merge is 25 kB the main bundle never needed. */
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
+  return clsx(inputs)
 }

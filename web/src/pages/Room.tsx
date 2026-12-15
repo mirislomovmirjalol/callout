@@ -1,5 +1,5 @@
 import { rememberMyColor, useMyColor } from '@/lib/me'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChatColumn, focusChat } from '@/components/ChatColumn'
 import { Dock } from '@/components/Dock'
 import { Icon } from '@/components/Icon'
@@ -41,7 +41,7 @@ function usePs() {
 const openPerson = (e: React.MouseEvent<HTMLButtonElement>, id: string) =>
   tray.open('person', { id }, { anchor: e.currentTarget.querySelector<HTMLElement>('.pc') })
 
-function Self({ ps }: { ps: number }) {
+const Self = memo(function Self({ ps }: { ps: number }) {
   const v = useSelect(
     sessionStore,
     (s) => ({
@@ -69,9 +69,9 @@ function Self({ ps }: { ps: number }) {
       {sub && <span className="sub">{sub}</span>}
     </button>
   )
-}
+})
 
-function Peer({ id, ps, leaving }: { id: string; ps: number; leaving?: boolean }) {
+const Peer = memo(function Peer({ id, ps, leaving }: { id: string; ps: number; leaving?: boolean }) {
   const live = useSelect(
     sessionStore,
     (s) => {
@@ -96,7 +96,7 @@ function Peer({ id, ps, leaving }: { id: string; ps: number; leaving?: boolean }
       {sub && <span className="sub">{sub}</span>}
     </button>
   )
-}
+})
 
 /** People as circles in a centred, wrapping grid. Rows are balanced: four people are 2 and 2, never 3 and 1. */
 function People() {

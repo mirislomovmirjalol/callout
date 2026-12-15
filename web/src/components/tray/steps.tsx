@@ -3,7 +3,7 @@ import { ChatBody } from '@/components/ChatPanel'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { HeaderPreview } from '@/components/RoomPreview'
-import { SETTINGS_STEPS } from '@/components/tray/settings-steps'
+import { SETTINGS_STEPS, warmSettings } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, type StepName } from '@/components/tray/tray-store'
@@ -436,3 +436,5 @@ export const STEPS: Record<StepName, StepDef> = {
   ...SETTINGS_STEPS,
 }
 
+
+export { warmSettings }

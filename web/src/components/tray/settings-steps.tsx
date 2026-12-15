@@ -1,11 +1,34 @@
-import { lazy, Suspense } from 'react'
-import { AppearanceSection, MicSection, NoiseSection, OutputSection, OverlaySection, PttSection, ShortcutsSection, SoundsSection, VoiceSection } from '@/components/settings-sections'
+import { lazy, Suspense, type ComponentType } from 'react'
 import { Row } from '@/components/tray/ui'
 import type { StepDef } from '@/components/tray/step-types'
 import { tray, trayState, type StepName } from '@/components/tray/tray-store'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
 import { isOverlaySupported } from '@/overlay/controller'
 import { useSetting } from '@/lib/settings'
+
+type Sections = typeof import('@/components/settings-sections')
+const sections = () => import('@/components/settings-sections')
+/** The settings pages are a chunk of their own: nothing of them loads until a tray step needs one (or the browser is idle). */
+export const warmSettings = () => void sections()
+function page(name: keyof Sections): ComponentType {
+  const Page = lazy(() => sections().then((m) => ({ default: m[name] as ComponentType })))
+  return function SettingsPage() {
+    return (
+      <Suspense fallback={null}>
+        <Page />
+      </Suspense>
+    )
+  }
+}
+const MicSection = page('MicSection')
+const OutputSection = page('OutputSection')
+const VoiceSection = page('VoiceSection')
+const NoiseSection = page('NoiseSection')
+const PttSection = page('PttSection')
+const SoundsSection = page('SoundsSection')
+const OverlaySection = page('OverlaySection')
+const ShortcutsSection = page('ShortcutsSection')
+const AppearanceSection = page('AppearanceSection')
 
 const VoiceLabSection = lazy(() => import('@/components/VoiceLab').then((m) => ({ default: m.VoiceLabSection })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
