@@ -255,6 +255,7 @@ impl OverlayController {
         .detach();
     }
 
+    #[cfg(feature = "shots")]
     pub fn window(&self) -> WindowHandle<OverlayView> {
         self.window
     }

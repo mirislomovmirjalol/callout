@@ -48,8 +48,6 @@ pub struct Palette {
     pub pill_t: Hsla,
     pub red: Hsla,
     pub green: Hsla,
-    pub orange: Hsla,
-    pub white: Hsla,
     pub objects: Vec<Hsla>,
     /// Shadow behind trays in light mode; none in dark.
     pub shadow: bool,
@@ -77,8 +75,6 @@ impl Palette {
             pill_t: c("#000000"),
             red: c("#FF3B47"),
             green: c("#14B86A"),
-            orange: c("#FF8A1F"),
-            white: c("#FFFFFF"),
             objects,
             shadow: false,
         };

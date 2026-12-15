@@ -217,13 +217,6 @@ pub fn route_line(route: Option<Route>, delay_ms: Option<u32>) -> String {
     }
 }
 
-/// Clock time of a unix-ms stamp in UTC offset `offset_min`.
-pub fn clock(at_ms: i64, offset_min: i32) -> String {
-    let secs = at_ms.div_euclid(1000) + offset_min as i64 * 60;
-    let day = secs.rem_euclid(86_400);
-    format!("{:02}:{:02}", day / 3600, (day % 3600) / 60)
-}
-
 /// Where the overlay sits: `(x, y)` of its top-left inside a screen, given sizes and margin.
 pub fn overlay_origin(corner: Corner, screen: (f32, f32), size: (f32, f32), margin: f32) -> (f32, f32) {
     let x = match corner {
@@ -306,8 +299,6 @@ mod tests {
     fn small_formatting() {
         assert_eq!(route_line(Some(Route::Direct), Some(24)), "Direct, 24 ms");
         assert_eq!(route_line(None, None), "");
-        assert_eq!(clock(3_600_000 * 13 + 60_000 * 5, 0), "13:05");
-        assert_eq!(clock(0, -90), "22:30");
         assert_eq!(clamp_volume(250.0), 200);
     }
 

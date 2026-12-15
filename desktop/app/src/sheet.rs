@@ -6,7 +6,7 @@
 use crate::{
     art,
     engine::SOUNDS,
-    motion::{self, OPEN, QUICK, RESIZE, Spring},
+    motion::{self, OPEN, RESIZE, Spring},
     qr,
     root::RootView,
     theme,
@@ -41,12 +41,6 @@ pub enum Step {
     Overlay,
     Keys,
     Appearance,
-}
-
-impl Step {
-    fn is_root(&self) -> bool {
-        matches!(self, Step::Settings)
-    }
 }
 
 /// What a step builds: its content, how tall that content is, and how it sits in the tray.
@@ -750,9 +744,4 @@ pub fn toggle_in(v: &mut Vec<String>, name: &str) {
 fn motion_alpha(mut c: gpui::Hsla, p: f32) -> gpui::Hsla {
     c.a *= p;
     c
-}
-
-#[allow(dead_code)]
-fn _quiet() {
-    let _ = QUICK;
 }

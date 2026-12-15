@@ -25,7 +25,6 @@ pub const HEADER_H_NARROW: f32 = 148.0;
 pub const PERSON: f32 = 112.0;
 pub const CHAT_W: f32 = 360.0;
 pub const CHAT_MARGIN: f32 = 10.0;
-pub const DOCK_BTN: f32 = 48.0;
 
 /// Window widths: from here the chat is a fixed column; between the two it is a toggled column; below it is a tray.
 pub const CHAT_FIXED_MIN: f32 = 1200.0;

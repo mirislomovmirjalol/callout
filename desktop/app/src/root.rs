@@ -1306,9 +1306,3 @@ impl IntoCell for AnyElement {
             .into_any_element()
     }
 }
-
-/// Minutes east of UTC for chat times (kept for the platform layer).
-#[allow(dead_code)]
-pub fn local_offset_min() -> i32 {
-    crate::platform::local_utc_offset_min()
-}

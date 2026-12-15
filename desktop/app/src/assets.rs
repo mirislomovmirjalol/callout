@@ -6,13 +6,11 @@ use std::borrow::Cow;
 pub struct Assets;
 
 const ICONS: &[(&str, &str)] = &[
-    ("icons/back.svg", include_str!("../assets/icons/back.svg")),
     ("icons/bell.svg", include_str!("../assets/icons/bell.svg")),
     ("icons/chat.svg", include_str!("../assets/icons/chat.svg")),
     ("icons/check.svg", include_str!("../assets/icons/check.svg")),
     ("icons/chevron.svg", include_str!("../assets/icons/chevron.svg")),
     ("icons/close.svg", include_str!("../assets/icons/close.svg")),
-    ("icons/copy.svg", include_str!("../assets/icons/copy.svg")),
     ("icons/forward.svg", include_str!("../assets/icons/forward.svg")),
     ("icons/hash.svg", include_str!("../assets/icons/hash.svg")),
     ("icons/headphones-off.svg", include_str!("../assets/icons/headphones-off.svg")),
@@ -24,8 +22,6 @@ const ICONS: &[(&str, &str)] = &[
     ("icons/mic-off.svg", include_str!("../assets/icons/mic-off.svg")),
     ("icons/mic.svg", include_str!("../assets/icons/mic.svg")),
     ("icons/monitor.svg", include_str!("../assets/icons/monitor.svg")),
-    ("icons/moon-line.svg", include_str!("../assets/icons/moon-line.svg")),
-    ("icons/overlay.svg", include_str!("../assets/icons/overlay.svg")),
     ("icons/plus.svg", include_str!("../assets/icons/plus.svg")),
     ("icons/s-ace.svg", include_str!("../assets/icons/s-ace.svg")),
     ("icons/s-cheer.svg", include_str!("../assets/icons/s-cheer.svg")),
@@ -39,9 +35,6 @@ const ICONS: &[(&str, &str)] = &[
     ("icons/settings.svg", include_str!("../assets/icons/settings.svg")),
     ("icons/sound.svg", include_str!("../assets/icons/sound.svg")),
     ("icons/sun.svg", include_str!("../assets/icons/sun.svg")),
-    ("icons/user.svg", include_str!("../assets/icons/user.svg")),
-    ("icons/users.svg", include_str!("../assets/icons/users.svg")),
-    ("icons/volume.svg", include_str!("../assets/icons/volume.svg")),
     ("icons/wave.svg", include_str!("../assets/icons/wave.svg")),
     ("icons/wifi.svg", include_str!("../assets/icons/wifi.svg")),
     ("glyphs/bolt.svg", include_str!("../assets/glyphs/bolt.svg")),

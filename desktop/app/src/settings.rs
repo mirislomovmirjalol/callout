@@ -362,11 +362,4 @@ impl RootView {
             .on_click(cx.listener(move |this, _, _, cx| this.update_settings(cx, |s| f(s))))
             .into_any_element()
     }
-
-    pub fn step_is_settings(step: &Step) -> bool {
-        matches!(
-            step,
-            Step::Settings | Step::Server | Step::Mic | Step::Speakers | Step::Talk | Step::Noise | Step::Notices | Step::Overlay | Step::Keys | Step::Appearance
-        )
-    }
 }

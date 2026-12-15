@@ -229,7 +229,7 @@ pub fn encode(text: &str) -> Option<Qr> {
     let cap = data_capacity(v);
     // bit stream
     let mut bits: Vec<bool> = Vec::new();
-    let mut push = |val: u32, len: usize, bits: &mut Vec<bool>| {
+    let push = |val: u32, len: usize, bits: &mut Vec<bool>| {
         for i in (0..len).rev() {
             bits.push(bit(val, i));
         }
