@@ -38,7 +38,7 @@ pub struct Squad {
 pub const COLORS: [&str; 9] = ["blue", "green", "orange", "red", "violet", "teal", "pink", "gold", "graphite"];
 pub const GLYPHS: [&str; 8] = ["bolt", "moon", "flame", "leaf", "star", "crown", "ghost", "wave"];
 
-fn look(color: Option<&str>, glyph: Option<&str>) -> R<(Option<String>, Option<String>)> {
+pub fn look(color: Option<&str>, glyph: Option<&str>) -> R<(Option<String>, Option<String>)> {
     let c = match color { Some(c) if COLORS.contains(&c) => Some(c.to_string()), Some(_) => return Err(err(400, "bad_request")), None => None };
     let g = match glyph { Some(g) if GLYPHS.contains(&g) => Some(g.to_string()), Some(_) => return Err(err(400, "bad_request")), None => None };
     Ok((c, g))
@@ -157,9 +157,11 @@ pub async fn get(ctx: &mut Ctx, id: &str) -> R {
         name: String,
         role: String,
         joined_at: u64,
+        color: Option<String>,
+        glyph: Option<String>,
     }
-    let ms: Vec<M> = db::all(&ctx.db, "SELECT m.user_id, u.name, m.role, m.joined_at FROM squad_members m JOIN users u ON u.id = m.user_id WHERE m.squad_id = ? ORDER BY m.joined_at", &args![id]).await?;
-    let members: Vec<_> = ms.into_iter().map(|m| json!({ "uid": m.user_id, "name": m.name, "role": m.role, "joinedAt": m.joined_at })).collect();
+    let ms: Vec<M> = db::all(&ctx.db, "SELECT m.user_id, u.name, u.color, u.glyph, m.role, m.joined_at FROM squad_members m JOIN users u ON u.id = m.user_id WHERE m.squad_id = ? ORDER BY m.joined_at", &args![id]).await?;
+    let members: Vec<_> = ms.into_iter().map(|m| json!({ "uid": m.user_id, "name": m.name, "color": m.color, "glyph": m.glyph, "role": m.role, "joinedAt": m.joined_at })).collect();
     ok(json!({ "id": sq.id, "name": sq.name, "color": sq.color, "glyph": sq.glyph, "room": room_of(&sq.id), "role": role.as_str(), "locked": sq.locked != 0, "owner": sq.owner_id, "members": members }))
 }
 

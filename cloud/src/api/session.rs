@@ -115,9 +115,10 @@ impl Ctx {
 
 pub async fn me(ctx: &mut Ctx) -> R {
     let s = ctx.need_user().await?;
-    let code_set: Option<String> = db::one::<serde_json::Value>(&ctx.db, "SELECT friend_code_hash AS c FROM users WHERE id = ?", &args![s.user_id]).await?.and_then(|v| v["c"].as_str().map(String::from));
+    let row = db::one::<serde_json::Value>(&ctx.db, "SELECT friend_code_hash AS c, color, glyph FROM users WHERE id = ?", &args![s.user_id]).await?.unwrap_or_default();
+    let code_set = row["c"].as_str().is_some();
     ok(json!({
-        "user": { "id": s.user_id, "name": s.name, "invisible": s.invisible, "hasFriendCode": code_set.is_some() },
+        "user": { "id": s.user_id, "name": s.name, "invisible": s.invisible, "hasFriendCode": code_set, "color": row["color"], "glyph": row["glyph"] },
         "device": { "id": s.device_id, "kind": s.kind.as_str(), "expiresAt": s.expires_at },
     }))
 }
@@ -126,6 +127,8 @@ pub async fn me(ctx: &mut Ctx) -> R {
 struct UpdateMe {
     name: Option<String>,
     invisible: Option<bool>,
+    color: Option<String>,
+    glyph: Option<String>,
 }
 
 pub async fn update_me(ctx: &mut Ctx) -> R {
@@ -137,6 +140,15 @@ pub async fn update_me(ctx: &mut Ctx) -> R {
             return Err(err(400, "bad_name"));
         }
         db::exec(&ctx.db, "UPDATE users SET name = ? WHERE id = ?", &args![n, s.user_id]).await?;
+    }
+    if b.color.is_some() || b.glyph.is_some() {
+        let (color, glyph) = super::squads::look(b.color.as_deref(), b.glyph.as_deref())?;
+        if let Some(c) = color {
+            db::exec(&ctx.db, "UPDATE users SET color = ? WHERE id = ?", &args![c, s.user_id]).await?;
+        }
+        if let Some(g) = glyph {
+            db::exec(&ctx.db, "UPDATE users SET glyph = ? WHERE id = ?", &args![g, s.user_id]).await?;
+        }
     }
     if let Some(inv) = b.invisible {
         db::exec(&ctx.db, "UPDATE users SET invisible = ? WHERE id = ?", &args![inv, s.user_id]).await?;

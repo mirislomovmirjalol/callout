@@ -44,6 +44,17 @@ export interface SessionState {
   /** People in MY channel, excluding me, with live connection runtime. */
   peers: PeerView[]
   lobbyError: LobbyError | null
+  /** Squad rooms only: the permanent room's name, look and my role in it. */
+  squad: SquadRoom | null
+}
+
+export interface SquadRoom {
+  id: string
+  name: string
+  color: string
+  glyph: string
+  role: 'host' | 'guest'
+  locked: boolean
 }
 
 export const DEFAULT_CHANNEL = 'lobby'
@@ -65,6 +76,7 @@ export const initialState: SessionState = {
   transmitting: false,
   peers: [],
   lobbyError: null,
+  squad: null,
 }
 
 export const sessionStore = createStore<SessionState>(initialState)
@@ -80,6 +92,8 @@ export const ERROR_MESSAGES: Record<LobbyErrorCode, string> = {
   already_joined: 'This connection is already in a room. Reload the page and try again.',
   too_many_channels: 'This room already has 12 channels.',
   slow_down: 'You are sending too fast. Wait a moment.',
+  not_member: 'This is a squad, and only its members can join. Sign in, or ask the host for an invite.',
+  forbidden: 'Only the squad host can do that.',
   mic_denied: 'Microphone access is blocked. Allow it in your browser’s site settings, then try again.',
   mic_missing: 'No microphone was found. Plug one in and try again.',
   mic_failed: 'The microphone could not be started. Another app may be using it.',
@@ -108,7 +122,7 @@ export function newView(info: PeerInfo): PeerView {
 }
 
 export function sameInfo(a: PeerInfo, b: PeerInfo): boolean {
-  return a.name === b.name && a.muted === b.muted && a.deafened === b.deafened && a.ptt === b.ptt && a.away === b.away && a.color === b.color
+  return a.name === b.name && a.muted === b.muted && a.deafened === b.deafened && a.ptt === b.ptt && a.away === b.away && a.color === b.color && a.host === b.host && a.uid === b.uid
 }
 
 export function toChannelViews(channels: ChannelInfo[]): ChannelView[] {

@@ -3,3 +3,4 @@ build/
 dist/
 node_modules/
 .wrangler/
+.wrangler-test-e2e/

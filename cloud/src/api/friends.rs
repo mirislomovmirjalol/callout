@@ -45,9 +45,11 @@ pub async fn list(ctx: &mut Ctx) -> R {
         uid: String,
         name: String,
         status: String,
+        color: Option<String>,
+        glyph: Option<String>,
     }
-    let rows: Vec<Row> = db::all(&ctx.db, "SELECT f.other_id AS uid, u.name, f.status FROM friendships f JOIN users u ON u.id = f.other_id WHERE f.user_id = ? ORDER BY u.name", &args![s.user_id]).await?;
-    let pick = |st: &str| rows.iter().filter(|r| r.status == st).map(|r| json!({ "uid": r.uid, "name": r.name })).collect::<Vec<_>>();
+    let rows: Vec<Row> = db::all(&ctx.db, "SELECT f.other_id AS uid, u.name, u.color, u.glyph, f.status FROM friendships f JOIN users u ON u.id = f.other_id WHERE f.user_id = ? ORDER BY u.name", &args![s.user_id]).await?;
+    let pick = |st: &str| rows.iter().filter(|r| r.status == st).map(|r| json!({ "uid": r.uid, "name": r.name, "color": r.color, "glyph": r.glyph })).collect::<Vec<_>>();
     ok(json!({ "friends": pick("friend"), "incoming": pick("in"), "outgoing": pick("out"), "blocked": pick("blocked") }))
 }
 

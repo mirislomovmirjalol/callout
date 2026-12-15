@@ -1,4 +1,5 @@
 import { GLYPHS, OBJECT_COLORS, roomLook, type GlyphName, type ObjectColor, type RoomLook } from './identity'
+import { accountStore } from './account'
 import { createStore, useStore } from './store'
 
 /** Spaces the user has joined on this device, newest first. */
@@ -81,15 +82,19 @@ export const freeRoomColor = (want: ObjectColor): ObjectColor => freeColor(want,
 
 /** The look of a room right now (for the phone page): the saved one, else the hashed one. */
 export function getRoomLook(space: string): RoomLook {
+  const squad = accountStore.get().squads.find((q) => q.room === space)
+  if (squad) return { color: squad.color, glyph: squad.glyph }
   const saved = store.get().list.find((r) => r.space === space)
   return saved ? { color: saved.color, glyph: saved.glyph } : roomLook(space)
 }
 
 /** The look of a room: the saved one, else the hashed one. */
 export function useRoomLook(space: string): RoomLook {
+  const squad = useStore(accountStore, (s) => s.squads.find((q) => q.room === space))
   const color = useStore(store, (s) => s.list.find((r) => r.space === space)?.color)
   const glyph = useStore(store, (s) => s.list.find((r) => r.space === space)?.glyph)
   const h = roomLook(space)
+  if (squad) return { color: squad.color, glyph: squad.glyph }
   return { color: color ?? h.color, glyph: glyph ?? h.glyph }
 }
 

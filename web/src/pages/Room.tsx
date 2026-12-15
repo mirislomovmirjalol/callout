@@ -197,12 +197,15 @@ function Alone() {
   }, [])
   if (!none || !late) return null
   const space = sessionStore.get().space
+  const squad = sessionStore.get().squad
+  // A squad's invite is the host's to give.
+  if (squad && squad.role !== 'host') return null
   return (
     <div className="alone">
       <span>
         <b>Just you in {name}.</b> Send the invite link to your squad.
       </span>
-      <button type="button" className="pill-btn" onClick={() => tray.open('invite', { space, locked: sessionStore.get().locked })}>
+      <button type="button" className="pill-btn" onClick={() => (squad ? tray.open('squadinvite', { space }) : tray.open('invite', { space, locked: sessionStore.get().locked }))}>
         Show QR code
       </button>
     </div>
@@ -231,6 +234,7 @@ export function Room() {
   useRenderProbe('Room')
   const space = useStore(sessionStore, (s) => s.space)
   const locked = useStore(sessionStore, (s) => s.locked)
+  const squad = useStore(sessionStore, (s) => s.squad)
   const channels = useStore(sessionStore, (s) => s.channels)
   const channel = useStore(sessionStore, (s) => s.channel)
   const online = useStore(sessionStore, (s) => s.socket === 'open')
@@ -304,7 +308,8 @@ export function Room() {
               onMove={moveToChannel}
               onChannels={() => tray.open('channels')}
               onNewChannel={() => tray.open('newchannel')}
-              onInvite={() => tray.open('invite', { space, locked })}
+              inviteLabel={squad ? 'Squad' : undefined}
+              onInvite={() => (squad ? tray.open('squad', { space }) : tray.open('invite', { space, locked }))}
             >
               <VoiceLine />
             </RoomHeader>

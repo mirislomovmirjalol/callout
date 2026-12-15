@@ -3,6 +3,7 @@ import { ChatBody } from '@/components/ChatPanel'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { HeaderPreview } from '@/components/RoomPreview'
+import { ACCOUNT_STEPS } from '@/components/tray/account-defs'
 import { SETTINGS_STEPS, warmSettings } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
 import { QrDots } from '@/components/tray/QrDots'
@@ -11,10 +12,11 @@ import { Btn, PillSlider, Row, TextField, ToggleRow } from '@/components/tray/ui
 import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type GlyphName, type ObjectColor, type RoomLook } from '@/lib/identity'
 import { freeRoomColor, removeRecent, useRoomLook } from '@/lib/recent'
 import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/limits'
+import { api, refreshSquads, useAccount } from '@/lib/account'
 import { enterSpace } from '@/lib/enter'
 import { finalizeSpace, sanitizeSpace, SPACE_RE } from '@/lib/router'
 import { captureCard } from '@/lib/travel'
-import { createChannel, moveToChannel, sendSound, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
+import { createChannel, kickFromRoom, moveToChannel, sendSound, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { setVolume, updateSettings, useSetting } from '@/lib/settings'
 import { SOUNDS } from '@/lib/soundboard'
 import { ROUTE_LABEL } from '@/lib/stats'
@@ -61,6 +63,7 @@ function PersonBody({ id }: { id: string }) {
     sameFields,
   )
   const peer = usePeerStats(id)
+  const iAmHost = useStore(sessionStore, (s) => s.squad?.role === 'host')
   const name = self ? me.name : (peer?.name ?? '')
   const color = self ? me.color : (peer?.color ?? 0)
   const volume = useSetting('volumes')[name] ?? 100
@@ -81,6 +84,7 @@ function PersonBody({ id }: { id: string }) {
     const label = route(peer)
     sub = peer.delayMs === null ? label : `${label}, ${Math.round(peer.delayMs)} ms`
     if (peer.delayMs !== null && peer.delayMs >= 150) sub = `Weak connection, ${Math.round(peer.delayMs)} ms`
+    if (peer.host) sub = `Host, ${sub}`
   } else sub = ''
 
   return (
@@ -112,6 +116,17 @@ function PersonBody({ id }: { id: string }) {
             <ToggleRow icon="sound" label="Mute their sounds" on={soundMuted} onChange={() => toggleSoundMute(name)} />
             <ToggleRow icon="star" label="Priority" hint="Everyone else gets quieter while they talk" on={priority} onChange={(v) => setPriority(name, v)} />
             <Row icon="wave" label="Connection details" onClick={() => tray.go('peerstats', { id })} />
+            {iAmHost && peer?.uid && !peer.host && (
+              <Row
+                icon="leave"
+                label="Remove from squad"
+                chevron={false}
+                onClick={() => {
+                  kickFromRoom(id)
+                  tray.close()
+                }}
+              />
+            )}
           </div>
         </>
       )}
@@ -284,18 +299,33 @@ function NewRoomLookBody() {
   const nick = useSetting('nickname')
   const [look, setLook] = useState<RoomLook>({ glyph: draft.glyph, color: draft.color })
   const prev = useRef<HTMLDivElement>(null)
+  const user = useAccount((s) => s.user)
+  const [squad, setSquad] = useState(false)
+  const [bad, setBad] = useState('')
   const space = finalizeSpace(draft.text)
   const pick = (next: Partial<RoomLook>) => {
     const l = { ...look, ...next }
     Object.assign(draft, l, { keep: true })
     setLook(l)
   }
-  const create = () => {
+  const create = async () => {
     if (!SPACE_RE.test(space)) return
+    let room = space
+    if (squad && user) {
+      // A squad is a permanent room owned by the account; its room name is made by the server.
+      try {
+        const r = await api<{ room: string }>('/squads', 'POST', { name: spaceTitle(space), color: look.color, glyph: look.glyph })
+        room = r.room
+        await refreshSquads()
+      } catch {
+        setBad('The squad could not be made. Try again.')
+        return
+      }
+    }
     const card = prev.current?.querySelector<HTMLElement>('.rcard')
-    if (card) captureCard(card, space, 'flip', true)
+    if (card) captureCard(card, room, 'flip', true)
     draft.keep = false
-    if (enterSpace(space, nick.trim() ? undefined : draft.name, look)) tray.close({ noFocus: true })
+    if (enterSpace(room, nick.trim() ? undefined : draft.name, look)) tray.close({ noFocus: true })
   }
   return (
     <div>
@@ -314,7 +344,13 @@ function NewRoomLookBody() {
           <button key={c} type="button" className="cp" data-c={c} role="radio" aria-label={c} aria-checked={look.color === c} style={{ '--c': colorVar(c) } as React.CSSProperties} onClick={() => pick({ color: c })} />
         ))}
       </div>
-      <Btn label="Create" onClick={create} />
+      {user && (
+        <div className="stack" style={{ marginBottom: 14 }}>
+          <ToggleRow icon="lock" label="Keep it as a squad" hint="Stays when everyone leaves, with members and chat" on={squad} onChange={setSquad} />
+        </div>
+      )}
+      {bad && <p className="note bad" role="status" style={{ margin: '0 4px 12px' }}>{bad}</p>}
+      <Btn label={squad ? 'Create squad' : 'Create'} onClick={() => void create()} />
     </div>
   )
 }
@@ -434,6 +470,7 @@ export const STEPS: Record<StepName, StepDef> = {
   newchannel: { title: () => 'New channel', Body: NewChannelBody },
   chat: { title: () => 'Chat', Body: ChatBody },
   ...SETTINGS_STEPS,
+  ...ACCOUNT_STEPS,
 }
 
 
