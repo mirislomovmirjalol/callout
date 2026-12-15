@@ -5,6 +5,7 @@ import { CHAT_MAX_CHARS, chatStore, setChatVisible } from '@/lib/chat'
 import type { ChatMessage } from '@/lib/protocol'
 import { sendChat, sessionStore } from '@/lib/session'
 import { useStore } from '@/lib/store'
+import { success } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 export const CHAT_INPUT_ID = 'chat-input'
@@ -127,7 +128,10 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     // The input keeps focus: sending is not the end of the conversation.
-    if (sendChat(draft)) setDraft('')
+    if (sendChat(draft)) {
+      success()
+      setDraft('')
+    }
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

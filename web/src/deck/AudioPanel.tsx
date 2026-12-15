@@ -4,6 +4,7 @@ import { command, deck, levels } from './client'
 import { Icon } from './icons'
 import { Seg, Sheet, Slider, SwitchRow } from './ui'
 import { wake } from './wake'
+import { updateSettings, useSetting } from '@/lib/settings'
 import { useStore } from '@/lib/store'
 import type { DeckDevice, DeckMode, DeckNoise, DeckSettingKey } from '@/lib/deck-protocol'
 
@@ -75,6 +76,7 @@ export function AudioPanel() {
   const [picker, setPicker] = useState<'micId' | 'outputId' | null>(null)
   const [vol, setVol] = useState<number | null>(null)
   const timer = useRef(0)
+  const haptics = useSetting('haptics')
   if (!st) return <div className="loading">Loading…</div>
   const label = (list: DeckDevice[], id: string) => (id ? (list.find((d) => d.id === id)?.label ?? 'Unavailable') : 'System default')
 
@@ -123,6 +125,7 @@ export function AudioPanel() {
             <Icon name="chevr" />
           </button>
           <SwitchRow label="Join and leave sounds" on={st.cues} onChange={(on) => setting('cues', on)} />
+          <SwitchRow label="Haptics" sub="A short tap when you press" on={haptics} onChange={(on) => updateSettings({ haptics: on })} />
         </div>
         <p className="note" style={{ margin: '24px 4px 0' }}>
           {awake.held ? 'This screen stays on while the page is open.' : awake.supported ? 'This screen may dim after a while. Touch it to keep it on.' : 'This browser cannot keep the screen on. Raise the auto-lock time in iPhone settings.'}

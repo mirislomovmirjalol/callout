@@ -1,4 +1,5 @@
 import { useId, type KeyboardEvent } from 'react'
+import { select } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 export interface SegmentedOption<T extends string> {
@@ -45,7 +46,10 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
             role="radio"
             aria-checked={option.value === value}
             tabIndex={option.value === value ? 0 : -1}
-            onClick={() => onChange(option.value)}
+            onClick={() => {
+              select()
+              onChange(option.value)
+            }}
             onKeyDown={(e) => onKeyDown(e, index)}
           >
             {option.label}

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { command, deck, setChatOpen } from './client'
 import { Circle } from './ui'
 import { Icon } from './icons'
-import { tick } from './util'
+import { success } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
 import type { ChatMessage } from '@/lib/protocol'
 
@@ -58,7 +58,7 @@ export function ChatPanel({ active }: { active: boolean }) {
     const t = text.trim()
     if (!t) return
     if (command({ action: 'chat', args: { text: t.slice(0, 300) } })) {
-      tick()
+      success()
       setText('')
       stick.current = true
       setSent((n) => n + 1)

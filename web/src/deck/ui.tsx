@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Glyph, Icon } from './icons'
 import { Spring } from './spring'
-import { colorOf, tick } from './util'
+import { select } from '@/lib/haptics'
+import { colorOf } from './util'
 import { levels } from './client'
 import { useStore } from '@/lib/store'
 
@@ -122,7 +123,7 @@ export function Slider({
 
 export function SwitchRow({ label, sub, on, onChange }: { label: string; sub?: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" role="switch" aria-checked={on} className="row" onClick={() => { tick(); onChange(!on) }}>
+    <button type="button" role="switch" aria-checked={on} className="row" onClick={() => { select(); onChange(!on) }}>
       <span className="tx">
         {label}
         {sub && <small>{sub}</small>}
@@ -136,7 +137,7 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
   return (
     <div className="seg" role="radiogroup" aria-label={label} style={{ ['--n' as string]: options.length, ['--i' as string]: Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => { tick(); onChange(o.value) }}>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => { select(); onChange(o.value) }}>
           {o.label}
         </button>
       ))}

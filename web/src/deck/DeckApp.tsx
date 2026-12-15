@@ -10,6 +10,7 @@ import { Filled, Icon } from './icons'
 import { RoomPanel } from './RoomPanel'
 import { SoundsPanel } from './SoundsPanel'
 import { keepAwake } from './wake'
+import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
 
 const TABS = [
@@ -106,6 +107,7 @@ export function DeckApp() {
     // Alerts count as read while that tab is open and when it is left.
     if (next === 'alerts' || tab === 'alerts') setSeen(Date.now())
     if (next === tab) return
+    select()
     setDir(Math.sign(TABS.findIndex((t) => t.id === next) - TABS.findIndex((t) => t.id === tab)))
     setLeaving(tab)
     window.clearTimeout(leaveTimer.current)

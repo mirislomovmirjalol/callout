@@ -18,6 +18,7 @@ import { createChannel, moveToChannel, sendSound, sessionStore, setAway, setPrio
 import { setVolume, updateSettings, useSetting } from '@/lib/settings'
 import { SOUNDS } from '@/lib/soundboard'
 import { ROUTE_LABEL } from '@/lib/stats'
+import { tap } from '@/lib/haptics'
 import { reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
 import { sameFields, useSelect } from '@/lib/ui-store'
@@ -175,6 +176,7 @@ function SoundsBody() {
             className="stile"
             aria-label={label}
             onClick={(e) => {
+              tap()
               ripple(e.currentTarget, e.clientX || undefined, e.clientY || undefined)
               sendSound(id)
             }}

@@ -34,6 +34,8 @@ export interface Settings {
    * delay. On by default; the engine turns it off by itself if the device under-runs. Applies the next time you join.
    */
   lowLatencyOutput: boolean
+  /** Short taps on the phone for presses, tabs, sounds and sent messages. */
+  haptics: boolean
   /** Sound cues for join / leave / move / mute / ... */
   cues: boolean
   /** Cue volume, 0..1. */
@@ -71,6 +73,7 @@ const defaults: Settings = {
   echoCancellation: true,
   instantGate: false,
   lowLatencyOutput: true,
+  haptics: true,
   cues: true,
   cueVolume: 0.5,
   volumes: {},
@@ -98,7 +101,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   const str = (k: 'nickname' | 'micId' | 'outputId') => {
     if (typeof raw[k] === 'string') out[k] = raw[k]
   }
-  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto') => {
+  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics') => {
     if (typeof raw[k] === 'boolean') out[k] = raw[k]
   }
   const record = <V,>(k: 'volumes' | 'localMutes' | 'soundMutes' | 'priority', type: string): void => {
@@ -116,6 +119,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   bool('instantGate')
   bool('lowLatencyOutput')
   bool('cues')
+  bool('haptics')
   bool('micAuto')
   record<number>('volumes', 'number')
   record<boolean>('localMutes', 'boolean')
