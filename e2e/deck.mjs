@@ -67,7 +67,11 @@ async function openPhone(browser, url, ctxOpts = {}) {
 }
 const link = (p) => p.evaluate(() => window.__deck?.view().link);
 const gone = (p) => p.evaluate(() => window.__deck?.view().gone);
-const shot = async (p, name) => SHOTS && (await p.screenshot({ path: `${SHOTS}/${name}.png` }));
+const shot = async (p, name) => {
+  if (!SHOTS) return;
+  await sleep(450); // let the tab and panel animations settle
+  await p.screenshot({ path: `${SHOTS}/${name}.png` });
+};
 
 const browser = await chromium.launch({
   headless: true,
@@ -85,6 +89,7 @@ try {
   await tray.waitFor();
   const url = await until(() => pc.page.evaluate(() => window.__callout.deck.state().url));
   check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).isVisible()), url);
+  await shot(pc.page, 'pc-pair-qr');
   const code1 = url.split('/').pop();
 
   // ---- the phone scans it
@@ -185,7 +190,6 @@ try {
   await shot(phone, 'room-landscape');
   for (const t of ['Chat', 'Sounds', 'Audio', 'Alerts']) {
     await phone.getByRole('tab', { name: new RegExp(t) }).click();
-    await sleep(400);
     await shot(phone, `${t.toLowerCase()}-landscape`);
   }
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
