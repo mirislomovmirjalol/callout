@@ -8,9 +8,13 @@ interface Palette {
   background: string
   surface: string
   raised: string
+  raisedPressed: string
   border: string
   text: string
   muted: string
+  scrim: string
+  btn: string
+  btnText: string
   ok: string
   warn: string
   bad: string
@@ -18,15 +22,33 @@ interface Palette {
 
 interface Tokens {
   people: string[]
+  objects: Record<string, string>
   onPerson: string
   dark: Palette
   light: Palette
   radius: { control: number; row: number; panel: number }
 }
 
+/** The names the stylesheet uses (design.css): page, tray, tile, hairline, secondary text. */
+const NAMES: Record<keyof Palette, string[]> = {
+  background: ['background', 'page'],
+  surface: ['surface', 'tray'],
+  raised: ['raised', 'tile'],
+  raisedPressed: ['tile-p'],
+  border: ['border', 'hair'],
+  text: ['text'],
+  muted: ['muted', 'text2'],
+  scrim: ['scrim'],
+  btn: ['btn'],
+  btnText: ['btn-t'],
+  ok: ['ok'],
+  warn: ['warn'],
+  bad: ['bad'],
+}
+
 const vars = (palette: Palette) =>
-  Object.entries(palette)
-    .map(([key, value]) => `--${key}:${value}`)
+  (Object.keys(NAMES) as Array<keyof Palette>)
+    .flatMap((key) => NAMES[key].map((name) => `--${name}:${palette[key]}`))
     .join(';')
 
 /** Dark is the default; the theme script adds `.light` before first paint. */
@@ -35,7 +57,10 @@ export function tokensCss(t: Tokens): string {
   const radius = Object.entries(t.radius)
     .map(([key, px]) => `--r-${key}:${px}px`)
     .join(';')
-  return `:root{${people};--on-person:${t.onPerson};${radius};${vars(t.dark)};color-scheme:dark}:root.light{${vars(t.light)};color-scheme:light}`
+  const objects = Object.entries(t.objects)
+    .map(([name, c]) => `--c-${name}:${c}`)
+    .join(';')
+  return `:root{${people};${objects};--on-person:${t.onPerson};${radius};${vars(t.dark)};color-scheme:dark}:root.light{${vars(t.light)};color-scheme:light}`
 }
 
 const THEME_SCRIPT = `try{var t=JSON.parse(localStorage.getItem('callout.settings.v2')).theme;var d=document.documentElement;var l=t==='light'||(t==='system'&&matchMedia('(prefers-color-scheme: light)').matches);d.classList.add(l?'light':'dark');if(l)d.classList.remove('dark')}catch(e){document.documentElement.classList.add('dark')}`
@@ -49,7 +74,7 @@ function favicon(t: Tokens): string {
       return `<path d="M${8 + i * 4.5} ${16 - h / 2}v${h}" stroke="${c}"/>`
     })
     .join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="${t.radius.panel * 0.64}" fill="${t.dark.background}"/><g fill="none" stroke-width="3" stroke-linecap="round">${bars}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="${t.dark.background}"/><g fill="none" stroke-width="3" stroke-linecap="round">${bars}</g></svg>`
 }
 
 function manifest(t: Tokens): string {

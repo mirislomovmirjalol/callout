@@ -4,7 +4,6 @@
 
 use callout_core::Corner;
 use gpui::Window;
-use std::sync::OnceLock;
 
 /// What the shim could read back from the native window, for logging and tests.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -13,11 +12,6 @@ pub struct OverlayFacts {
     pub level: i64,
     pub visible: bool,
     pub frame: (f64, f64, f64, f64),
-}
-
-pub fn local_utc_offset_min() -> i32 {
-    static OFFSET: OnceLock<i32> = OnceLock::new();
-    *OFFSET.get_or_init(imp::utc_offset_min)
 }
 
 /// Applies the overlay window flags once, right after the window exists.
@@ -71,22 +65,6 @@ mod imp {
             }
             _ => None,
         }
-    }
-
-    pub fn utc_offset_min() -> i32 {
-        let out = std::process::Command::new("date").arg("+%z").output().ok();
-        let s = out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-        let (sign, rest) = match s.chars().next() {
-            Some('-') => (-1, &s[1..]),
-            Some('+') => (1, &s[1..]),
-            _ => return 0,
-        };
-        if rest.len() != 4 {
-            return 0;
-        }
-        let h: i32 = rest[..2].parse().unwrap_or(0);
-        let m: i32 = rest[2..].parse().unwrap_or(0);
-        sign * (h * 60 + m)
     }
 
     pub fn configure_overlay(window: &Window) {
@@ -174,17 +152,6 @@ mod imp {
         match HasWindowHandle::window_handle(window).ok()?.as_raw() {
             RawWindowHandle::Win32(h) => Some(h.hwnd.get() as HWND),
             _ => None,
-        }
-    }
-
-    pub fn utc_offset_min() -> i32 {
-        use windows_sys::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
-        // SAFETY: plain out-parameter call.
-        unsafe {
-            let mut tz: TIME_ZONE_INFORMATION = std::mem::zeroed();
-            let r = GetTimeZoneInformation(&mut tz);
-            let dst = if r == 2 { tz.DaylightBias } else { tz.StandardBias };
-            -(tz.Bias + dst)
         }
     }
 
@@ -276,9 +243,6 @@ mod imp {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod imp {
     use super::*;
-    pub fn utc_offset_min() -> i32 {
-        0
-    }
     pub fn configure_overlay(_: &Window) {}
     pub fn place_overlay(_: &Window, _: Corner, _: (f32, f32), _: f32) {}
     pub fn set_overlay_visible(_: &Window, _: bool) {}

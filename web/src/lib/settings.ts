@@ -29,7 +29,10 @@ export interface Settings {
    * Default off: the look-ahead protects the first syllable.
    */
   instantGate: boolean
-  /** Ask the browser for its smallest output buffer (AudioContext latencyHint 0). Applies the next time you join. */
+  /**
+   * Ask the browser for its smallest audio buffer (AudioContext latencyHint 0): about 15-20 ms less mouth-to-ear
+   * delay. On by default; the engine turns it off by itself if the device under-runs. Applies the next time you join.
+   */
   lowLatencyOutput: boolean
   /** Sound cues for join / leave / move / mute / ... */
   cues: boolean
@@ -41,6 +44,8 @@ export interface Settings {
   localMutes: Record<string, boolean>
   /** Nicknames whose soundboard clips I do not hear. */
   soundMutes: Record<string, boolean>
+  /** Master volume for everyone's voice, percent 0..100. Multiplies the per-person volumes. */
+  outputVolume: number
   /** Soundboard volume, 0..1. */
   soundVolume: number
   /** Nicknames whose voice ducks everyone else while they speak. */
@@ -65,12 +70,13 @@ const defaults: Settings = {
   highpass: true,
   echoCancellation: true,
   instantGate: false,
-  lowLatencyOutput: false,
+  lowLatencyOutput: true,
   cues: true,
   cueVolume: 0.5,
   volumes: {},
   localMutes: {},
   soundMutes: {},
+  outputVolume: 100,
   soundVolume: 0.5,
   priority: {},
   pttHelperPort: 47115,
@@ -123,6 +129,9 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   }
   if (typeof raw.cueVolume === 'number' && Number.isFinite(raw.cueVolume)) {
     out.cueVolume = Math.min(1, Math.max(0, raw.cueVolume))
+  }
+  if (typeof raw.outputVolume === 'number' && Number.isFinite(raw.outputVolume)) {
+    out.outputVolume = Math.min(100, Math.max(0, Math.round(raw.outputVolume)))
   }
   if (typeof raw.soundVolume === 'number' && Number.isFinite(raw.soundVolume)) {
     out.soundVolume = Math.min(1, Math.max(0, raw.soundVolume))

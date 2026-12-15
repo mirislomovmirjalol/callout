@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -26,13 +25,7 @@ type testClient struct {
 func newTestServer(t *testing.T) (*Hub, string) {
 	t.Helper()
 	hub := NewHub(&ICEProvider{}) // no STUN/TURN servers: Get never touches the network
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := websocket.Accept(w, r, nil)
-		if err != nil {
-			return
-		}
-		hub.Serve(r.Context(), conn)
-	}))
+	srv := httptest.NewServer(hub.Handler(nil))
 	t.Cleanup(srv.Close)
 	return hub, "ws" + strings.TrimPrefix(srv.URL, "http")
 }

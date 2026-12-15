@@ -1,7 +1,5 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "@fontsource-variable/sofia-sans/wght.css";
-@import "@fontsource-variable/sofia-sans-extra-condensed/wght.css";
+@import "./design/design.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -12,8 +10,8 @@
 }
 
 @theme inline {
-  --font-sans: "Sofia Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Sofia Sans Extra Condensed Variable", "Sofia Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Onest", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Onest", ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--text);
@@ -67,7 +65,7 @@
   }
 
   body {
-    @apply min-h-dvh bg-background font-sans text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
   }
 
   :focus-visible {
@@ -84,17 +82,18 @@
   /* Names on a jersey: person names, the space name, page headlines. */
   .display {
     font-family: var(--font-display);
-    font-weight: 800;
-    letter-spacing: 0.005em;
-    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
   }
   .headline {
-    @apply text-[2.5rem] leading-none;
+    @apply text-[1.75rem] leading-tight;
     font-family: var(--font-display);
-    font-weight: 800;
+    font-weight: 600;
+    letter-spacing: -0.03em;
   }
   .label {
-    @apply text-[13px] font-medium text-muted-foreground;
+    @apply text-[14px] font-medium text-muted-foreground;
   }
 }
 
@@ -128,24 +127,6 @@ kbd {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Roster tracks: the colour floods in from the left while someone talks, the text flips to dark ink on it. */
-.track-text {
-  color: var(--text);
-  transition: color 140ms 170ms;
-}
-.track[data-live="true"] .track-text {
-  color: var(--on-person);
-  transition: color 70ms;
-}
-
-/* Chat names: coloured text only on dark; on light a colour dot carries the identity. */
-.person-name {
-  color: var(--text);
-}
-:root.dark .person-name {
-  color: var(--c);
 }
 
 /* Overlay notices: in, hold, then fade out by the time they are removed (5 s). */

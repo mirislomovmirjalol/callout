@@ -1,6 +1,6 @@
-import { ArrowLeft, Download as DownloadIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ThemeToggle } from '@/components/ThemeToggle'
+import { Icon } from '@/components/Icon'
+import { tray } from '@/components/tray/tray-store'
 import { navigate } from '@/lib/router'
 
 const FILES = [
@@ -29,24 +29,20 @@ function useFound(file: string): Found {
   return found
 }
 
-function Row({ os, file, note }: (typeof FILES)[number]) {
+function Item({ os, file, note }: (typeof FILES)[number]) {
   const found = useFound(file)
   return (
-    <li className="flex items-center gap-4 rounded-row border bg-surface px-4 py-3.5">
-      <div className="min-w-0 flex-1">
-        <p className="display text-[1.5rem]">{os}</p>
-        <p className="text-[13px] leading-snug text-muted-foreground">{note}</p>
+    <li className="dl-row">
+      <div className="tx">
+        <b>{os}</b>
+        <small>{note}</small>
       </div>
       {found === 'yes' ? (
-        <a
-          href={`/download/${file}`}
-          download
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-control bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/85"
-        >
-          <DownloadIcon className="size-4" aria-hidden="true" /> Download
+        <a href={`/download/${file}`} download className="pill-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <Icon name="download" size={18} stroke={2} /> Download
         </a>
       ) : (
-        <span className="shrink-0 text-[13px] text-muted-foreground">{found === 'checking' ? 'Checking…' : 'Not on this server yet'}</span>
+        <span className="stat-note">{found === 'checking' ? 'Checking' : 'Not on this server yet'}</span>
       )}
     </li>
   )
@@ -54,31 +50,34 @@ function Row({ os, file, note }: (typeof FILES)[number]) {
 
 export default function DownloadPage() {
   return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-[40rem] content-start gap-8 px-5 py-6 sm:px-8">
-      <header className="flex items-center justify-between">
-        <a
-          href="/"
-          onClick={(e) => {
-            e.preventDefault()
-            navigate('/')
-          }}
-          className="-ml-1 inline-flex items-center gap-1.5 rounded-sm px-1 text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back
-        </a>
-        <ThemeToggle className="-mr-2" />
-      </header>
-      <div className="grid gap-3">
-        <h1 className="display text-[3.5rem]">Desktop app</h1>
-        <p className="max-w-[28rem] text-[17px] leading-snug text-muted-foreground">
+    <main className="view pg-lobby" data-tray-inert aria-label="Desktop app">
+      <div className="col">
+        <div className="head-row">
+          <a
+            href="/"
+            className="back"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/')
+            }}
+          >
+            <Icon name="chevr" size={20} style={{ transform: 'scaleX(-1)' }} />
+            Back
+          </a>
+          <button type="button" className="ibtn" aria-label="Settings" onClick={() => tray.open('settings')}>
+            <Icon name="sliders" size={22} />
+          </button>
+        </div>
+        <h1 className="h1 mt24">Desktop app</h1>
+        <p className="note mt8" style={{ maxWidth: 380 }}>
           The app has an overlay that stays over the game, and a push-to-talk key that works while the game has focus.
         </p>
+        <ul className="stack mt24">
+          {FILES.map((f) => (
+            <Item key={f.file} {...f} />
+          ))}
+        </ul>
       </div>
-      <ul className="grid gap-2">
-        {FILES.map((f) => (
-          <Row key={f.file} {...f} />
-        ))}
-      </ul>
     </main>
   )
 }

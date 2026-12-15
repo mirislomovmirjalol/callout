@@ -6,18 +6,18 @@ use crate::{
     hub::{Hub, LiveNotice},
     logic, platform,
     tokens::Palette,
-    widgets::{DISPLAY, BODY, alpha},
+    widgets::{BODY, circle, hash},
 };
 use callout_core::*;
 use gpui::{
-    App, Bounds, Context, Entity, FontWeight, Hsla, SharedString, Window, WindowBackgroundAppearance, WindowHandle,
-    WindowKind, WindowOptions, div, point, prelude::*, px, relative, size,
+    App, Bounds, Context, Entity, FontWeight, SharedString, Window, WindowBackgroundAppearance, WindowHandle,
+    WindowKind, WindowOptions, div, point, prelude::*, px, size,
 };
 use std::time::{Duration, Instant};
 
 pub const WIDTH: f32 = crate::theme::OVERLAY_W;
-const ROW_H: f32 = crate::theme::OVERLAY_ROW_H;
-const NOTICE_H: f32 = crate::theme::OVERLAY_NOTICE_H;
+const ROW_H: f32 = crate::theme::OVERLAY_PILL_H;
+const NOTICE_H: f32 = crate::theme::OVERLAY_NOTE_H;
 const GAP: f32 = crate::theme::OVERLAY_GAP;
 const PAD: f32 = 4.0;
 const MARGIN: f32 = crate::theme::OVERLAY_MARGIN;
@@ -62,7 +62,7 @@ impl OverlayModel {
         let mut h = PAD * 2.0;
         let mut parts = 0;
         if self.me_flag.is_some() {
-            h += 24.0;
+            h += NOTICE_H;
             parts += 1;
         }
         h += self.rows.len() as f32 * ROW_H;
@@ -137,15 +137,34 @@ pub struct OverlayView {
     pub model: OverlayModel,
 }
 
+/// The one pill of the overlay: black at 55%, no blur, a circle on the left when there is a person.
+fn pill(h: f32, lead: Option<gpui::AnyElement>, text: String, weight: FontWeight, a: f32) -> gpui::Div {
+    div()
+        .flex_none()
+        .h(px(h))
+        .pl(px(if lead.is_some() { 4.0 } else { 12.0 }))
+        .pr(px(if lead.is_some() { 14.0 } else { 12.0 }))
+        .max_w(px(WIDTH))
+        .rounded(px(h / 2.0))
+        .bg(gpui::hsla(0., 0., 0., 0.55))
+        .opacity(a)
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text_color(gpui::white())
+        .text_size(px(14.))
+        .font_weight(weight)
+        .children(lead)
+        .child(div().truncate().whitespace_nowrap().child(SharedString::from(text)))
+}
+
 impl Render for OverlayView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let pal = Palette::load(true);
-        let _ = cx;
         let op = self.model.opacity as f32 / 20.0;
         let right = matches!(self.model.corner, Corner::TopRight | Corner::BottomRight);
         let mut col = div()
             .size_full()
-            .px(px(0.))
             .py(px(PAD))
             .flex()
             .flex_col()
@@ -153,81 +172,21 @@ impl Render for OverlayView {
             .font_family(BODY)
             .when(right, |d| d.items_end())
             .when(!right, |d| d.items_start());
-        if let Some(flag) = self.model.me_flag {
-            col = col.child(
-                div()
-                    .flex_none()
-                    .h(px(24.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .bg(alpha(pal.bad, op))
-                    .text_color(pal.on_person)
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(flag),
-            );
-        }
         for r in &self.model.rows {
-            let color = pal.person(r.color);
-            let f = 0.5 + 0.5 * (r.fill as f32 / 64.0);
-            col = col.child(
-                div()
-                    .relative()
-                    .flex_none()
-                    .w(px(WIDTH))
-                    .h(px(ROW_H))
-                    .rounded(px(10.))
-                    .overflow_hidden()
-                    .bg(alpha(Hsla { l: 0.1, s: 0.1, ..color }, 0.6 * op))
-                    .child(div().absolute().top_0().left_0().bottom_0().w(relative(if r.fill == 0 { 0.06 } else { f })).bg(alpha(color, op)))
-                    .child(
-                        div()
-                            .absolute()
-                            .size_full()
-                            .px(px(12.))
-                            .flex()
-                            .items_center()
-                            .font_family(DISPLAY)
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_size(px(crate::theme::OVERLAY_NAME_SIZE))
-                            .text_color(if r.fill == 0 { alpha(pal.text, op) } else { pal.on_person })
-                            .child(SharedString::from(r.name.clone())),
-                    ),
-            );
+            let ring = (r.fill > 0).then_some((1.0, 2.0, 2.0));
+            let c = circle(&pal, pal.person(r.color), Palette::is_graphite_person(r.color), hash(&r.name) % 8, 28.0, ring).into_any_element();
+            col = col.child(pill(ROW_H, Some(c), r.name.clone(), FontWeight::MEDIUM, op));
+        }
+        if let Some(flag) = self.model.me_flag {
+            col = col.child(pill(NOTICE_H, None, flag.to_string(), FontWeight::NORMAL, op));
         }
         for n in &self.model.notices {
             let a = n.alpha as f32 / 16.0 * op;
             let slide = n.slide as f32 / 16.0;
-            let color = n.color.map(|c| pal.person(c)).unwrap_or(pal.muted);
             let shift = (1.0 - slide) * 36.0 * if right { 1.0 } else { -1.0 };
             let text = if n.name.is_empty() { n.text.clone() } else if matches!(n.kind, NoticeKind::Chat) { format!("{}: {}", n.name, n.text) } else { format!("{} {}", n.name, n.text) };
-            col = col.child(
-                div()
-                    .relative()
-                    .flex_none()
-                    .left(px(shift))
-                    .w(px(WIDTH))
-                    .h(px(NOTICE_H))
-                    .rounded(px(10.))
-                    .overflow_hidden()
-                    .bg(alpha(Hsla { l: 0.09, s: 0.1, ..pal.background }, 0.78 * a))
-                    .child(div().absolute().top_0().left_0().bottom_0().w(px(4.)).bg(alpha(color, a)))
-                    .child(
-                        div()
-                            .absolute()
-                            .size_full()
-                            .pl(px(14.))
-                            .pr(px(10.))
-                            .flex()
-                            .items_center()
-                            .text_size(px(14.))
-                            .text_color(alpha(pal.text, a))
-                            .truncate()
-                            .child(SharedString::from(text)),
-                    ),
-            );
+            let lead = n.color.map(|c| circle(&pal, pal.person(c), Palette::is_graphite_person(c), hash(&n.name) % 8, 24.0, None).into_any_element());
+            col = col.child(pill(NOTICE_H, lead, text, FontWeight::NORMAL, a).relative().left(px(shift)));
         }
         div().size_full().child(col)
     }
@@ -296,6 +255,7 @@ impl OverlayController {
         .detach();
     }
 
+    #[cfg(feature = "shots")]
     pub fn window(&self) -> WindowHandle<OverlayView> {
         self.window
     }

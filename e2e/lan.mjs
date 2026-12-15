@@ -200,7 +200,7 @@ async function once(variant, scenario) {
   const b = await newPlayer(variant, scenario, 'Boris', space);
   const out = { variant, scenario };
   try {
-    const join = (p) => p.page.getByRole('button', { name: /join/i }).first();
+    const join = (p) => p.page.getByRole('button', { name: /^join$/i }).first();
     await join(a).click();
     // Let Anna be fully in the room first: Boris (second) is the offerer, and his click time is the clock start.
     const deadline = Date.now() + TIMEOUT_MS;
@@ -255,7 +255,7 @@ async function once(variant, scenario) {
       await b.page.keyboard.press('End');
       await sleep(400);
       const boosted = await els();
-      const label = await b.page.getByText('Boost adds latency').isVisible();
+      const label = await b.page.getByText('Boost adds delay').isVisible();
       await b.page.keyboard.press('Home');
       for (let i = 0; i < 20; i++) await b.page.keyboard.press('ArrowRight'); // 0 -> 100 in steps of 5
       await sleep(400);

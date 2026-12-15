@@ -2,37 +2,47 @@
 
 use callout_core::{Corner, Route};
 
-/// Width in logical pixels below which the chat folds into a toggle.
-pub const CHAT_DOCK_MIN_WIDTH: f32 = 900.0;
-/// Below this the channels column folds away too.
-pub const CHANNELS_MIN_WIDTH: f32 = 620.0;
+/// How the chat shows: a fixed column on wide windows, a toggled column on medium ones, a tray below that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChatMode {
+    Fixed,
+    Toggle,
+    Tray,
+}
+
 pub const MIN_WINDOW: (f32, f32) = (360.0, 480.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoomLayout {
-    pub chat_docked: bool,
-    pub channels_visible: bool,
-    /// Compact dock: labels under the keys are dropped.
-    pub compact_dock: bool,
+    pub chat: ChatMode,
+    /// The room rail on the left (rooms, new room, join, settings).
+    pub rail: bool,
+    /// Channel pills in the header card; otherwise one channel button that opens the channels tray.
+    pub pills: bool,
 }
 
 pub fn room_layout(width: f32) -> RoomLayout {
-    RoomLayout {
-        chat_docked: width >= CHAT_DOCK_MIN_WIDTH,
-        channels_visible: width >= CHANNELS_MIN_WIDTH,
-        compact_dock: width < 520.0,
-    }
+    let chat = if width >= crate::theme::CHAT_FIXED_MIN {
+        ChatMode::Fixed
+    } else if width >= crate::theme::CHAT_TOGGLE_MIN {
+        ChatMode::Toggle
+    } else {
+        ChatMode::Tray
+    };
+    RoomLayout { chat, rail: width >= crate::theme::RAIL_MIN, pills: width >= 760.0 }
 }
 
 // ---- notices -------------------------------------------------------------------------------
 
-pub const NOTICE_LIFETIME_MS: u64 = 5000;
-const SLIDE_MS: u64 = 220;
-const FADE_MS: u64 = 700;
+/// Three seconds on screen plus the 220 ms way out.
+pub const NOTICE_LIFETIME_MS: u64 = 3220;
+const DROP_MS: u64 = 420;
+const FADE_IN_MS: u64 = 160;
+const EXIT_MS: u64 = 220;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NoticePhase {
-    /// 0 = just arrived (offset to the side), 1 = settled.
+    /// 0 = just arrived (above its place), 1 = settled. Linear; the caller eases it.
     pub slide: f32,
     pub alpha: f32,
 }
@@ -42,11 +52,11 @@ pub fn notice_phase(age_ms: u64) -> Option<NoticePhase> {
     if age_ms >= NOTICE_LIFETIME_MS {
         return None;
     }
-    let slide = (age_ms as f32 / SLIDE_MS as f32).min(1.0);
-    let slide = 1.0 - (1.0 - slide).powi(3);
+    let slide = (age_ms as f32 / DROP_MS as f32).min(1.0);
+    let enter = (age_ms as f32 / FADE_IN_MS as f32).min(1.0);
     let left = NOTICE_LIFETIME_MS - age_ms;
-    let fade = (left as f32 / FADE_MS as f32).min(1.0);
-    Some(NoticePhase { slide, alpha: fade.min(slide.max(0.05) * 4.0).min(1.0) })
+    let exit = (left as f32 / EXIT_MS as f32).min(1.0);
+    Some(NoticePhase { slide, alpha: enter.min(exit) })
 }
 
 // ---- chat links ----------------------------------------------------------------------------
@@ -207,13 +217,6 @@ pub fn route_line(route: Option<Route>, delay_ms: Option<u32>) -> String {
     }
 }
 
-/// Clock time of a unix-ms stamp in UTC offset `offset_min`.
-pub fn clock(at_ms: i64, offset_min: i32) -> String {
-    let secs = at_ms.div_euclid(1000) + offset_min as i64 * 60;
-    let day = secs.rem_euclid(86_400);
-    format!("{:02}:{:02}", day / 3600, (day % 3600) / 60)
-}
-
 /// Where the overlay sits: `(x, y)` of its top-left inside a screen, given sizes and margin.
 pub fn overlay_origin(corner: Corner, screen: (f32, f32), size: (f32, f32), margin: f32) -> (f32, f32) {
     let x = match corner {
@@ -238,19 +241,21 @@ mod tests {
 
     #[test]
     fn layout_breakpoints() {
-        assert!(room_layout(900.0).chat_docked);
-        assert!(!room_layout(899.0).chat_docked);
-        assert!(!room_layout(360.0).channels_visible);
-        assert!(room_layout(1200.0).channels_visible);
+        assert_eq!(room_layout(1200.0).chat, ChatMode::Fixed);
+        assert_eq!(room_layout(1199.0).chat, ChatMode::Toggle);
+        assert_eq!(room_layout(900.0).chat, ChatMode::Toggle);
+        assert_eq!(room_layout(899.0).chat, ChatMode::Tray);
+        assert!(!room_layout(360.0).rail);
+        assert!(room_layout(1000.0).rail && room_layout(1000.0).pills);
     }
 
     #[test]
     fn notices_expire() {
         assert!(notice_phase(0).unwrap().slide < 0.1);
         assert_eq!(notice_phase(2000).unwrap().alpha, 1.0);
-        let fading = notice_phase(4800).unwrap();
+        let fading = notice_phase(NOTICE_LIFETIME_MS - 100).unwrap();
         assert!(fading.alpha < 0.5 && fading.alpha > 0.0);
-        assert!(notice_phase(5000).is_none());
+        assert!(notice_phase(NOTICE_LIFETIME_MS).is_none());
         assert!(notice_phase(9000).is_none());
     }
 
@@ -294,8 +299,6 @@ mod tests {
     fn small_formatting() {
         assert_eq!(route_line(Some(Route::Direct), Some(24)), "Direct, 24 ms");
         assert_eq!(route_line(None, None), "");
-        assert_eq!(clock(3_600_000 * 13 + 60_000 * 5, 0), "13:05");
-        assert_eq!(clock(0, -90), "22:30");
         assert_eq!(clamp_volume(250.0), 200);
     }
 

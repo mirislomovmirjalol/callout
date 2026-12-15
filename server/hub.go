@@ -56,12 +56,12 @@ func (h *Hub) Serve(ctx context.Context, conn *websocket.Conn) {
 		if err := json.Unmarshal(data, &m); err != nil {
 			continue
 		}
-		h.handle(ctx, c, m)
+		h.handle(ctx, c, m, data)
 	}
 }
 
 // handle dispatches one decoded client message.
-func (h *Hub) handle(ctx context.Context, c *Client, m inMsg) {
+func (h *Hub) handle(ctx context.Context, c *Client, m inMsg, raw []byte) {
 	var err error
 	switch m.T {
 	case "join":
@@ -80,6 +80,14 @@ func (h *Hub) handle(ctx context.Context, c *Client, m inMsg) {
 		err = h.playSound(c, m.Sound)
 	case "ping":
 		c.enqueue([]byte(`{"t":"pong"}`))
+	case "deck_open":
+		err = h.deckOpen(c)
+	case "deck_close":
+		err = h.deckClose(c)
+	case "deck_restore":
+		err = h.deckRestore(c, m.Tokens)
+	case "deck_state", "deck_levels", "deck_chat":
+		h.deckRelay(c, m, raw)
 	}
 	if err != nil {
 		c.enqueue(mustJSON(map[string]string{"t": "error", "code": err.Error()}))
@@ -173,6 +181,7 @@ func (h *Hub) leave(c *Client) {
 		h.mu.Unlock()
 		return
 	}
+	h.revokeDeck(c, "pc_left")
 	c.channel.remove(c)
 	c.space, c.channel = nil, nil
 	delete(s.clients, c.id)

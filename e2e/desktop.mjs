@@ -185,7 +185,7 @@ async function webJoin(browser, space, name, wavB64) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] ${e.message}`));
   await page.goto(`${BASE_URL}/r/${space}`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /join/i }).first().click();
+  await page.getByRole('button', { name: /^join$/i }).first().click();
   await waitFor(`${name} welcomed`, () => page.evaluate(() => window.__callout?.channels().length ?? 0).catch(() => 0), (n) => n > 0);
   return page;
 }

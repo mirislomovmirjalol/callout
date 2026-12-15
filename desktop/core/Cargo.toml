@@ -17,6 +17,7 @@ anyhow = "1"
 rtrb = "0.3"
 log = "0.4"
 tokio-stream = "0.1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

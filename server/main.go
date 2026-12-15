@@ -16,8 +16,6 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-
-	"github.com/coder/websocket"
 )
 
 func main() {
@@ -33,20 +31,11 @@ func main() {
 	hub := NewHub(ice)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
-		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-			// The page and socket share an origin through the tunnel; allow the
-			// Vite dev server too.
-			OriginPatterns: []string{"localhost:*", "127.0.0.1:*", "*.trycloudflare.com", os.Getenv("PUBLIC_HOST")},
-		})
-		if err != nil {
-			return
-		}
-		hub.Serve(r.Context(), conn)
-	})
+	// The page and socket share an origin through the tunnel; allow the Vite dev server too.
+	mux.Handle("/ws", hub.Handler([]string{"localhost:*", "127.0.0.1:*", "*.trycloudflare.com", os.Getenv("PUBLIC_HOST")}))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	web := distFileSystem(*distDir)
-	mux.Handle("/download/", downloadHandler(web))
+	mux.Handle("/download/callout-ptt.exe", downloadHandler(web)) // /download itself is a page of the web app
 	mux.Handle("/", spaHandler(web))
 
 	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}

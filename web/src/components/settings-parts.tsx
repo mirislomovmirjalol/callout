@@ -1,14 +1,10 @@
 import type { ReactNode } from 'react'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 
-export function Panel({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+/** A settings page body: an optional quiet intro, then groups. The tray header carries the title. */
+export function Panel({ description, children }: { title?: string; description?: string; children: ReactNode }) {
   return (
-    <div className="grid content-start gap-5">
-      <header className="grid gap-1.5">
-        <h2 className="display text-[1.75rem]">{title}</h2>
-        {description && <p className="text-[14px] leading-snug text-muted-foreground">{description}</p>}
-      </header>
+    <div className="spanel">
+      {description && <p className="note intro">{description}</p>}
       {children}
     </div>
   )
@@ -16,25 +12,26 @@ export function Panel({ title, description, children }: { title: string; descrip
 
 export function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="grid gap-2">
-      {title && <h3 className="px-1 text-xs font-medium text-muted-foreground">{title}</h3>}
-      <div className="divide-y divide-border overflow-hidden rounded-xl border bg-card">{children}</div>
+    <section className="sgroup">
+      {title && <h3 className="lbl">{title}</h3>}
+      <div className="tilebox">{children}</div>
     </section>
   )
 }
 
 export function Row({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
-      <div className="grid gap-0.5">
-        <span className="text-[15px] font-medium">{title}</span>
-        {description && <p className="text-[13px] leading-snug text-muted-foreground">{description}</p>}
+    <div className="row-in">
+      <div className="tx">
+        <b>{title}</b>
+        {description && <small>{description}</small>}
       </div>
       {children}
     </div>
   )
 }
 
+/** A switch inside a tile box. A toggle button, so it announces its name and state. */
 export function ToggleRow({
   id,
   title,
@@ -49,30 +46,16 @@ export function ToggleRow({
   onChange: (checked: boolean) => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
-      <div className="grid gap-0.5">
-        <Label htmlFor={id} className="text-[15px] font-medium">
-          {title}
-        </Label>
-        <p id={`${id}-desc`} className="text-[13px] leading-snug text-muted-foreground">
-          {description}
-        </p>
-      </div>
-      <Switch id={id} aria-describedby={`${id}-desc`} checked={checked} onCheckedChange={onChange} />
-    </div>
+    <button id={id} type="button" className="row-in tg" aria-pressed={checked} aria-describedby={`${id}-desc`} onClick={() => onChange(!checked)}>
+      <span className="tx">
+        <b>{title}</b>
+        <small id={`${id}-desc`}>{description}</small>
+      </span>
+      <span className="switch" />
+    </button>
   )
 }
 
 export function Note({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'warn' }) {
-  return (
-    <p
-      className={
-        tone === 'warn'
-          ? 'rounded-control border border-warn/40 px-3.5 py-3 text-[13px] leading-snug text-foreground'
-          : 'px-1 text-[13px] leading-snug text-muted-foreground'
-      }
-    >
-      {children}
-    </p>
-  )
+  return <p className={tone === 'warn' ? 'note warn' : 'note'} style={{ margin: '0 4px' }}>{children}</p>
 }

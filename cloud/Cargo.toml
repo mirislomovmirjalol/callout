@@ -1,0 +1,23 @@
+[package]
+name = "callout-cloud"
+version = "0.1.0"
+edition = "2021"
+description = "Callout signaling server on Cloudflare Workers (Durable Objects)"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+worker = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+futures = "0.3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1

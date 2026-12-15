@@ -1,0 +1,41 @@
+/* PC side of the phone deck: the pair panel and its tray. Self-contained; nothing here styles the rest of the app.
+   The tokens below fall back to the app's own, so a restyle only has to point these at its tray and tile colours. */
+.dk-pair, .dk-scrim {
+  --dk-tray: var(--tray, var(--surface, #1a1a1a));
+  --dk-tile: var(--tile, var(--raised, #262626));
+  --dk-tile-p: var(--tile-p, color-mix(in srgb, var(--dk-tile), var(--dk-text) 8%));
+  --dk-text: var(--text, #fff);
+  --dk-text2: var(--muted, #9a9a9a);
+  --dk-btn: var(--btn, var(--dk-text));
+  --dk-btn-t: var(--btn-t, var(--background, #000));
+  --dk-green: var(--ok, #14b86a);
+  --dk-ease: cubic-bezier(.23, 1, .32, 1);
+}
+.dk-pair { color: var(--dk-text); letter-spacing: -.01em; position: relative; }
+.dk-pair h2 { font-size: 20px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; margin: 0; padding-right: 40px; }
+.dk-x { position: absolute; top: 0; right: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--dk-tile); color: var(--dk-text); display: grid; place-items: center; border: 0; cursor: pointer; padding: 0; }
+.dk-x::before { content: ''; position: absolute; inset: -7px; }
+.dk-qr { background: #fff; border-radius: 24px; padding: 14px; margin: 18px auto 14px; width: min(100%, 264px); aspect-ratio: 1; display: grid; place-items: center; }
+.dk-qr svg { width: 100%; height: 100%; display: block; }
+.dk-qr.wait { background: var(--dk-tile); color: var(--dk-text2); font-size: 14px; }
+.dk-cap { text-align: center; font-weight: 500; font-size: 16px; line-height: 22px; margin: 0; }
+.dk-code { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.dk-sm { text-align: center; font-size: 14px; color: var(--dk-text2); margin: 4px 0 0; line-height: 20px; text-wrap: pretty; }
+.dk-phones { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+.dk-phone { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 8px 6px 16px; border-radius: 18px; background: var(--dk-tile); font-weight: 500; }
+.dk-phone .tx { flex: 1; display: flex; flex-direction: column; line-height: 18px; font-size: 16px; }
+.dk-phone .tx small { font-size: 14px; font-weight: 400; color: var(--dk-text2); }
+.dk-led { width: 10px; height: 10px; border-radius: 50%; background: var(--dk-green); flex: none; }
+.dk-btn { height: 40px; padding: 0 16px; border-radius: 20px; background: var(--dk-tile-p); color: var(--dk-text); font: 600 14px/1 inherit; border: 0; cursor: pointer; transition: transform 120ms var(--dk-ease); }
+.dk-btn:active { transform: scale(.96); }
+.dk-quiet { height: 44px; border-radius: 22px; background: transparent; color: var(--red, #ff3b47); font: 600 14px/1 inherit; border: 0; cursor: pointer; }
+.dk-main { display: block; width: 100%; height: 48px; margin-top: 14px; border-radius: 24px; background: var(--dk-btn); color: var(--dk-btn-t); font: 600 16px/1 inherit; border: 0; cursor: pointer; transition: transform 120ms var(--dk-ease); }
+.dk-main:active { transform: scale(.96); }
+.dk-pair :focus-visible { outline: 2px solid var(--dk-text); outline-offset: 3px; }
+
+.dk-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .6); display: grid; place-items: center; opacity: 0; transition: opacity 180ms ease-out; }
+.dk-scrim.in { opacity: 1; }
+.dk-tray { width: min(400px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); overflow-y: auto; background: var(--dk-tray); border-radius: 32px; padding: 24px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); transform: translateY(24px) scale(.97); transition: transform 260ms var(--dk-ease); }
+.dk-scrim.in .dk-tray { transform: none; }
+@media (prefers-reduced-motion: reduce) { .dk-scrim, .dk-tray { transition: none; } }
+@supports (corner-shape: squircle) { .dk-tray, .dk-qr, .dk-phone { corner-shape: squircle; } }

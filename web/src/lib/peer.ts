@@ -2,7 +2,6 @@ import { RemoteAudio, type Playout } from './playback'
 import type { SignalData } from './protocol'
 import { mungeOpusSdp } from './sdp'
 import { collectStats, type LinkStats } from './stats'
-import { BufferTrimmer } from './trim'
 
 export interface PeerRuntime extends LinkStats {
   connectionState: RTCPeerConnectionState
@@ -49,7 +48,6 @@ export class PeerLink {
   private gen = 0
   private sender: RTCRtpSender | null = null
   private audio: RemoteAudio | null = null
-  private trimmer: BufferTrimmer | null = null
 
   private pendingIce: RTCIceCandidateInit[] = []
   private outbox: SignalData[] = []
@@ -121,7 +119,6 @@ export class PeerLink {
       collectStats(pc, this.audio?.outputLatencyMs() ?? null)
         .then((stats) => {
           if (this.pc !== pc || this.closed) return
-          this.trimmer?.update(stats)
           this.env.update(this.id, { ...stats, playout: this.audio?.playout ?? null })
         })
         .catch(() => undefined)
@@ -163,8 +160,6 @@ export class PeerLink {
       // Minimum-delay hint; the browser still adapts upward when the network needs it.
       if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0
       const stream = event.streams[0] ?? new MediaStream([event.track])
-      this.trimmer?.close()
-      this.trimmer = new BufferTrimmer(receiver)
       this.audio?.destroy()
       this.audio = new RemoteAudio(this.env.ctx, stream, this.env.gain(this.id), this.env.boosted(this.id))
     }
@@ -182,8 +177,6 @@ export class PeerLink {
     window.clearTimeout(this.retryTimer)
     this.audio?.destroy()
     this.audio = null
-    this.trimmer?.close()
-    this.trimmer = null
     const pc = this.pc
     this.pc = null
     this.sender = null

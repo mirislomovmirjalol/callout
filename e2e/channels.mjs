@@ -70,7 +70,7 @@ async function openPerson(browser, name) {
   }
   await input.waitFor({ state: 'visible', timeout: 10_000 });
   await input.fill(name);
-  const join = page.getByRole('button', { name: /join/i }).first();
+  const join = page.getByRole('button', { name: /^join$/i }).first();
   await join.waitFor({ state: 'visible', timeout: 10_000 });
   await join.click();
   // channel() already says 'lobby' while joining; the channel list only fills once the server welcomed us.

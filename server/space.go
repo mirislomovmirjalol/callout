@@ -32,6 +32,8 @@ type Space struct {
 	channels []*Channel // display order: defaults first, then custom in creation order
 	chat     []chatMsg  // the last maxChatHistory messages, oldest first
 	chatSeq  uint64
+
+	pairGuard bucket // every phone pairing attempt in this space takes from it
 }
 
 type Channel struct {

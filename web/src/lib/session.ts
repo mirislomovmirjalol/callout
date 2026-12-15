@@ -2,7 +2,7 @@ import { AudioEngine, canChooseOutput, type MicConfig, type TransmitMode } from 
 import { addChat, CHAT_MAX_CHARS, isChatAttended, resetChat, setChatHistory, showSlowDown } from './chat'
 import { Mesh } from './mesh'
 import { pushNotice } from './notices'
-import type { ChannelInfo, ServerMessage, SignalData } from './protocol'
+import type { ChannelInfo, ClientMessage, ServerMessage, SignalData } from './protocol'
 import { Signaling } from './signaling'
 import {
   getVolume,
@@ -112,7 +112,7 @@ function computeDuck(): boolean {
 
 function targetGain(name: string, deafened: boolean, duck: boolean): number {
   if (deafened || isLocalMuted(name)) return 0
-  const base = getVolume(name) / 100
+  const base = (getVolume(name) / 100) * (settingsStore.get().outputVolume / 100)
   return duck && !isPriority(name) ? base * DUCK_GAIN : base
 }
 
@@ -123,6 +123,21 @@ function applyGains() {
   const fadeMs = duck === ducked ? undefined : duck ? DUCK_IN_MS : DUCK_OUT_MS
   ducked = duck
   for (const peer of peers) mesh?.setGain(peer.id, targetGain(peer.name, deafened, duck), getVolume(peer.name) > 100, fadeMs)
+}
+
+// ---- phone deck hooks (the logic lives in deck-host.ts) -----------------------------------
+
+type DeckHandler = (message: ServerMessage) => void
+let deckHandler: DeckHandler | null = null
+
+/** deck-host.ts gets every `deck_*` message and each `welcome` (a new socket needs a new deck). */
+export function setDeckHandler(handler: DeckHandler | null) {
+  deckHandler = handler
+}
+
+/** Send a message on the live signaling socket. False when there is none open. */
+export function sendDeck(message: ClientMessage): boolean {
+  return signaling?.send(message) ?? false
 }
 
 // ---- state sync ------------------------------------------------------------------------
@@ -420,6 +435,14 @@ function onServerMessage(message: ServerMessage) {
         preloadSounds()
       }
       hasWelcomed = true
+      deckHandler?.(message)
+      return
+    }
+    case 'deck_ready':
+    case 'deck_joined':
+    case 'deck_left':
+    case 'deck_cmd': {
+      deckHandler?.(message)
       return
     }
     case 'space': {
@@ -530,7 +553,7 @@ settingsStore.subscribe(() => {
     sendState()
   }
   if (next.highpass !== before.highpass) engine.setHighpass(next.highpass)
-  if (next.volumes !== before.volumes || next.localMutes !== before.localMutes || next.priority !== before.priority) {
+  if (next.volumes !== before.volumes || next.outputVolume !== before.outputVolume || next.localMutes !== before.localMutes || next.priority !== before.priority) {
     applyGains()
   }
   if (next.outputId !== before.outputId) {

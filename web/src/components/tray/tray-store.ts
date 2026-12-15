@@ -1,0 +1,69 @@
+import { createStore } from '@/lib/store'
+
+/** Every action opens the one tray; its next step changes the content and the height. */
+export type StepName =
+  | 'person'
+  | 'peerstats'
+  | 'sounds'
+  | 'invite'
+  | 'newroom'
+  | 'newroom2'
+  | 'removeroom'
+  | 'join'
+  | 'channels'
+  | 'newchannel'
+  | 'chat'
+  | 'clubcheck'
+  | 'settings'
+  | 'settings.mic'
+  | 'settings.out'
+  | 'settings.voice'
+  | 'settings.noise'
+  | 'settings.ptt'
+  | 'settings.lab'
+  | 'settings.sounds'
+  | 'settings.overlay'
+  | 'settings.keys'
+  | 'settings.look'
+
+export type StepParams = Record<string, unknown>
+
+export interface OpenOptions {
+  /** A circle or button the tray belongs to: on desktop the tray becomes a popover next to it. */
+  anchor?: HTMLElement | null
+}
+
+export interface CloseOptions {
+  instant?: boolean
+  noFocus?: boolean
+  done?: () => void
+}
+
+interface Controller {
+  open(name: StepName, params?: StepParams, opts?: OpenOptions): void
+  go(name: StepName, params?: StepParams): void
+  back(): void
+  close(opts?: CloseOptions): void
+}
+
+/** What the rest of the app needs to know: is a tray open, which step, how deep. */
+export const trayState = createStore({ open: false, name: null as StepName | null, depth: 0 })
+
+let controller: Controller | null = null
+export function registerTray(c: Controller | null) {
+  controller = c
+}
+
+export const tray = {
+  open: (name: StepName, params?: StepParams, opts?: OpenOptions) => controller?.open(name, params, opts),
+  go: (name: StepName, params?: StepParams) => controller?.go(name, params),
+  back: () => controller?.back(),
+  close: (opts?: CloseOptions) => controller?.close(opts),
+  /** Open it, or close it when this very step is already showing. */
+  toggle(name: StepName, params?: StepParams, opts?: OpenOptions) {
+    const s = trayState.get()
+    if (s.open && s.name === name) controller?.close()
+    else controller?.open(name, params, opts)
+  },
+  isOpen: () => trayState.get().open,
+}
