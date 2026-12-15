@@ -179,7 +179,7 @@ func (h *Hub) leave(c *Client) {
 		h.mu.Unlock()
 		return
 	}
-	h.revokeDeck(c)
+	h.revokeDeck(c, "pc_left")
 	c.channel.remove(c)
 	c.space, c.channel = nil, nil
 	delete(s.clients, c.id)

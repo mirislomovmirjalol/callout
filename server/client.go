@@ -31,11 +31,15 @@ type Client struct {
 
 	// Phone deck (see deck.go), guarded by hub.mu. A PC has deckToken and phones;
 	// a phone socket has owner and is not a room member.
-	deckToken string
-	phones    []*Client
-	owner     *Client
-	deckCmds  bucket
-	levels    bucket
+	deckCode   string    // PC: the pairing code in the QR, "" when none
+	deckExp    time.Time // PC: when it stops working
+	deckTokens []string  // PC: one per paired phone
+	deckOpens  bucket
+	phones     []*Client // PC: phone sockets that are connected now
+	owner      *Client   // phone: its PC
+	deckTok    string    // phone: its token
+	deckCmds   bucket
+	levels     bucket
 }
 
 func (c *Client) enqueue(b []byte) {

@@ -61,6 +61,7 @@ var (
 	errJoined      = errors.New("already_joined")
 	errTooMany     = errors.New("too_many_channels")
 	errSlowDown    = errors.New("slow_down")
+	errDeckExpired = errors.New("deck_expired") // phone: pairing code unknown, used or too old
 	errDeckInvalid = errors.New("deck_invalid") // phone: token unknown, revoked or its PC is gone
 	errDeckFull    = errors.New("deck_full")    // phone: this PC already has two phones
 )

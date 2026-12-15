@@ -14,15 +14,32 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Phone deck: a phone opens /ws?space=<space>&deck=<token> and is paired with the PC
-// that issued the token. The server only relays. Phones are not room members.
+// Phone deck. Pairing has two steps, so a photographed or leaked QR code is worth little:
+//
+//  1. The PC asks for a pairing code (deck_open). It is 8 characters of a 32 letter alphabet (40 bits),
+//     lives 2 minutes and works once. The QR holds /d/<space>/<code>.
+//  2. The phone opens /ws?space=<space>&pair=<code>. The server burns the code, makes a 128 bit token
+//     for this phone and sends it in deck_hello. The phone keeps it and from then on reconnects with
+//     /ws?space=<space>&deck=<token>, with no code, for as long as this PC socket lives.
+//
+// Every pairing attempt costs the space one slot of a small budget (see pairGuard), so guessing codes is
+// not possible; tokens are 128 bits and need no limit. The PC revokes all phones with deck_close, and
+// a PC that leaves takes its codes and tokens with it. Phones are not room members.
 //
 //	PC    -> server  deck_open, deck_close, deck_state, deck_levels, deck_chat
-//	PC    <- server  deck_ready{token}, deck_joined{phone,count}, deck_left{phone,count}, deck_cmd{from,action,args}
+//	PC    <- server  deck_ready{code,ttl}, deck_joined{phone,count}, deck_left{phone,count}, deck_cmd{from,action,args}
 //	phone -> server  deck_cmd{action,args}, ping
-//	phone <- server  deck_hello{id,space}, deck_state|deck_levels|deck_chat (as sent), deck_bye, error, pong
+//	phone <- server  deck_hello{id,space,token?}, deck_state|deck_levels|deck_chat (as sent), deck_bye{reason}, error, pong
 
-const maxPhonesPerPC = 2
+const (
+	maxPhonesPerPC = 2
+	codeTTL        = 2 * time.Minute
+	codeAlphabet   = "23456789abcdefghjkmnpqrstuvwxyz" // no 0 o 1 i l; 31 letters, 8 of them are 39.6 bits
+	codeLen        = 8
+	// pairGuard: 8 attempts at once for a space, then one every 3 seconds, wrong or right.
+	pairBurst = 8
+	pairEvery = 3 * time.Second
+)
 
 var actionRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
@@ -32,38 +49,57 @@ func newDeckToken() string {
 	return base64.RawURLEncoding.EncodeToString(b[:])
 }
 
-// deckOpen issues (or re-reads) the pairing token of a PC.
+func newDeckCode() string {
+	out := make([]byte, codeLen)
+	var b [codeLen]byte
+	for i := range out {
+		for { // rejection sampling: no modulo bias
+			_, _ = rand.Read(b[:1])
+			if int(b[0]) < 256-256%len(codeAlphabet) {
+				out[i] = codeAlphabet[int(b[0])%len(codeAlphabet)]
+				break
+			}
+		}
+	}
+	return string(out)
+}
+
+// deckOpen issues a fresh pairing code. An older unused code stops working.
 func (h *Hub) deckOpen(c *Client) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if c.space == nil {
 		return errBadRequest
 	}
-	if c.deckToken == "" {
-		c.deckToken = newDeckToken()
+	if !c.deckOpens.take(time.Now(), 5, time.Second) {
+		return errSlowDown
 	}
-	c.enqueue(mustJSON(map[string]string{"t": "deck_ready", "token": c.deckToken}))
+	c.deckCode = newDeckCode()
+	c.deckExp = time.Now().Add(codeTTL)
+	c.enqueue(mustJSON(map[string]any{"t": "deck_ready", "code": c.deckCode, "ttl": int(codeTTL.Seconds())}))
 	return nil
 }
 
+// deckClose forgets the code and every token, and sends the phones away.
 func (h *Hub) deckClose(c *Client) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if c.space == nil {
 		return errBadRequest
 	}
-	h.revokeDeck(c)
+	h.revokeDeck(c, "disconnected")
 	return nil
 }
 
-// revokeDeck drops the token and every paired phone (hub.mu held).
-func (h *Hub) revokeDeck(c *Client) {
-	c.deckToken = ""
+// revokeDeck drops codes, tokens and every paired phone (hub.mu held).
+func (h *Hub) revokeDeck(c *Client, reason string) {
+	c.deckCode, c.deckTokens = "", nil
 	phones := c.phones
 	c.phones = nil
+	bye := mustJSON(map[string]string{"t": "deck_bye", "reason": reason})
 	for _, p := range phones {
 		p.owner = nil
-		p.enqueue([]byte(`{"t":"deck_bye"}`))
+		p.enqueue(bye)
 		// Give the writer a moment to flush the goodbye before the socket goes.
 		time.AfterFunc(150*time.Millisecond, p.close)
 	}
@@ -74,7 +110,7 @@ func (h *Hub) revokeDeck(c *Client) {
 func (h *Hub) deckRelay(c *Client, m inMsg, raw []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if c.space == nil || c.deckToken == "" || len(c.phones) == 0 {
+	if c.space == nil || len(c.phones) == 0 {
 		return
 	}
 	if m.T == "deck_levels" && !c.levels.take(time.Now(), 5, 50*time.Millisecond) {
@@ -110,30 +146,63 @@ func (h *Hub) deckCmd(p *Client, m inMsg) error {
 	return nil
 }
 
-// ServeDeck runs one phone socket. The token is looked up in the space; a wrong one
-// gets deck_invalid and a close, so the page can show "rescan".
-func (h *Hub) ServeDeck(ctx context.Context, conn *websocket.Conn, space, token string) {
+// tokenIndex reports whether token is one of tokens, comparing in constant time.
+func tokenIndex(tokens []string, token string) bool {
+	hit := 0
+	for _, t := range tokens {
+		hit |= subtle.ConstantTimeCompare([]byte(t), []byte(token))
+	}
+	return hit == 1
+}
+
+// pair resolves a phone's credentials (hub.mu held). With a code it burns the code and makes a token.
+// It returns the PC, the phone's token, and whether the token is new.
+func (h *Hub) pair(s *Space, code, token string) (*Client, string, bool, error) {
+	if s == nil {
+		if code != "" {
+			return nil, "", false, errDeckExpired
+		}
+		return nil, "", false, errDeckInvalid
+	}
+	if code != "" {
+		now := time.Now()
+		if !s.pairGuard.take(now, pairBurst, pairEvery) {
+			return nil, "", false, errSlowDown
+		}
+		var pc *Client
+		for _, cl := range s.clients {
+			if cl.deckCode != "" && now.Before(cl.deckExp) && subtle.ConstantTimeCompare([]byte(cl.deckCode), []byte(code)) == 1 {
+				pc = cl
+			}
+		}
+		if pc == nil {
+			return nil, "", false, errDeckExpired
+		}
+		if len(pc.deckTokens) >= maxPhonesPerPC {
+			return nil, "", false, errDeckFull
+		}
+		pc.deckCode = ""
+		tok := newDeckToken()
+		pc.deckTokens = append(pc.deckTokens, tok)
+		return pc, tok, true, nil
+	}
+	for _, cl := range s.clients {
+		if tokenIndex(cl.deckTokens, token) {
+			return cl, token, false, nil
+		}
+	}
+	return nil, "", false, errDeckInvalid
+}
+
+// ServeDeck runs one phone socket, opened with either a pairing code or a token. A failed
+// attempt gets an error and a close, so the page can say what to do.
+func (h *Hub) ServeDeck(ctx context.Context, conn *websocket.Conn, space, code, token string) {
 	conn.SetReadLimit(8 << 10)
 	space = strings.ToLower(strings.TrimSpace(space))
 	p := &Client{id: h.nextID(), conn: conn, send: make(chan []byte, sendBuffer), done: make(chan struct{})}
 
 	h.mu.Lock()
-	var pc *Client
-	if s := h.spaces[space]; s != nil && token != "" {
-		for _, cl := range s.clients {
-			if cl.deckToken != "" && subtle.ConstantTimeCompare([]byte(cl.deckToken), []byte(token)) == 1 {
-				pc = cl
-				break
-			}
-		}
-	}
-	var fail error
-	switch {
-	case pc == nil:
-		fail = errDeckInvalid
-	case len(pc.phones) >= maxPhonesPerPC:
-		fail = errDeckFull
-	}
+	pc, tok, fresh, fail := h.pair(h.spaces[space], code, token)
 	if fail != nil {
 		h.mu.Unlock()
 		wctx, cancel := context.WithTimeout(ctx, writeTimeout)
@@ -142,10 +211,25 @@ func (h *Hub) ServeDeck(ctx context.Context, conn *websocket.Conn, space, token 
 		_ = conn.Close(websocket.StatusNormalClosure, fail.Error())
 		return
 	}
-	p.owner = pc
+	// The same phone again (a reload, or the page open twice): the newest socket wins.
+	for i, old := range pc.phones {
+		if old.deckTok == tok {
+			old.owner = nil
+			old.enqueue([]byte(`{"t":"deck_bye","reason":"replaced"}`))
+			time.AfterFunc(150*time.Millisecond, old.close)
+			pc.phones = append(pc.phones[:i:i], pc.phones[i+1:]...)
+			pc.enqueue(mustJSON(map[string]any{"t": "deck_left", "phone": old.id, "count": len(pc.phones)}))
+			break
+		}
+	}
+	p.owner, p.deckTok = pc, tok
 	pc.phones = append(pc.phones, p)
 	n := len(pc.phones)
-	p.enqueue(mustJSON(map[string]string{"t": "deck_hello", "id": p.id, "space": space}))
+	hello := map[string]string{"t": "deck_hello", "id": p.id, "space": space}
+	if fresh {
+		hello["token"] = tok
+	}
+	p.enqueue(mustJSON(hello))
 	pc.enqueue(mustJSON(map[string]any{"t": "deck_joined", "phone": p.id, "count": n}))
 	h.mu.Unlock()
 
@@ -202,8 +286,9 @@ func (h *Hub) Handler(origins []string) http.Handler {
 		if err != nil {
 			return
 		}
-		if tok := r.URL.Query().Get("deck"); tok != "" {
-			h.ServeDeck(r.Context(), conn, r.URL.Query().Get("space"), tok)
+		q := r.URL.Query()
+		if code, tok := q.Get("pair"), q.Get("deck"); code != "" || tok != "" {
+			h.ServeDeck(r.Context(), conn, q.Get("space"), strings.ToLower(code), tok)
 			return
 		}
 		h.Serve(r.Context(), conn)
