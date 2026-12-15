@@ -43,3 +43,13 @@ export function balance(pan: number): { left: number; right: number } {
   const p = Math.min(1, Math.max(-1, pan))
   return p >= 0 ? { left: 1 - p, right: 1 } : { left: 1, right: 1 + p }
 }
+
+/**
+ * What the gain in front of a StereoPannerNode must multiply by so the near ear keeps the level it has without
+ * positions. The node is equal-power (a mono voice in the middle is 0.707 in each ear), so without this a voice
+ * would drop by 3 dB when positions are switched on. With it, the middle is unchanged and the far ear is quieter.
+ */
+export function panCompensation(pan: number): number {
+  const x = (Math.min(1, Math.max(-1, pan)) + 1) / 2
+  return 1 / Math.max(Math.cos((x * Math.PI) / 2), Math.sin((x * Math.PI) / 2))
+}

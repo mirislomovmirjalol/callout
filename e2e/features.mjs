@@ -6,8 +6,8 @@
 //   one-click fix lowers the mic volume. A clean fake mic never shows it.
 // - Voice assistant (speechSynthesis stubbed): off by default and silent; on, it says joins, leaves and the mute
 //   notices one at a time with no overlap, and stale items are dropped.
-// - Voice positions: nobody is panned with 2 people; with 3 people everybody is placed within 35 % of the centre,
-//   and dragging a person saves their spot by name.
+// - Voice positions: nobody is panned with 2 people; with 3 people everybody is placed within 35 % of the centre
+//   on the placed audio path, and dragging a person saves their spot by name.
 import { chromium } from 'playwright';
 import { randomBytes } from 'node:crypto';
 
@@ -193,6 +193,57 @@ try {
     await a.page.evaluate(() => window.__callout.announce('chat', 'Bobur'));
     await sleep(1500);
     check('assistant: chat messages are not said unless switched on', (await said(a)).length === 0);
+    await b.ctx.close();
+    await a.ctx.close();
+  }
+
+  // ---------------------------------------------------------------- voice positions
+  {
+    const space = newSpace('pos');
+    const feats = { positions: true };
+    const a = await open(space, 'Anna', { features: feats });
+    const b = await open(space, 'Bobur');
+    await until(async () => (await peers(a)) === 1);
+    await sleep(1500);
+    const places = () => a.page.evaluate(() => window.__callout.placements());
+    const paths = () => a.page.evaluate(() => window.__callout.peers().map((p) => p.playout));
+    let pl = Object.values(await places());
+    check('positions: nobody is placed with 2 people', pl.length === 1 && pl.every((v) => v === null), JSON.stringify(pl));
+    check('positions: with 2 people the voice plays untouched on the native path', (await paths()).every((x) => x === 'native'), (await paths()).join(','));
+
+    const c = await open(space, 'Dilnoza');
+    await until(async () => (await peers(a)) === 2);
+    const ok = await until(async () => Object.values(await places()).length === 2 && Object.values(await places()).every((v) => v !== null), 8000);
+    pl = Object.values(await places()).filter((v) => v !== null);
+    check('positions: with 3 people everybody gets a place', ok, JSON.stringify(pl));
+    check('positions: gentle, never past 35 %', pl.length === 2 && pl.every((v) => Math.abs(v) <= 0.35 + 1e-6 && Math.abs(v) > 0.01), pl.join(','));
+    check('positions: friends sit on different sides', pl.length === 2 && Math.sign(pl[0]) !== Math.sign(pl[1]), pl.join(','));
+    const placed = await until(async () => (await paths()).every((x) => x === 'placed'), 8000);
+    check('positions: placed voices use the placed path', placed, (await paths()).join(','));
+
+    // Dragging a person in Settings saves the place under their name.
+    await a.page.getByRole('button', { name: 'Settings' }).first().click();
+    await a.page.getByRole('button', { name: /^Voice positions/ }).first().click();
+    const dot = a.page.locator('.pos-dot[data-name="Bobur"]');
+    await dot.waitFor({ state: 'visible', timeout: 5000 });
+    await sleep(800);
+    const track = await a.page.locator('.pos-track').boundingBox();
+    const box = await dot.boundingBox();
+    await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await a.page.mouse.down();
+    await a.page.mouse.move(track.x + track.width - 6, box.y + box.height / 2, { steps: 8 });
+    await a.page.mouse.up();
+    await sleep(300);
+    const saved = await a.page.evaluate(() => JSON.parse(localStorage.getItem('callout.features.v2') || '{}').positionMap);
+    check('positions: a dragged place is saved by name, limited to 35 %', saved && typeof saved.Bobur === 'number' && Math.abs(saved.Bobur - 0.35) < 0.02, JSON.stringify(saved));
+    const bobId = await a.page.evaluate(() => window.__callout.peers().find((p) => p.name === 'Bobur').id);
+    const live = (await places())[bobId];
+    check('positions: the voice follows the drag at once', live !== null && live !== undefined && Math.abs(live - 0.35) < 0.02, String(live));
+
+    // Back to 2 people: untouched again.
+    await c.ctx.close();
+    const back = await until(async () => Object.values(await places()).every((v) => v === null), 8000);
+    check('positions: when someone leaves and only 2 are left, positions switch off', back, JSON.stringify(await places()));
     await b.ctx.close();
     await a.ctx.close();
   }

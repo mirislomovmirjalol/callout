@@ -11,6 +11,7 @@ export interface MeshOptions {
   update(id: string, patch: Partial<PeerRuntime>): void
   gain(id: string): number
   boosted(id: string): boolean
+  pan(id: string): number | null
 }
 
 // Fast enough that priority ducking reacts within ~100 ms; stats still refresh every 2 s.
@@ -33,6 +34,7 @@ export class Mesh {
       update: options.update,
       gain: options.gain,
       boosted: options.boosted,
+      pan: options.pan,
     }
     // UI-only polling; throttling of this timer in a background tab is harmless.
     this.timer = window.setInterval(() => {
@@ -64,12 +66,19 @@ export class Mesh {
     link.handleSignal(data)
   }
 
-  setGain(id: string, gain: number, boost: boolean, fadeMs?: number) {
-    this.links.get(id)?.setGain(gain, boost, fadeMs)
+  setGain(id: string, gain: number, boost: boolean, fadeMs?: number, pan: number | null = null) {
+    this.links.get(id)?.setGain(gain, boost, fadeMs, pan)
   }
 
   setOutputDevice(deviceId: string) {
     this.links.forEach((link) => link.setOutputDevice(deviceId))
+  }
+
+  /** Where each connected voice sits right now (-1..1), null when it plays untouched. */
+  placements(): Record<string, number | null> {
+    const out: Record<string, number | null> = {}
+    this.links.forEach((link, id) => (out[id] = link.placement()))
+    return out
   }
 
   /** Linear 0..1 level of every connected voice, by peer id. */

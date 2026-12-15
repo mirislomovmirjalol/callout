@@ -18,6 +18,8 @@ import {
 import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { getMyColor } from './me'
 import { announce } from './assistant'
+import { featureStore } from './features-settings'
+import { layout, positionsActive } from './positions-core'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
 import {
@@ -54,6 +56,11 @@ export function getEngine(): AudioEngine | null {
 }
 
 /** Level of each remote voice right now (0..1 linear), by peer id. */
+/** Where each voice sits in the audio graph right now (test hook and the Settings strip). */
+export function getPlacements(): Record<string, number | null> {
+  return mesh?.placements() ?? {}
+}
+
 export function getRemoteLevels(): Record<string, number> {
   return mesh?.levels() ?? {}
 }
@@ -128,13 +135,21 @@ function targetGain(name: string, deafened: boolean, duck: boolean): number {
   return duck && !isPriority(name) ? base * DUCK_GAIN : base
 }
 
+/** Where each person in my channel sits (-0.35..0.35), or null when voice positions are not active (off, or fewer than 3 people). */
+function placeOf(peers: PeerView[]): Record<string, number> | null {
+  const f = featureStore.get()
+  if (!positionsActive(f.positions, peers.length, f.positionsForce)) return null
+  return layout(peers, f.positionMap)
+}
+
 function applyGains() {
   const { peers, deafened } = sessionStore.get()
   const duck = computeDuck()
   // Fade the ducking in fast and out slowly; other changes use the default short ramp.
   const fadeMs = duck === ducked ? undefined : duck ? DUCK_IN_MS : DUCK_OUT_MS
   ducked = duck
-  for (const peer of peers) mesh?.setGain(peer.id, targetGain(peer.name, deafened, duck), getVolume(peer.name) > 100, fadeMs)
+  const place = placeOf(peers)
+  for (const peer of peers) mesh?.setGain(peer.id, targetGain(peer.name, deafened, duck), getVolume(peer.name) > 100, fadeMs, place ? (place[peer.id] ?? 0) : null)
 }
 
 // ---- phone deck hooks (the logic lives in deck-host.ts) -----------------------------------
@@ -294,6 +309,7 @@ export async function joinSpace(space: string, name: string, password: string, c
       const peer = sessionStore.get().peers.find((p) => p.id === id)
       return peer ? getVolume(peer.name) > 100 : false
     },
+    pan: (id) => placeOf(sessionStore.get().peers)?.[id] ?? null,
   })
   micReady = true
   if (joinPending) {
@@ -554,6 +570,15 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
   }
   applyGains()
 }
+
+// Voice positions switched on or off, or a voice dragged somewhere else.
+let placing = featureStore.get()
+featureStore.subscribe(() => {
+  const next = featureStore.get()
+  const changed = next.positions !== placing.positions || next.positionsForce !== placing.positionsForce || next.positionMap !== placing.positionMap
+  placing = next
+  if (changed && sessionStore.get().phase === 'room') applyGains()
+})
 
 // ---- live settings -------------------------------------------------------------------------
 

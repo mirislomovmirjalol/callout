@@ -69,3 +69,16 @@ test('balance: the middle is untouched, the far ear is quieter, the near ear nev
     assert.ok(g.left <= 1 && g.right <= 1 && Math.max(g.left, g.right) === 1)
   }
 })
+
+import { panCompensation } from '../src/lib/positions-core.ts'
+
+test('panCompensation: the near ear keeps its level, the middle needs 3 dB to undo the equal-power pan', () => {
+  assert.ok(Math.abs(panCompensation(0) - Math.SQRT2) < 1e-9)
+  for (const pan of [-0.35, -0.1, 0, 0.2, 0.35]) {
+    const x = (pan + 1) / 2
+    const near = Math.max(Math.cos((x * Math.PI) / 2), Math.sin((x * Math.PI) / 2)) * panCompensation(pan)
+    const far = Math.min(Math.cos((x * Math.PI) / 2), Math.sin((x * Math.PI) / 2)) * panCompensation(pan)
+    assert.ok(Math.abs(near - 1) < 1e-9)
+    assert.ok(far <= 1 && far > 0.5)
+  }
+})

@@ -166,6 +166,7 @@ function Dot({ who, pan, dragging, onDrag, onEnd, track }: { who: Who; pan: numb
       onPointerCancel={onEnd}
     >
       <PersonCircle name={who.name} color={who.color} size={DOT - 4} />
+      <span className="pos-name">{who.name}</span>
     </div>
   )
 }
@@ -214,6 +215,7 @@ export function PositionsBody() {
       <ToggleRow icon="users" label="Voice positions" hint="Friends sit a little left or right, so you can tell who is talking" on={on} onChange={(v) => updateFeatures({ positions: v })} />
       {on && (
         <div className="va-body">
+          <p className="note warn" style={{ margin: '0 4px' }}>While it is active your friends play through the audio engine, which adds about 15 ms of delay. It is off in 1:1 calls.</p>
           <p className="note" role="status" style={{ margin: '0 4px' }} data-positions-state={active ? 'on' : 'idle'}>
             {total < POSITION_MIN_PEOPLE ? `Starts when 3 or more people are in your channel. Right now there ${total === 1 ? 'is 1' : 'are ' + total}.` : 'Active in this channel. Drag a friend to move them.'}
           </p>

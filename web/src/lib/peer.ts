@@ -13,7 +13,7 @@ export interface PeerRuntime extends LinkStats {
   jitterBufferMs: number | null
   frameMs: number | null
   bitrateKbps: number | null
-  /** Which path plays this person: native <audio> or the WebAudio boost path. */
+  /** Which path plays this person: native <audio>, the WebAudio boost path, or the placed (voice positions) path. */
   playout: Playout | null
 }
 
@@ -27,6 +27,8 @@ export interface LinkEnv {
   gain(id: string): number
   /** The person's volume setting is above 100 %, so they play through the WebAudio boost path. */
   boosted(id: string): boolean
+  /** Where the voice sits (-1..1) while voice positions are active, else null. */
+  pan(id: string): number | null
 }
 
 const MAX_RESTARTS = 3
@@ -89,8 +91,12 @@ export class PeerLink {
     })
   }
 
-  setGain(gain: number, boost: boolean, fadeMs?: number) {
-    this.audio?.setLevel(gain, boost, fadeMs)
+  setGain(gain: number, boost: boolean, fadeMs?: number, pan: number | null = null) {
+    this.audio?.setLevel(gain, boost, fadeMs, pan)
+  }
+
+  placement(): number | null {
+    return this.audio?.placement() ?? null
   }
 
   setOutputDevice(deviceId: string) {
@@ -168,7 +174,7 @@ export class PeerLink {
       if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0
       const stream = event.streams[0] ?? new MediaStream([event.track])
       this.audio?.destroy()
-      this.audio = new RemoteAudio(this.env.ctx, stream, this.env.gain(this.id), this.env.boosted(this.id))
+      this.audio = new RemoteAudio(this.env.ctx, stream, this.env.gain(this.id), this.env.boosted(this.id), this.env.pan(this.id))
     }
     pc.onicecandidate = (event) => {
       if (this.pc !== pc || !event.candidate) return

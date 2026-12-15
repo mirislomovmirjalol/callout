@@ -1,3 +1,4 @@
+import { panCompensation } from './positions-core'
 import { settingsStore } from './settings'
 
 /**
@@ -7,8 +8,10 @@ import { settingsStore } from './settings'
  *         element.volume for 0..100 %. Lowest latency: no WebAudio render quantum or output buffer in between.
  * boost   Only above 100 %: the element is muted and the sound goes MediaStreamSource -> GainNode -> destination
  *         so it can be amplified. WebAudio adds its own output latency, so the UI labels this "Boost adds latency".
+ * placed  Voice positions are on: the same graph with a StereoPannerNode after the gain, at any volume. A voice
+ *         sits slightly left or right (at most 35 %); it is only used while positions are active.
  */
-export type Playout = 'native' | 'boost'
+export type Playout = 'native' | 'boost' | 'placed'
 
 /**
  * Assumed output latency of Chrome's own audio device module on the native path, in ms. It cannot be read
@@ -25,6 +28,10 @@ export class RemoteAudio {
   private readonly stream: MediaStream
   private source: MediaStreamAudioSourceNode | null = null
   private gain: GainNode | null = null
+  private panner: StereoPannerNode | null = null
+  /** Level asked for (0..2) and place (-1..1) while on the graph path; the node gain is level times the pan compensation. */
+  private amp = 1
+  private pan = 0
   private mode: Playout = 'native'
   /** Current native element volume, 0..1 (what the ramp is moving). */
   private level = 1
@@ -33,7 +40,7 @@ export class RemoteAudio {
     void this.element.play().then(() => this.removeRetry(), () => undefined)
   }
 
-  constructor(ctx: AudioContext, stream: MediaStream, initialGain: number, boost: boolean) {
+  constructor(ctx: AudioContext, stream: MediaStream, initialGain: number, boost: boolean, pan: number | null = null) {
     this.ctx = ctx
     this.stream = stream
     this.element = document.createElement('audio')
@@ -46,7 +53,7 @@ export class RemoteAudio {
     const outputId = settingsStore.get().outputId
     if (outputId) void this.setOutputDevice(outputId)
 
-    if (boost) this.enterBoost(initialGain)
+    if (boost || pan !== null) this.enterGraph(initialGain, 45, boost, pan)
     else this.apply(Math.min(1, Math.max(0, initialGain)))
 
     void this.element.play().catch(() => {
@@ -60,6 +67,11 @@ export class RemoteAudio {
     return this.mode
   }
 
+  /** Where this voice sits right now (-1..1), or null when it is not on the placed path. */
+  placement(): number | null {
+    return this.panner ? this.panner.pan.value : null
+  }
+
   /** Output latency of this path in ms, or null when the WebAudio context's own figure applies (boost). */
   outputLatencyMs(): number | null {
     return this.mode === 'native' ? NATIVE_OUTPUT_MS : null
@@ -67,13 +79,15 @@ export class RemoteAudio {
 
   /**
    * `gain` is 0..2 (0..200 %). `boost` says the person's volume setting is above 100 %: the path follows the
-   * setting, not the momentary gain, so priority ducking never flips paths. `fadeMs` is the time to settle.
+   * setting, not the momentary gain, so priority ducking never flips paths. `pan` is the place (-1..1) while
+   * voice positions are active, else null. `fadeMs` is the time to settle.
    */
-  setLevel(gain: number, boost: boolean, fadeMs = 45) {
+  setLevel(gain: number, boost: boolean, fadeMs = 45, pan: number | null = null) {
     const clamped = Math.min(2, Math.max(0, gain))
-    if (boost && this.mode === 'native') this.enterBoost(clamped, fadeMs)
-    else if (!boost && this.mode === 'boost') this.leaveBoost(Math.min(1, clamped), fadeMs)
-    else if (this.mode === 'boost') this.gain?.gain.setTargetAtTime(clamped, this.ctx.currentTime, fadeMs / 3000)
+    const graph = boost || pan !== null
+    if (graph && this.mode === 'native') this.enterGraph(clamped, fadeMs, boost, pan)
+    else if (!graph && this.mode !== 'native') this.leaveGraph(Math.min(1, clamped), fadeMs)
+    else if (this.mode !== 'native') this.setGraph(clamped, fadeMs, boost, pan)
     else this.rampTo(Math.min(1, clamped), fadeMs)
   }
 
@@ -96,8 +110,8 @@ export class RemoteAudio {
   private apply(volume: number) {
     this.level = volume
     this.element.volume = volume
-    // A silent element is muted outright (deafen, mute for me). In boost mode it stays muted regardless.
-    this.element.muted = this.mode === 'boost' || volume <= 0
+    // A silent element is muted outright (deafen, mute for me). On the graph path it stays muted regardless.
+    this.element.muted = this.mode !== 'native' || volume <= 0
   }
 
   /** Linear volume ramp on a timer. Time-based, so a throttled timer lands late but never wrong. */
@@ -116,25 +130,66 @@ export class RemoteAudio {
     }, 10)
   }
 
-  // ---- boost path -------------------------------------------------------------
+  // ---- graph path (boost and positions) ----------------------------------------
 
-  private enterBoost(target: number, fadeMs = 45) {
+  private enterGraph(target: number, fadeMs: number, boost: boolean, pan: number | null) {
     window.clearInterval(this.ramp)
-    this.mode = 'boost'
+    this.mode = boost ? 'boost' : 'placed'
     const gain = this.ctx.createGain()
-    gain.gain.value = this.level // continue from what was audible
+    // One channel in: the panner then places a mono voice the same way for every browser.
+    gain.channelCount = 1
+    gain.channelCountMode = 'explicit'
+    const place = pan ?? 0
+    gain.gain.value = this.level * (pan === null ? 1 : panCompensation(place)) // continue from what was audible
     const source = this.ctx.createMediaStreamSource(this.stream)
     source.connect(gain)
-    gain.connect(this.ctx.destination)
+    if (pan !== null) {
+      const panner = this.ctx.createStereoPanner()
+      panner.pan.value = place
+      gain.connect(panner)
+      panner.connect(this.ctx.destination)
+      this.panner = panner
+    } else {
+      gain.connect(this.ctx.destination)
+    }
     this.source = source
     this.gain = gain
-    gain.gain.setTargetAtTime(target, this.ctx.currentTime, fadeMs / 3000)
+    this.amp = target
+    this.pan = place
     this.element.muted = true
+    this.setGraph(target, fadeMs, boost, pan)
   }
 
-  private leaveBoost(target: number, fadeMs: number) {
+  /** Move level and place of a voice that is already on the graph. */
+  private setGraph(target: number, fadeMs: number, boost: boolean, pan: number | null) {
+    const gain = this.gain
+    if (!gain) return
+    this.mode = boost ? 'boost' : 'placed'
+    const place = pan ?? 0
+    // Positions switched on or off for a voice that stays here (boost): rewire the panner.
+    if (pan !== null && !this.panner) {
+      const panner = this.ctx.createStereoPanner()
+      panner.pan.value = place
+      gain.disconnect()
+      gain.connect(panner)
+      panner.connect(this.ctx.destination)
+      this.panner = panner
+    } else if (pan === null && this.panner) {
+      gain.disconnect()
+      this.panner.disconnect()
+      this.panner = null
+      gain.connect(this.ctx.destination)
+    }
+    this.amp = target
+    this.pan = place
+    const k = fadeMs / 3000
+    gain.gain.setTargetAtTime(target * (pan === null ? 1 : panCompensation(place)), this.ctx.currentTime, k)
+    this.panner?.pan.setTargetAtTime(place, this.ctx.currentTime, Math.max(k, 0.015))
+  }
+
+  private leaveGraph(target: number, fadeMs: number) {
     window.clearInterval(this.ramp)
-    const heard = Math.min(1, this.gain?.gain.value ?? 1)
+    const heard = Math.min(1, this.amp)
     this.dropNodes()
     this.mode = 'native'
     this.apply(heard)
@@ -144,7 +199,8 @@ export class RemoteAudio {
   private dropNodes() {
     this.source?.disconnect()
     this.gain?.disconnect()
-    this.source = this.gain = null
+    this.panner?.disconnect()
+    this.source = this.gain = this.panner = null
   }
 
   private removeRetry() {
