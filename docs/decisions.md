@@ -1,0 +1,99 @@
+# Decisions
+
+What we chose, why, and what it costs us. If you want to change one of these, check first
+whether its reason still holds.
+
+## Product
+
+### Run in the browser
+
+- **Why:** club PCs do not let you install programs, and a link is the easiest way to invite someone.
+- **Cost:** slightly more delay than a native app, and no push-to-talk inside a game without a helper.
+- **Instead of:** a desktop app. It could be faster, but would not run where we need it.
+
+### No accounts
+
+- **Why:** the users are a few friends who know each other. A link and a nickname are enough, and a space can have a password.
+- **Cost:** nothing proves who someone is, and volume settings are tied to the nickname.
+
+### Voice activation by default, push-to-talk optional
+
+- **Why:** voice activation works on any PC. Push-to-talk in a game needs the helper, which a club may block.
+- **Cost:** the gate has to be set well, which is why Club check is part of the first setup.
+
+### Show the delay and the route
+
+- **Why:** "it feels slow" cannot be fixed, but "58 ms in the buffer" can. A screenshot of these numbers is how we found our biggest delay problem.
+- **Cost:** it is an estimate. It cannot include the other person's microphone and processing.
+
+### The overlay is a browser window, not part of the game
+
+- **Why:** drawing inside the game means injecting code into it, which is an anti-cheat risk. A browser cannot do it anyway.
+- **Cost:** CS2 must run in Fullscreen Windowed mode, and it needs Chrome or Edge on a computer.
+
+## Network
+
+### Voice goes directly between players
+
+- **Why:** it is the shortest path, and the host does not need a fast connection or a rented server.
+- **Cost:** you send your voice once to each person in the channel. That is fine for 10 people but not for 50, which is why channels are limited to 10.
+- **Instead of:** a central voice server, which would add a stop on the way and need good hosting.
+
+### The host's own computer is the server
+
+- **Why:** we had no rented server. Since no voice passes through it, an ordinary computer is enough.
+- **Cost:** it must stay on, or nobody new can join.
+
+### A Cloudflare tunnel provides the link
+
+- **Why:** browsers allow the microphone only on secure (HTTPS) pages. The tunnel gives us that for free, without router setup.
+- **Cost:** the free address changes on every restart.
+
+### The person who enters a channel starts the connections
+
+- **Why:** if both sides could start, they might call each other at the same moment and clash. One clear rule avoids that.
+
+## Sound
+
+### AI noise filter (RNNoise) by default
+
+- **Why:** it runs on the player's own device and adds about 19 ms. The stronger option, Max (GTCRN), adds about 32 ms.
+- **Cost:** 19 ms is still a lot. Browser and Off add no delay of ours, so players can choose those.
+- **May change:** one test showed Max removing far more keyboard noise. See [problem 6](problems.md#6-noise-filters-sound-the-same).
+
+### Our own voice gate
+
+- **Why:** callouts are short, like "flash!", so the first syllable must not be cut. The gate looks 5 ms ahead and opens in about 2 ms. It runs on the browser's audio thread, so it keeps working when the tab is in the background.
+- **Cost:** 5 ms of delay. "Instant gate" in settings removes it, but may clip the start of a word.
+
+### Browser automatic gain off, our own mic volume on
+
+- **Why:** the browser raises every voice it hears, including your neighbors'. Ours learns only from your speech while the gate is open.
+- **Cost:** it needs a few seconds of speech to settle.
+
+### Volume above 100% uses a slower path
+
+- **Why:** the browser's direct playback cannot go above 100%. Only boosted people pay the extra delay, not everyone.
+- **Cost:** boosting adds delay, and the app says so. It is better if the quiet person raises their mic volume.
+
+## Code
+
+### Go for the server
+
+- **Why:** it compiles to one file for Mac and Windows, with the web app inside it. Hosting means running that file.
+- **Instead of:** Rust, which would take longer for no real gain here, and Zig, which had no usable WebRTC library when we compared them.
+
+### Nothing is stored on the server
+
+- **Why:** spaces are temporary, so there is no database to run and no personal data to protect. The server does print nicknames and space names in its log.
+- **Cost:** restarting the server clears custom channels and passwords.
+
+### Call state lives outside React
+
+- **Why:** mic levels change many times a second. Keeping them in small stores lets a meter move without redrawing the page.
+- **Cost:** you need to know the stores. Start with `session.ts` and `session-state.ts`.
+
+### Tests use real browsers
+
+- **Why:** most failures happen between browsers, where unit tests cannot see them. The tests open several headless browsers and check that audio arrives.
+- **Cost:** they use a generated tone on one computer, so real microphones, Windows audio and separate networks still need testing by hand.
