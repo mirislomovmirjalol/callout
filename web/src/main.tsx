@@ -2,7 +2,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './lib/theme'
+import { installKeyboard } from './lib/keyboard'
 import App from './App.tsx'
+
+installKeyboard()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

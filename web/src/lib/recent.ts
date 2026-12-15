@@ -79,6 +79,12 @@ export function addRecent(space: string, name: string, look?: RoomLook) {
 /** A colour for a room about to be saved: the wanted one, or the next free one. */
 export const freeRoomColor = (want: ObjectColor): ObjectColor => freeColor(want, store.get().list)
 
+/** The look of a room right now (for the phone page): the saved one, else the hashed one. */
+export function getRoomLook(space: string): RoomLook {
+  const saved = store.get().list.find((r) => r.space === space)
+  return saved ? { color: saved.color, glyph: saved.glyph } : roomLook(space)
+}
+
 /** The look of a room: the saved one, else the hashed one. */
 export function useRoomLook(space: string): RoomLook {
   const color = useStore(store, (s) => s.list.find((r) => r.space === space)?.color)

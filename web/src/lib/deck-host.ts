@@ -12,7 +12,9 @@ import {
   type DeckMode,
   type DeckState,
 } from './deck-protocol'
+import type { ObjectColor } from './identity'
 import { noticeStore, pushNotice } from './notices'
+import { getRoomLook } from './recent'
 import type { ChatMessage, ServerMessage } from './protocol'
 import {
   levelStore,
@@ -189,7 +191,8 @@ export function buildState(): DeckState {
     cues: set.cues,
     socket: s.socket,
     ping: s.serverPing,
-    sounds: SOUNDS.map((x) => ({ id: x.id, label: x.label })),
+    sounds: SOUNDS.map((x) => ({ id: x.id, label: x.label, color: x.color as ObjectColor })),
+    look: getRoomLook(s.space),
     notices: noticeStore.get().list.slice(-12),
   }
 }

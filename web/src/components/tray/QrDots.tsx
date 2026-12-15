@@ -1,13 +1,27 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { makeQrModules } from '@/lib/qr'
+import { useEffect, useRef, useState } from 'react'
+import type { QrModules } from '@/lib/qr'
 import { reducedMotion } from '@/lib/spring'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
 const inFinder = (x: number, y: number, n: number) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7)
 
 /** A QR code drawn with round dots. Clicking sends a ripple through it; opening sends a wave in. Always dark on white. */
-export function QrDots({ text, color, label, intro }: { text: string; color: string; label: string; intro?: boolean }) {
-  const qr = useMemo(() => makeQrModules(text), [text])
+export function QrDots(props: { text: string; color: string; label: string; intro?: boolean }) {
+  // The encoder is 20 kB and only the Invite and Phone steps want it, so it loads when one of them opens.
+  const [qr, setQr] = useState<QrModules | null>(null)
+  const { text } = props
+  useEffect(() => {
+    let live = true
+    void import('@/lib/qr').then((m) => live && setQr(m.makeQrModules(text)))
+    return () => {
+      live = false
+    }
+  }, [text])
+  if (!qr) return <div className="qr" style={{ aspectRatio: '1', padding: 0 }} aria-hidden="true" />
+  return <QrView qr={qr} {...props} />
+}
+
+function QrView({ qr, color, label, intro }: { qr: QrModules; color: string; label: string; intro?: boolean }) {
   const svg = useRef<SVGSVGElement>(null)
   const n = qr.size
   const dots: Array<[number, number]> = []

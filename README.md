@@ -125,6 +125,7 @@ docs/         How it works
 |---|---|
 | [Product overview](docs/product.md) | Who Callout is for and what it does |
 | [Main problems](docs/problems.md) | What was hard and what is still open |
+| [To do](docs/todo.md) | Unfinished and paused work |
 | [Decisions](docs/decisions.md) | What we chose and why |
 | [Architecture](docs/architecture.md) | How the code is organized; start here to change it |
 | [Signaling protocol](docs/protocol.md) | Messages between the browser and the server |

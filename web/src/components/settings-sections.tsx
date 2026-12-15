@@ -326,6 +326,7 @@ export function OutputSection() {
 
 export function SoundsSection() {
   const cues = useSetting('cues')
+  const haptics = useSetting('haptics')
   const volume = useSetting('cueVolume')
   const soundVolume = useSetting('soundVolume')
   return (
@@ -337,6 +338,13 @@ export function SoundsSection() {
           description="Soft tones for join, leave, move, mute, deafen and push to talk."
           checked={cues}
           onChange={(checked) => updateSettings({ cues: checked })}
+        />
+        <ToggleRow
+          id="haptics"
+          title="Haptics"
+          description="A short tap on your phone for presses, tabs, sounds and sent messages."
+          checked={haptics}
+          onChange={(checked) => updateSettings({ haptics: checked })}
         />
       </Group>
       <div className="sgroup">

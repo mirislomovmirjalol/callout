@@ -12,6 +12,7 @@ import { useSetting, type TransmitMode } from '@/lib/settings'
 import { useStore } from '@/lib/store'
 import { navigate } from '@/lib/router'
 import { useRenderProbe } from '@/lib/ui-store'
+import { tap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 let lastTip = 0
@@ -114,9 +115,16 @@ export function Dock(): ReactNode {
           pressed={muted}
           off={micOff}
           live={transmitting && !micOff}
-          onClick={toggleMute}
+          onClick={() => {
+            tap()
+            toggleMute()
+          }}
         />
-        <DockButton icon={deafened ? 'headphonesoff' : 'headphones'} label={deafened ? 'Undeafen' : 'Deafen'} hotkey="D" pressed={deafened} off={deafened} onClick={toggleDeafen} />
+        <DockButton icon={deafened ? 'headphonesoff' : 'headphones'} label={deafened ? 'Undeafen' : 'Deafen'} hotkey="D" pressed={deafened} off={deafened} onClick={() => {
+            tap()
+            toggleDeafen()
+          }}
+        />
         <TalkChip mode={mode} transmitting={transmitting} muted={micOff} />
         <DockButton icon="sound" label="Soundboard" hotkey="S" onClick={() => tray.toggle('sounds')} />
         <DockButton icon="chat" label="Chat" hotkey="C" count={unread} onClick={toggleChat} />

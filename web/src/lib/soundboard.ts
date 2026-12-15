@@ -22,7 +22,7 @@ const URLS: Record<string, string> = {
 }
 
 /** The one list of clips: shared/sounds/sounds.json (ids, names and order), also read by the phone page and the desktop app. */
-export const SOUNDS = list.map(({ id, label }) => ({ id: id as SoundId, label, url: URLS[id] }))
+export const SOUNDS = list.map(({ id, label, color }) => ({ id: id as SoundId, label, color, url: URLS[id] }))
 
 export type SoundId = 'airhorn' | 'rimshot' | 'sad-trombone' | 'ding' | 'buzzer' | 'crickets' | 'fanfare' | 'boing'
 

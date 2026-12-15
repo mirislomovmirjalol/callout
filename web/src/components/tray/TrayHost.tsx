@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { OPEN, RESIZE, Spring, clamp, lerp, reducedMotion } from '@/lib/spring'
 import type { StepDef } from './step-types'
+import { keyboardInset, visibleHeight } from '@/lib/keyboard'
 import { registerTray, trayState, type CloseOptions, type OpenOptions, type StepName, type StepParams } from './tray-store'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
@@ -18,7 +19,11 @@ let STEPS: Steps | null = null
 let loading: Promise<Steps> | null = null
 /** The step bodies pull in the call code, so they load on first use (or when the page is idle). */
 export function loadSteps(): Promise<Steps> {
-  loading ??= import('./steps').then((m) => (STEPS = m.STEPS))
+  loading ??= import('./steps').then((m) => {
+    // The settings pages are their own chunk: fetch them a little later, off the critical path.
+    window.setTimeout(m.warmSettings, 2500)
+    return (STEPS = m.STEPS)
+  })
   return loading
 }
 
@@ -57,6 +62,10 @@ export function TrayHost() {
     cur: null as Entry | null,
     y: 0,
     Y0: 600,
+    /** The close animations (tray and scrim), running on the compositor. */
+    closeAnims: [] as Animation[],
+    /** Where an interrupted close was when the tray was opened again: the open spring starts from here. */
+    resume: null as { y: number; v: number } | null,
   })
   const springs = useRef<{ ys: Spring; hs: Spring; bk: Spring } | null>(null)
   if (!springs.current) {
@@ -103,7 +112,7 @@ export function TrayHost() {
     b.setAttribute('y2', String(lerp(19.5, 15, t)))
   }
 
-  const maxH = () => Math.max(240, window.innerHeight - tbPx() - 24 - 54)
+  const maxH = () => Math.max(240, visibleHeight() - tbPx() - 24 - 54)
   const measure = (key: number) => {
     const pane = panes.current.get(key)
     if (!pane) return 0
@@ -182,12 +191,15 @@ export function TrayHost() {
         ctl.current.go(name, params, true)
         return
       }
+      // Opened again while it was closing: carry on from where it is, with its speed, instead of starting over.
+      if (st.closing) st.resume = interruptClose()
       st.pop = !!(opts.anchor && isDesktop())
       st.anchor = opts.anchor ?? null
       st.trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
       st.closing = false
       st.open = true
       st.fresh = true
+      if (el.current) el.current.style.display = ''
       const e: Entry = { key: ++st.key, name, params }
       st.stack = [e]
       st.cur = e
@@ -227,10 +239,16 @@ export function TrayHost() {
       const st = s.current
       if (!st.open || st.closing) return
       st.closing = true
+      const e = el.current
+      const sc = scrim.current
       const done = () => {
+        // Hide it for real before anything else: React only commits the new state a moment later, and a frame
+        // painted in between would show the tray back in its open place.
+        if (e) e.style.display = 'none'
+        st.closeAnims.forEach((a) => a.cancel())
+        st.closeAnims = []
         st.open = false
         st.closing = false
-        const e = el.current
         if (e) {
           e.style.transform = ''
           e.style.opacity = ''
@@ -238,9 +256,9 @@ export function TrayHost() {
           e.style.top = ''
           e.style.transformOrigin = ''
         }
-        if (scrim.current) {
-          scrim.current.style.opacity = '0'
-          scrim.current.style.pointerEvents = 'none'
+        if (sc) {
+          sc.style.opacity = '0'
+          sc.style.pointerEvents = 'none'
         }
         ys.stop()
         setShown(false)
@@ -254,18 +272,52 @@ export function TrayHost() {
         o.done?.()
       }
       ys.stop()
-      if (o.instant || reducedMotion()) return done()
-      const y0 = st.y
-      const t0 = performance.now()
-      const run = (now: number) => {
-        const t = clamp((now - t0) / 140, 0, 1)
-        paintY(lerp(y0, st.Y0, t * t)) // the one ease-in: it is leaving the screen
-        if (t < 1) requestAnimationFrame(run)
-        else done()
-      }
-      requestAnimationFrame(run)
+      if (!e || !sc || o.instant) return done()
+      // 140 ms, accelerating (the one ease-in: it is leaving the screen). Transform and opacity only, handed to
+      // the compositor, so a busy main thread cannot make it stutter. Unmounts after it ends.
+      const rm = reducedMotion()
+      const dur = rm ? 100 : 140
+      const p0 = st.pop ? clamp(1 - st.y, 0, 1) : clamp(1 - st.y / st.Y0, 0, 1)
+      const keys: Keyframe[] = st.pop
+        ? [
+            { transform: rm ? 'none' : `scale(${0.88 + 0.12 * p0})`, opacity: p0 },
+            { transform: rm ? 'none' : 'scale(.88)', opacity: 0 },
+          ]
+        : rm
+          ? [{ opacity: p0 }, { opacity: 0 }]
+          : [{ transform: `translateY(${st.y}px)` }, { transform: `translateY(${st.Y0}px)` }]
+      const main = e.animate(keys, { duration: dur, easing: 'cubic-bezier(.11,0,.5,0)', fill: 'forwards' })
+      st.closeAnims = [main]
+      if (!st.pop) st.closeAnims.push(sc.animate([{ opacity: p0 }, { opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.5,1,.89,1)', fill: 'forwards' }))
+      main.onfinish = done
     },
   })
+
+  /** Stop a close that is under way and report where the tray is and how fast it is moving. */
+  function interruptClose(): { y: number; v: number } {
+    const st = s.current
+    const e = el.current
+    const main = st.closeAnims[0]
+    const read = () => {
+      if (!e) return st.pop ? 1 : st.Y0
+      const cs = getComputedStyle(e)
+      if (reducedMotion()) return (st.pop ? 1 : st.Y0) * (1 - Number(cs.opacity))
+      const m = new DOMMatrix(cs.transform)
+      return st.pop ? 1 - clamp((m.a - 0.88) / 0.12, 0, 1) : m.m42
+    }
+    const y = read()
+    let v = 0
+    if (main && typeof main.currentTime === 'number') {
+      const t = main.currentTime
+      main.currentTime = Math.min(140, t + 6)
+      v = (read() - y) / 0.006
+      main.currentTime = t
+    }
+    st.closeAnims.forEach((a) => a.cancel())
+    st.closeAnims = []
+    st.closing = false
+    return { y, v }
+  }
 
   useEffect(() => {
     const c = ctl.current
@@ -305,7 +357,7 @@ export function TrayHost() {
       bk.set(0)
       paintIcon(0)
       closeBtn.current?.setAttribute('aria-label', 'Close')
-      st.Y0 = e.offsetHeight + tbPx() + 8
+      st.Y0 = e.offsetHeight + tbPx() + 8 + keyboardInset()
       ys.eps = 0.05
       if (st.pop && st.anchor) {
         if (place(st.anchor, h)) {
@@ -320,11 +372,14 @@ export function TrayHost() {
           e.style.top = ''
           e.style.transformOrigin = ''
           hs.set(measure(cur.key))
-          st.Y0 = e.offsetHeight + tbPx() + 8
+          st.Y0 = e.offsetHeight + tbPx() + 8 + keyboardInset()
         }
       }
       if (scrim.current) scrim.current.style.pointerEvents = 'auto'
-      ys.set(st.Y0)
+      const from = st.resume
+      st.resume = null
+      ys.set(from ? Math.min(from.y, st.Y0) : st.Y0)
+      if (from) ys.v = from.v
       void ys.to(0)
     } else {
       const next = panes.current.get(cur.key)
@@ -374,7 +429,12 @@ export function TrayHost() {
   useEffect(() => {
     const onResize = () => s.current.open && refit()
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    // The keyboard changes the visible height without resizing the window.
+    window.visualViewport?.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('resize', onResize)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

@@ -3,7 +3,7 @@ import { ChatBody } from '@/components/ChatPanel'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { HeaderPreview } from '@/components/RoomPreview'
-import { SETTINGS_STEPS } from '@/components/tray/settings-steps'
+import { SETTINGS_STEPS, warmSettings } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, type StepName } from '@/components/tray/tray-store'
@@ -16,8 +16,9 @@ import { finalizeSpace, sanitizeSpace, SPACE_RE } from '@/lib/router'
 import { captureCard } from '@/lib/travel'
 import { createChannel, moveToChannel, sendSound, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { setVolume, updateSettings, useSetting } from '@/lib/settings'
-import { SOUNDS, type SoundId } from '@/lib/soundboard'
+import { SOUNDS } from '@/lib/soundboard'
 import { ROUTE_LABEL } from '@/lib/stats'
+import { tap } from '@/lib/haptics'
 import { reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
 import { sameFields, useSelect } from '@/lib/ui-store'
@@ -149,17 +150,6 @@ function PeerStatsBody({ id }: { id: string }) {
 
 /* ------------------------------------------------------------------ sounds */
 
-const SOUND_LOOK: Record<SoundId, string> = {
-  airhorn: 'orange',
-  rimshot: 'violet',
-  'sad-trombone': 'graphite',
-  ding: 'gold',
-  buzzer: 'red',
-  crickets: 'teal',
-  fanfare: 'pink',
-  boing: 'green',
-}
-
 function ripple(tile: HTMLElement, x?: number, y?: number) {
   if (reducedMotion()) return
   const r = tile.getBoundingClientRect()
@@ -179,18 +169,19 @@ function SoundsBody() {
     <div>
       <p className="note" style={{ margin: '-4px 4px 12px' }}>Plays for everyone in your channel.</p>
       <div className="stiles">
-        {SOUNDS.map(({ id, label }) => (
+        {SOUNDS.map(({ id, label, color }) => (
           <button
             key={id}
             type="button"
             className="stile"
             aria-label={label}
             onClick={(e) => {
+              tap()
               ripple(e.currentTarget, e.clientX || undefined, e.clientY || undefined)
               sendSound(id)
             }}
           >
-            <span className="sdot" style={{ background: colorVar(SOUND_LOOK[id] as never) }}>
+            <span className="sdot" style={{ background: colorVar(color as ObjectColor) }}>
               <Icon name={id as never} size={15} stroke={2} />
             </span>
             <span>{label}</span>
@@ -445,3 +436,5 @@ export const STEPS: Record<StepName, StepDef> = {
   ...SETTINGS_STEPS,
 }
 
+
+export { warmSettings }
