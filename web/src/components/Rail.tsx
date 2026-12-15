@@ -10,6 +10,7 @@ import { navigate, useRoute } from '@/lib/router'
 import { sessionStore } from '@/lib/session-state'
 import { settingsStore, useSetting } from '@/lib/settings'
 import { RESIZE, Spring, reducedMotion } from '@/lib/spring'
+import { captureCard } from '@/lib/travel'
 import { useStore } from '@/lib/store'
 
 const ME_COLOR = 1
@@ -51,6 +52,8 @@ export function Rail() {
       navigate('/')
       return
     }
+    const card = document.querySelector<HTMLElement>(`.pg-home .rcard[data-space="${CSS.escape(space)}"]`)
+    if (card) captureCard(card, space, 'home', true)
     leaveSession()
     enterSpace(space)
   }

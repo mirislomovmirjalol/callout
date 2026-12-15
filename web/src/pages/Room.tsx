@@ -19,6 +19,16 @@ import { useStore } from '@/lib/store'
 import { takeTravel, flyIn } from '@/lib/travel'
 import { sameFields, sameList, useRenderProbe, useSelect } from '@/lib/ui-store'
 
+/** Keyboard actions change instantly, with no motion (the dock buttons and circles skip their transitions for a moment). */
+function instantly(action: () => void) {
+  return () => {
+    const root = document.documentElement
+    root.dataset.kb = ''
+    action()
+    requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.kb))
+  }
+}
+
 /** Circle size: 84 on a phone, 96 in between, 112 on desktop (matches --ps). */
 function usePs() {
   const phone = useMediaQuery('(max-width: 640px)')
@@ -230,8 +240,8 @@ export function Room() {
 
   useHotkeys(
     {
-      m: toggleMute,
-      d: toggleDeafen,
+      m: instantly(toggleMute),
+      d: instantly(toggleDeafen),
       t: focusChat,
       c: () => document.querySelector<HTMLElement>('.dbtn[aria-label="Chat"]')?.click(),
       s: () => tray.toggle('sounds'),

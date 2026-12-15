@@ -1,22 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { PersonCircle } from '@/components/PersonCircle'
 import { chatStore } from '@/lib/chat'
-import { noticeStore, type Notice } from '@/lib/notices'
+import { noticeStore, noticeWho as whoOf, type Notice } from '@/lib/notices'
 import { reducedMotion } from '@/lib/spring'
 
 const SHOW_MS = 3000
 const SHOW_ERROR_MS = 5000
 const MAX_SHOWN = 3
 const OUT = 'cubic-bezier(.23,1,.32,1)'
-
-/** Who a notice is about: "Malika joined", "Malika: hi", "You played Airhorn". */
-function whoOf(n: Notice): string | null {
-  if (n.kind === 'join') return n.text.replace(/ joined$/, '')
-  if (n.kind === 'leave') return n.text.replace(/ left$/, '')
-  if (n.kind === 'chat') return n.text.split(': ')[0]
-  if (n.kind === 'sound') return n.text.split(' played ')[0]
-  return null
-}
 
 function NoticePill({ n, onGone }: { n: Notice; onGone: () => void }) {
   const el = useRef<HTMLDivElement>(null)

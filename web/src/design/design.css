@@ -483,3 +483,15 @@ button.row-in:active { background: var(--tile-p); }
 .lm i { display: block; height: 100%; transform-origin: left; background: var(--green); border-radius: 4px; transition: transform 100ms linear; }
 .lm .tick { position: absolute; top: -4px; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; background: var(--text); }
 .kbd { font: 600 12px var(--font-sans); min-width: 24px; height: 24px; padding: 0 8px; border-radius: 8px; background: var(--tile-p); display: inline-grid; place-items: center; color: var(--text); }
+
+/* ---------- overlay (the browser's always-on-top window) ---------- */
+.ov { height: 100%; background: var(--tray); color: #fff; padding: 12px; overflow: hidden; user-select: none; }
+.ov-list { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.ov-pill { display: flex; align-items: center; gap: 8px; height: 36px; max-width: 100%; padding: 0 14px 0 4px; border-radius: 18px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; font-weight: 600; animation: ovin 160ms ease-out; }
+.ov-pill > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-pill.quiet { font-weight: 500; opacity: .6; }
+.ov-pill.note { height: 32px; padding: 0 12px; font-weight: 500; animation: ovin 160ms ease-out, ovout 300ms ease-in 4.7s forwards; }
+.ov-pill.note:has(.pc) { padding-left: 4px; }
+.ov-pill.note .alert { width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex: none; }
+@keyframes ovin { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes ovout { to { opacity: 0; } }

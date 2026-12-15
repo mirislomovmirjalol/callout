@@ -1,78 +1,67 @@
-import { useEffect, useRef } from 'react'
-import { personColor } from '@/lib/person'
-import { cn } from '@/lib/utils'
-import { levelOf, useHudModel, useRecentNotices } from './model'
+import { useMemo } from 'react'
+import { PersonCircle } from '@/components/PersonCircle'
+import { fromDb, type Level } from '@/lib/level'
+import { noticeWho } from '@/lib/notices'
+import { levelStore, sessionStore } from '@/lib/session-state'
+import { useHudModel, useRecentNotices, type HudPerson } from './model'
 
-// The overlay is a separate document, so it uses plain markup and CSS only: no Motion, no portals.
-// A talking person is a bar in their colour whose width follows their voice, like a roster row.
+// The overlay is a separate document with the app's stylesheet. Only people talking right now are listed, as a
+// small circle with its ring and their name on a dark pill. Notices sit under them in the same pill. Quiet: nothing.
 
-const FRAME_MS = 50
-const PAD_PX = 14
+function useLevelOf(id: string): Level {
+  return useMemo(
+    () => ({
+      get: () => {
+        const s = sessionStore.get()
+        if (id === (s.selfId ?? 'me')) return fromDb(levelStore.get().level)
+        return s.peers.find((p) => p.id === id)?.level ?? 0
+      },
+      on: (_event: 'change', listener: () => void) => {
+        const offs = [levelStore.subscribe(listener), sessionStore.subscribe(listener)]
+        return () => offs.forEach((off) => off())
+      },
+    }),
+    [id],
+  )
+}
+
+function Row({ p }: { p: HudPerson }) {
+  const level = useLevelOf(p.id)
+  return (
+    <li className={`ov-pill${p.speaking ? '' : ' quiet'}`}>
+      <PersonCircle name={p.name} color={p.color} size={28} live={p.speaking} level={level} className="thin" dim={p.silenced && !p.speaking} />
+      <span>{p.name}</span>
+    </li>
+  )
+}
 
 export function Hud({ win }: { win: Window }) {
   const model = useHudModel()
   const notices = useRecentNotices(win)
-  const list = useRef<HTMLUListElement>(null)
-
-  useEffect(() => {
-    const timer = win.setInterval(() => {
-      list.current?.querySelectorAll<HTMLElement>('[data-id]').forEach((row) => {
-        const fill = row.querySelector<HTMLElement>('[data-fill]')
-        const name = row.querySelector<HTMLElement>('[data-name]')
-        if (!fill || !name) return
-        const w = Math.max(1, row.clientWidth)
-        const floor = Math.min(1, (name.offsetLeft + name.offsetWidth + PAD_PX) / w)
-        const scale = row.dataset.live === 'true' ? floor + (1 - floor) * levelOf(row.dataset.id ?? '') : Math.min(1, 5 / w)
-        fill.style.transform = `scaleX(${scale})`
-      })
-    }, FRAME_MS)
-    return () => win.clearInterval(timer)
-  }, [win])
-
   const rows = model.showAll ? model.people : model.people.filter((p) => p.speaking)
   const state = model.deafened ? 'Deafened' : model.muted ? 'Muted' : null
-
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1.5 bg-background p-2 text-foreground select-none">
-      {(state || rows.length === 0) && (
-        <div className="flex min-h-5 items-center justify-between gap-2 text-[11px] leading-5">
-          <span className="truncate text-muted-foreground">{rows.length === 0 ? 'Quiet' : ''}</span>
-          {state && <span className="shrink-0 rounded-sm bg-bad px-1.5 font-bold text-background">{state}</span>}
-        </div>
-      )}
-      <ul ref={list} className="grid min-h-0 flex-1 content-start gap-1 overflow-hidden">
+    <div className="ov" role="status" aria-live="polite">
+      <ul className="ov-list" aria-label="Talking now">
         {rows.map((p) => (
-          <li
-            key={p.id}
-            data-id={p.id}
-            data-live={p.speaking}
-            className="track relative flex h-[26px] shrink-0 items-center overflow-hidden rounded-sm bg-surface"
-          >
-            <span
-              data-fill
-              aria-hidden="true"
-              className="absolute inset-0 origin-left"
-              style={{ background: personColor(p.color), transform: 'scaleX(0.02)' }}
-            />
-            <span
-              data-name
-              className={cn('track-text display relative inline-block max-w-full truncate px-2 text-[17px]', p.silenced && 'opacity-60')}
-            >
-              {p.name}
-            </span>
-          </li>
+          <Row key={p.id} p={p} />
         ))}
-      </ul>
-      {notices.length > 0 && (
-        <ul className="grid shrink-0 gap-0.5">
-          {notices.map((n) => (
-            <li key={n.id} className="notice-fade flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
-              <span aria-hidden="true" className="h-3 w-0.5 shrink-0 rounded-full" style={{ background: personColor(n.color ?? 9) }} />
-              <span className="truncate">{n.text}</span>
+        {state && (
+          <li className="ov-pill note">
+            <span className="alert" aria-hidden="true" />
+            <span>{state}</span>
+          </li>
+        )}
+        {notices.map((n) => {
+          const who = noticeWho(n)
+          return (
+            <li key={n.id} className="ov-pill note">
+              {who && n.color !== undefined && <PersonCircle name={who} color={n.color} size={20} className="thin" />}
+              <span>{n.text}</span>
             </li>
-          ))}
-        </ul>
-      )}
+          )
+        })}
+      </ul>
     </div>
   )
 }

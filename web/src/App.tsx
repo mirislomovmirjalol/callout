@@ -54,7 +54,7 @@ export default function App() {
     <div id="app">
       <Rail />
       <div id="shift" ref={shift}>
-        <Suspense fallback={null}>{page}</Suspense>
+        <Suspense fallback={stayHome || (travel?.kind === 'home' && route.page === 'room') ? <Home /> : null}>{page}</Suspense>
         <TrayHost />
       </div>
       <Notices />
