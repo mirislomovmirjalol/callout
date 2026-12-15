@@ -4,6 +4,7 @@ import type { StepDef } from '@/components/tray/step-types'
 import { tray, trayState, type StepName } from '@/components/tray/tray-store'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
 import { isOverlaySupported } from '@/overlay/controller'
+import { useAccount } from '@/lib/account'
 import { useSetting } from '@/lib/settings'
 
 type Sections = typeof import('@/components/settings-sections')
@@ -42,8 +43,11 @@ function SettingsList() {
   const mode = useSetting('transmitMode')
   const noise = useSetting('suppression')
   const theme = useSetting('theme')
+  const available = useAccount((s) => s.available)
+  const user = useAccount((s) => s.user)
   return (
     <div className="stack" style={{ gap: 6 }}>
+      {available && <Row icon="user" label={user ? 'Account' : 'Sign in'} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
       <Row icon="mic" label="Microphone" onClick={() => tray.go('settings.mic')} />
       <Row icon="headphones" label="Headphones" onClick={() => tray.go('settings.out')} />
       <Row icon="talk" label="Talk with" value={MODE[mode]} onClick={() => tray.go('settings.voice')} />

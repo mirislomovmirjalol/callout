@@ -3,7 +3,13 @@
 //! A port of the Go server in `server/`: the same URLs, the same WebSocket
 //! endpoint (`/ws`), the same messages. See `cloud/README.md`.
 
+pub mod api;
+pub mod authcore;
+pub mod db;
+pub mod hub;
 pub mod core;
+pub mod perm;
+pub mod util;
 mod gateway;
 mod ice;
 mod space;
@@ -15,6 +21,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     let url = req.url()?;
     match url.path() {
         "/healthz" => Response::ok("ok"),
+        p if p.starts_with("/api/") => api::handle(req, env).await,
         "/ws" => ws_entry(req, env).await,
         p if p.starts_with("/download/") => download(req, env).await,
         // Phone deck pages: /d/<space>/<token> has its own entry, not the main app.
@@ -28,6 +35,13 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     }
 }
 
+#[event(scheduled)]
+async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    if let Err(e) = api::cleanup(&env).await {
+        console_error!("cleanup: {e}");
+    }
+}
+
 /// The page and the socket share an origin; localhost is allowed for the Vite dev server.
 fn origin_allowed(req: &Request) -> bool {
     let Ok(Some(origin)) = req.headers().get("Origin") else { return true };
@@ -38,6 +52,20 @@ fn origin_allowed(req: &Request) -> bool {
     }
     req.url().ok().and_then(|u| u.host_str().map(|h| h == host)).unwrap_or(false)
         && origin.port_or_known_default() == req.url().ok().and_then(|u| u.port_or_known_default())
+}
+
+/// The signed-in user id behind this socket request, if the cookie is a live session and the page is ours.
+async fn verified_user(req: &Request, env: &Env) -> Option<String> {
+    let cookie = req.headers().get("Cookie").ok().flatten()?;
+    if let Ok(Some(origin)) = req.headers().get("Origin") {
+        let own = req.url().ok()?.origin().ascii_serialization();
+        let extra = env.var("ALLOWED_ORIGINS").map(|v| v.to_string()).unwrap_or_default();
+        if !authcore::origin_ok(Some(&origin), &own, &extra) {
+            return None;
+        }
+    }
+    let db = env.d1("DB").ok()?;
+    api::session::lookup(&db, &cookie, util::now_ms()).await.ok().flatten().map(|(s, _, _)| s.user_id)
 }
 
 async fn ws_entry(req: Request, env: Env) -> Result<Response> {
@@ -84,6 +112,11 @@ async fn ws_entry(req: Request, env: Env) -> Result<Response> {
             let mut init = RequestInit::new();
             let headers = Headers::new();
             headers.set("Upgrade", "websocket")?;
+            // Identity comes only from a verified session cookie, and only for a same-origin page (a cookie is
+            // never honoured for a foreign Origin). The header is built here, never copied from the client.
+            if let Some(uid) = verified_user(&req, &env).await {
+                headers.set("x-callout-uid", &uid)?;
+            }
             init.with_headers(headers);
             let inner = Request::new_with_init(u.as_str(), &init)?;
             stub.fetch_with_request(inner).await

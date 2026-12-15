@@ -22,3 +22,9 @@ node_modules/
 /cloud/target/
 .claude/worktrees/
 /desktop/dist/
+
+# cloud local state
+/cloud/dist/
+/cloud/build/
+/cloud/.wrangler/
+/cloud/.wrangler-test/

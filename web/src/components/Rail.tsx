@@ -5,6 +5,7 @@ import { tray } from '@/components/tray/tray-store'
 import { enterSpace } from '@/lib/enter'
 import { colorVar, spaceTitle } from '@/lib/identity'
 import { leaveSession } from '@/lib/join'
+import { useAccount } from '@/lib/account'
 import { useMyColor } from '@/lib/me'
 import { useRecent } from '@/lib/recent'
 import { navigate, useRoute } from '@/lib/router'
@@ -17,7 +18,15 @@ import { useStore } from '@/lib/store'
 /** Desktop only (CSS hides it below 900px): you, your rooms, new room, join with a link, settings. */
 export function Rail() {
   const route = useRoute()
-  const recent = useRecent()
+  const saved = useRecent()
+  const squads = useAccount((s) => s.squads)
+  const available = useAccount((s) => s.available)
+  const user = useAccount((s) => s.user)
+  // Temporary rooms from this device, then every squad of the account (with its own look).
+  const recent = [
+    ...saved.filter((r) => !r.space.startsWith('sq-')),
+    ...squads.map((q) => ({ space: q.room, color: q.color, glyph: q.glyph })),
+  ]
   const nickname = useSetting('nickname')
   const myColor = useMyColor()
   const phase = useStore(sessionStore, (s) => s.phase)
@@ -115,6 +124,14 @@ export function Rail() {
           <Icon name="phone" size={20} />
           <span className="rtip" aria-hidden="true">
             <b>Phone</b>
+          </span>
+        </button>
+      )}
+      {available && (
+        <button type="button" className="rbtn rs" aria-label={user ? 'Account' : 'Sign in'} onClick={() => tray.open(user ? 'account' : 'signin')}>
+          <Icon name="user" size={22} />
+          <span className="rtip" aria-hidden="true">
+            <b>{user ? 'Account' : 'Sign in'}</b>
           </span>
         </button>
       )}

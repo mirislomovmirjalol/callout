@@ -1,0 +1,58 @@
+/* Accounts: sign-in QR, phone approval, devices, squad settings, friends. Same tokens as design.css; nothing new in colour. */
+
+/* The QR on the PC: the code, the number to match, a thin clock. */
+.qrsign .qr { cursor: default; }
+.matchnum { display: flex; flex-direction: column; align-items: center; margin: 16px 0 4px; }
+.matchnum b { font-size: 48px; line-height: 52px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.matchnum span { font-size: 14px; color: var(--text2); margin-top: 2px; text-align: center; }
+.clock { height: 4px; border-radius: 2px; background: var(--tile); overflow: hidden; margin: 14px 0 4px; }
+.clock i { display: block; height: 100%; width: 100%; background: var(--text); transform-origin: 0 50%; border-radius: 2px; }
+.sep { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; color: var(--text2); font-size: 14px; }
+.sep::before, .sep::after { content: ''; flex: 1; height: 1px; background: var(--line, rgba(127, 127, 127, .16)); }
+
+/* The phone's approval page */
+.pg-link { padding: max(32px, 10vh, env(safe-area-inset-top)) 0 56px; }
+.lcard { background: var(--tray); border-radius: 32px; padding: 24px; box-shadow: var(--tray-shadow), var(--inner); }
+:root:not(.light) .lcard { box-shadow: var(--inner); }
+.lcard h1 { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -.03em; margin: 0 0 6px; }
+.lcard .lead { color: var(--text2); font-size: 16px; line-height: 22px; margin: 0 0 20px; text-wrap: pretty; }
+.lcard .who { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: var(--tile); margin-bottom: 20px; }
+.lcard .who .ic { color: var(--text2); }
+.lcard .who .tx { display: flex; flex-direction: column; min-width: 0; }
+.lcard .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcard .who small { color: var(--text2); font-size: 14px; }
+.numpick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.numpick button { height: 76px; border-radius: 22px; background: var(--tile); font-size: 32px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: transform 120ms var(--ease), background-color 120ms; }
+.numpick button:active { transform: scale(.96); background: var(--tile-p); }
+.numpick button:disabled { opacity: .4; }
+.lcard .done { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--c-green); color: #fff; margin: 4px auto 16px; animation: item-in 320ms var(--ease) backwards; }
+.lcard .sc { text-align: center; }
+.lcard .sc h1 { margin-bottom: 8px; }
+.lcard .rcard { margin-bottom: 20px; cursor: default; }
+
+/* Profile picker (name, glyph, colour) */
+.look .ptop { padding-bottom: 16px; }
+
+/* Devices */
+.devrow { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 10px 10px 16px; border-radius: 18px; background: var(--tile); }
+.devrow > .ic { color: var(--text2); flex: none; }
+.devrow .tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.devrow .tx b { font-weight: 500; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devrow .tx small { font-size: 14px; color: var(--text2); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devrow .out { flex: none; height: 36px; padding: 0 14px; border-radius: 18px; background: var(--tray); font-size: 14px; font-weight: 600; color: var(--c-red); transition: transform 120ms var(--ease); }
+.devrow .out:active { transform: scale(.96); }
+.devrow .out:disabled { opacity: .4; }
+
+/* Members of a squad */
+.memrow { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 8px 8px 12px; border-radius: 18px; background: var(--tile); }
+.memrow .tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.memrow .tx b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memrow .tx small { font-size: 14px; color: var(--text2); line-height: 18px; }
+.memrow.wide { flex-wrap: wrap; }
+.memrow.wide .acts { flex: 1 1 100%; padding-left: 48px; }
+.memrow .acts { display: flex; gap: 6px; flex: none; }
+.memrow .act { height: 34px; padding: 0 12px; border-radius: 17px; background: var(--tray); font-size: 14px; font-weight: 600; transition: transform 120ms var(--ease); white-space: nowrap; }
+.memrow .act.bad { color: var(--c-red); }
+.memrow .act:active { transform: scale(.96); }
+.memrow .act:disabled { opacity: .4; }
+

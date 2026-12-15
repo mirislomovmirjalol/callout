@@ -22,6 +22,9 @@ struct Attachment {
     /// Set instead of `member` on a phone deck socket.
     #[serde(default)]
     phone: Option<Phone>,
+    /// The verified account the Worker attached to this socket (never from the client).
+    #[serde(default)]
+    uid: Option<String>,
 }
 
 /// A paired phone: not a room member. `owner` is the PC's member id.
@@ -74,6 +77,10 @@ fn new_deck_code() -> String {
     }
 }
 
+fn squad_msg(sq: &crate::api::squads::Squad, role: crate::perm::Role) -> String {
+    serde_json::json!({ "t": "squad", "id": sq.id, "name": sq.name, "color": sq.color, "glyph": sq.glyph, "role": role.as_str(), "locked": sq.locked != 0 }).to_string()
+}
+
 fn now_ms() -> u64 {
     js_sys::Date::now() as u64
 }
@@ -95,9 +102,15 @@ impl DurableObject for Space {
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
+        if req.url()?.path() == "/squad/changed" {
+            let squad = req.url()?.query_pairs().find(|(k, _)| k == "squad").map(|(_, v)| v.to_string()).unwrap_or_default();
+            self.squad_changed(&squad).await?;
+            return Response::ok("ok");
+        }
         if req.headers().get("Upgrade")?.as_deref() != Some("websocket") {
             return Response::error("expected a websocket", 426);
         }
+        let uid = req.headers().get("x-callout-uid")?.filter(|u| !u.is_empty());
         let url = req.url()?;
         let query = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.to_string());
         let route = query("space").unwrap_or_default();
@@ -108,7 +121,7 @@ impl DurableObject for Space {
         if pair_code.is_some() || deck_token.is_some() {
             self.pair_phone(&pair.server, route, pair_code.as_deref(), deck_token.as_deref())?;
         } else {
-            pair.server.serialize_attachment(Attachment { route, ..Default::default() })?;
+            pair.server.serialize_attachment(Attachment { route, uid, ..Default::default() })?;
         }
         Response::from_websocket(pair.client)
     }
@@ -132,9 +145,16 @@ impl DurableObject for Space {
             return self.deck_member_message(&ws, &me, my_id.as_deref(), &msg, &bytes);
         }
 
+        if my_id.is_some() && matches!(msg.t.as_deref(), Some("kick" | "lock")) {
+            return self.host_action(&ws, &me, &msg).await;
+        }
+        // Who this connection is, decided by the server: a squad room admits members only.
+        let join_info = if my_id.is_none() && msg.t.as_deref() == Some("join") { Some(self.join_identity(&me).await) } else { None };
         let (sockets, members) = self.load_members();
-        let (meta, chat) = if members.is_empty() { (None, Chat::default()) } else { self.load_state().await };
+        let permanent = me.route.starts_with("sq-");
+        let (meta, chat) = if members.is_empty() && !permanent { (None, Chat::default()) } else { self.load_state().await };
         let mut model = Model::new(meta, chat, members);
+        model.permanent = permanent;
 
         let result = match (msg.t.as_deref().unwrap_or(""), &my_id) {
             ("ping", _) => {
@@ -147,7 +167,10 @@ impl DurableObject for Space {
                 // The socket was routed to this space by the URL; the join must agree.
                 if core::join_space_name(&msg).as_deref() != Some(route.trim().to_lowercase().as_str()) {
                     Err(core::Code::BadRequest)
+                } else if let Some(Err(code)) = &join_info {
+                    Err(*code)
                 } else {
+                    model.join_account = join_info.as_ref().and_then(|j| j.as_ref().ok()).and_then(|j| j.acct.clone());
                     let mut id = random_id();
                     while model.members.iter().any(|m| m.id() == id) {
                         id = random_id();
@@ -156,7 +179,7 @@ impl DurableObject for Space {
                     model.join(&id, &msg, &ice, now_ms()).map(|outs| {
                         let joined = model.members.iter().find(|m| m.id() == id).cloned();
                         if let Some(m) = joined {
-                            let _ = ws.serialize_attachment(Attachment { route: route.clone(), member: Some(m), phone: None });
+                            let _ = ws.serialize_attachment(Attachment { route: route.clone(), member: Some(m), phone: None, uid: me.uid.clone() });
                         }
                         outs
                     })
@@ -171,7 +194,7 @@ impl DurableObject for Space {
                 // Keep the actor's attachment in sync (state, channel, order).
                 if let Some(id) = &my_id {
                     if let Some(m) = model.members.iter().find(|m| m.id() == id) {
-                        let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()), phone: None });
+                        let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()), phone: None, uid: me.uid.clone() });
                     }
                 }
                 if model.meta_dirty {
@@ -185,6 +208,9 @@ impl DurableObject for Space {
                     *self.chat.borrow_mut() = Some(model.chat.clone());
                 }
                 self.deliver(&model, &sockets, &ws, outs);
+                if let Some(Ok(info)) = &join_info {
+                    self.after_join(&ws, info).await;
+                }
             }
             Err(code) => {
                 let _ = ws.send_with_str(error_msg(code));
@@ -203,7 +229,123 @@ impl DurableObject for Space {
     }
 }
 
+/// What a join learned about the connection's account.
+struct JoinInfo {
+    acct: Option<core::Acct>,
+    squad: Option<(crate::api::squads::Squad, crate::perm::Role)>,
+}
+
 impl Space {
+    fn db(&self) -> Result<D1Database> {
+        self.env.d1("DB")
+    }
+
+    /// Decide who may enter and under what identity. `sq-*` rooms are squad rooms: only signed-in members.
+    async fn join_identity(&self, me: &Attachment) -> std::result::Result<JoinInfo, Code> {
+        use crate::perm::Role;
+        let squad_id = me.route.strip_prefix("sq-");
+        match (squad_id, &me.uid) {
+            (Some(_), None) => Err(Code::NotMember),
+            (Some(id), Some(uid)) => {
+                let db = self.db().map_err(|_| Code::NotMember)?;
+                match crate::api::squads::membership(&db, id, uid).await {
+                    Ok(Some((sq, role))) => Ok(JoinInfo { acct: Some(core::Acct { uid: uid.clone(), host: role == Role::Host }), squad: Some((sq, role)) }),
+                    _ => Err(Code::NotMember),
+                }
+            }
+            (None, Some(uid)) => Ok(JoinInfo { acct: Some(core::Acct { uid: uid.clone(), host: false }), squad: None }),
+            (None, None) => Ok(JoinInfo { acct: None, squad: None }),
+        }
+    }
+
+    /// After a successful join: tell the joiner about the squad and tell friends where they are.
+    async fn after_join(&self, ws: &WebSocket, info: &JoinInfo) {
+        let (Some(acct), Some((sq, role))) = (&info.acct, &info.squad) else { return };
+        let _ = ws.send_with_str(&squad_msg(sq, *role));
+        crate::hub::room_event(&self.env, &acct.uid, Some((&sq.id, &sq.name))).await;
+    }
+
+    /// The host's `kick` and `lock`. The role is checked here against the database, not trusted from the socket
+    /// or from the message.
+    async fn host_action(&self, ws: &WebSocket, me: &Attachment, msg: &In) -> Result<()> {
+        use crate::perm::{self, Role};
+        let deny = |code: Code| {
+            let _ = ws.send_with_str(&error_msg(code));
+        };
+        let (Some(squad_id), Some(uid)) = (me.route.strip_prefix("sq-"), me.uid.clone()) else { return Ok(deny(Code::Forbidden)) };
+        let db = self.db()?;
+        let Ok(Some((_, role))) = crate::api::squads::membership(&db, squad_id, &uid).await else { return Ok(deny(Code::NotMember)) };
+        match msg.t.as_deref() {
+            Some("lock") => {
+                if perm::can_lock(role).is_err() {
+                    return Ok(deny(Code::Forbidden));
+                }
+                let locked = msg.locked.unwrap_or(true);
+                crate::db::exec(&db, "UPDATE squads SET locked = ? WHERE id = ?", &crate::args![locked, squad_id]).await?;
+                self.squad_changed(squad_id).await?;
+            }
+            Some("kick") => {
+                let (_, members) = self.load_members();
+                let target = members.iter().find(|m| Some(m.id()) == msg.to.as_deref()).and_then(|m| m.acct.as_ref()).map(|a| a.uid.clone());
+                let Some(target) = target else { return Ok(deny(Code::Forbidden)) };
+                let target_role = crate::api::squads::membership(&db, squad_id, &target).await?.map(|(_, r)| r);
+                if perm::can_kick(role, &uid, target_role, &target).is_err() {
+                    return Ok(deny(if role == Role::Host { Code::BadRequest } else { Code::Forbidden }));
+                }
+                crate::api::squads::remove_member_db(&db, squad_id, &target).await?;
+                self.squad_changed(squad_id).await?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Membership, roles, name or the lock changed (API or host action): re-read the database, send everyone who
+    /// is no longer a member out, and tell the rest their role and the room state.
+    async fn squad_changed(&self, squad_id: &str) -> Result<()> {
+        use crate::perm::Role;
+        let db = self.db()?;
+        let mut roles_moved = false;
+        let mut removed_ids: Vec<String> = Vec::new();
+        for ws in self.state.get_websockets() {
+            let Some(mut att) = ws.deserialize_attachment::<Attachment>().ok().flatten() else { continue };
+            let Some(mut m) = att.member.clone() else { continue };
+            let Some(acct) = m.acct.clone() else { continue };
+            match crate::api::squads::membership(&db, squad_id, &acct.uid).await? {
+                None => {
+                    removed_ids.push(m.id().to_string());
+                    let _ = ws.send_with_str(r#"{"t":"kicked"}"#);
+                    let _ = ws.close(Some(4403), Some("removed"));
+                }
+                Some((sq, role)) => {
+                    let host = role == Role::Host;
+                    if host != acct.host {
+                        m.acct = Some(core::Acct { uid: acct.uid.clone(), host });
+                        m.peer.host = host;
+                        att.member = Some(m);
+                        let _ = ws.serialize_attachment(att);
+                        roles_moved = true;
+                    }
+                    let _ = ws.send_with_str(&squad_msg(&sq, role));
+                }
+            }
+        }
+        if roles_moved || !removed_ids.is_empty() {
+            // A socket we closed ourselves is no longer listed when its close event arrives, so announce the
+            // departure here.
+            let (sockets, mut members) = self.load_members();
+            let sockets: Vec<_> = sockets.into_iter().filter(|(_, id)| !removed_ids.contains(id)).collect();
+            members.retain(|m| !removed_ids.contains(&m.id().to_string()));
+            let meta = self.load_meta().await;
+            let model = Model::new(meta, Chat::default(), members);
+            let snap = serde_json::json!({ "t": "space", "channels": model.snapshot() }).to_string();
+            for (s, _) in &sockets {
+                let _ = s.send_with_str(&snap);
+            }
+        }
+        Ok(())
+    }
+
     /// Phone sockets paired to the member `owner`.
     fn phone_sockets(&self, owner: &str) -> Vec<(WebSocket, Phone)> {
         self.state
@@ -258,8 +400,8 @@ impl Space {
         if fresh {
             // The code is burned and a token added: keep that with the PC's socket.
             if let (Some(pc), Some(m)) = (owner_ws, model.members.iter().find(|m| m.id() == owner_id)) {
-                let r = pc.deserialize_attachment::<Attachment>().ok().flatten().map(|a| a.route).unwrap_or_default();
-                pc.serialize_attachment(Attachment { route: r, member: Some(m.clone()), phone: None })?;
+                let a = pc.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
+                pc.serialize_attachment(Attachment { route: a.route, member: Some(m.clone()), phone: None, uid: a.uid })?;
             }
         }
         // The same phone again: the newest socket wins.
@@ -277,6 +419,7 @@ impl Space {
             route: route.clone(),
             member: None,
             phone: Some(Phone { id: id.clone(), owner: owner_id.clone(), token: token.clone(), bucket: Bucket::default() }),
+            uid: None,
         })?;
         let _ = ws.send_with_str(&deck::hello_msg(&id, &route, fresh.then_some(token.as_str())));
         if let Some(pc) = owner_ws {
@@ -329,7 +472,7 @@ impl Space {
         let mut model = Model::new(None, Chat::default(), members);
         let save = |model: &Model| {
             if let Some(m) = model.members.iter().find(|m| m.id() == id) {
-                let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()), phone: None });
+                let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()), phone: None, uid: me.uid.clone() });
             }
         };
         match t {
@@ -464,6 +607,13 @@ impl Space {
         let Some(me) = att.member else {
             return Ok(());
         };
+        if let (Some(acct), Some(_)) = (&me.acct, att.route.strip_prefix("sq-")) {
+            // Tell friends this user left the room, unless another of their sockets is still in it.
+            let still_in = self.load_members().1.iter().filter(|m| m.id() != me.id()).any(|m| m.acct.as_ref().is_some_and(|a| a.uid == acct.uid));
+            if !still_in {
+                crate::hub::room_event(&self.env, &acct.uid, None).await;
+            }
+        }
         // The PC is gone: its token dies with it.
         self.kick_phones(me.id(), "pc_left");
         self.levels.borrow_mut().remove(me.id());
@@ -472,10 +622,13 @@ impl Space {
         let sockets: Vec<_> = sockets.into_iter().filter(|(_, id)| id != me.id()).collect();
         let meta = self.load_meta().await;
         let mut model = Model::new(meta, Chat::default(), members);
+        model.permanent = att.route.starts_with("sq-");
         let outs = model.leave(me.id());
         // Mark the socket as gone so a late listing cannot resurrect it.
         let _ = ws.serialize_attachment(Attachment::default());
-        if model.members.is_empty() {
+        if model.members.is_empty() && att.route.starts_with("sq-") {
+            // A squad's channels and chat stay for the next time.
+        } else if model.members.is_empty() {
             self.state.storage().delete_all().await?;
             *self.meta.borrow_mut() = None;
             *self.chat.borrow_mut() = None;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
-import { personGlyph } from '@/lib/identity'
+import { personGlyph, type GlyphName } from '@/lib/identity'
 import type { Level } from '@/lib/level'
 import { personColor } from '@/lib/person'
 import { cn } from '@/lib/utils'
@@ -20,12 +20,14 @@ interface PersonCircleProps {
   /** Small badge on the lower right (muted, deafened). */
   badge?: 'muted' | 'deafened' | null
   dim?: boolean
+  /** An account's own glyph; without it the glyph comes from the name. */
+  glyph?: GlyphName | null
   className?: string
   children?: ReactNode
 }
 
 /** A person: a solid circle in their colour with a glyph chosen from their name. Never initials. */
-export function PersonCircle({ name, color, size, live, level, badge, dim, className, children }: PersonCircleProps) {
+export function PersonCircle({ name, color, size, live, level, badge, dim, glyph, className, children }: PersonCircleProps) {
   const ref = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export function PersonCircle({ name, color, size, live, level, badge, dim, class
     <span ref={ref} className={cn('pc', live && 'on', index === GRAPHITE_INDEX && 'graphite', className)} style={style}>
       <span className="rng" aria-hidden="true" />
       <span className="disc">
-        <Glyph name={personGlyph(name)} size={Math.round(size * 0.5)} />
+        <Glyph name={glyph ?? personGlyph(name)} size={Math.round(size * 0.5)} />
       </span>
       {badge && (
         <span className="badge" aria-hidden="true">

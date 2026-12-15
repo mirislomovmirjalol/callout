@@ -23,9 +23,11 @@ Last updated 2026-12-15 (after the motion, keyboard, haptics and speed pass).
   - Voice assistant: not started. It should be off by default, with Uzbek clips first; phrases to record go in `shared/sounds/voice/uz/`.
   - Voice positions: not started. Gentle stereo only when more than 2 people, user-adjustable, and the added delay must be measured.
 - **`accounts`** (Cloudflare D1)
-  - Partly built: QR sign-in, sessions, squads with host and guest roles.
-  - Not built yet: friends and presence; Telegram and Google sign-in, which need a bot token and Google keys from the owner; the account UI; and the e2e test.
-  - Not deployed. A D1 database has to be created first; see `cloud/README.md`.
+  - Built and tested locally (`e2e/accounts.mjs`, API plus browsers): QR sign-in with number matching, sessions and Devices, squads (kick, lock, pass host, last 200 chat lines), friends and presence, and the UI for all of it.
+  - Not deployed. Create the D1 database, apply the migrations and add provider secrets: exact commands in `cloud/README.md`.
+  - Needs the owner: a Telegram bot (OIDC client id and secret) and Google OAuth keys. Steam is a stub.
+  - Other people see a signed-in person's circle glyph from their name, not their chosen glyph (only the person's own Home and friends list use it).
+  - Not tried on real hardware: scanning the QR with an iPhone camera, the Telegram and Google redirects.
 
 ## Delay
 - Today about 85–88 ms mouth to ear with default settings.

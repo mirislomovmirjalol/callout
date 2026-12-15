@@ -3,6 +3,7 @@ import { Notices, Reconnecting } from '@/components/Notices'
 import { Rail } from '@/components/Rail'
 import { TrayHost, loadSteps } from '@/components/tray/TrayHost'
 import { Home } from '@/pages/Home'
+import { loadAccount } from '@/lib/account'
 import { leaveSession, preloadRoom } from '@/lib/join'
 import { useRoute } from '@/lib/router'
 import { sessionStore } from '@/lib/session-state'
@@ -14,6 +15,7 @@ import { peekTravel } from '@/lib/travel'
 const Lobby = lazy(() => import('@/pages/Lobby').then((m) => ({ default: m.Lobby })))
 const Room = lazy(() => import('@/pages/Room').then((m) => ({ default: m.Room })))
 const Download = lazy(() => import('@/pages/Download'))
+const LinkPage = lazy(() => import('@/pages/LinkPage'))
 
 export default function App() {
   const route = useRoute()
@@ -24,6 +26,7 @@ export default function App() {
   const shift = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    void loadAccount()
     preloadRoom()
     const idle = window.requestIdleCallback as typeof window.requestIdleCallback | undefined
     const warm = () => void loadSteps()
@@ -46,6 +49,7 @@ export default function App() {
 
   let page
   if (route.page === 'download') page = <Download />
+  else if (route.page === 'link') page = <LinkPage key={route.kind + route.code} kind={route.kind} code={route.code} />
   else if (route.page === 'home' || stayHome) page = <Home />
   else if (phase === 'room') page = <Room />
   else page = <Lobby key={route.space} room={route.space} />

@@ -16,6 +16,8 @@ pub const MAX_NAME_LEN: usize = 24;
 pub const MAX_PERSON_COLORS: u32 = 10;
 pub const MAX_CHAT_LEN: usize = 500;
 pub const MAX_CHAT_HISTORY: usize = 50;
+/// A squad keeps more: its room is permanent.
+pub const MAX_SQUAD_CHAT_HISTORY: usize = 200;
 pub const MAX_PASSWORD_LEN: usize = 128;
 /// Same read limit as the Go server (64 KiB per frame).
 pub const MAX_FRAME_BYTES: usize = 64 << 10;
@@ -44,6 +46,10 @@ pub enum Code {
     DeckInvalid,
     /// Phone: this PC already has two phones.
     DeckFull,
+    /// Squad rooms: the socket is not a signed-in member of the squad.
+    NotMember,
+    /// Squad rooms: a host-only action from somebody who is not the host (or a bad target).
+    Forbidden,
 }
 
 impl Code {
@@ -59,6 +65,8 @@ impl Code {
             Code::DeckExpired => "deck_expired",
             Code::DeckInvalid => "deck_invalid",
             Code::DeckFull => "deck_full",
+            Code::NotMember => "not_member",
+            Code::Forbidden => "forbidden",
         }
     }
 }
@@ -106,6 +114,9 @@ pub struct In {
     /// `deck_restore`: the tokens a reconnected PC gives back.
     #[serde(default)]
     pub tokens: Option<Vec<String>>,
+    /// Squad rooms, `lock`: host only.
+    #[serde(default)]
+    pub locked: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -118,6 +129,12 @@ pub struct Peer {
     pub away: bool,
     /// Teammate colour index: the lowest one free in the space when they joined.
     pub color: u32,
+    /// The signed-in account behind this peer, set only by the server from a verified session. Guests have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
+    /// The squad's host (squad rooms only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub host: bool,
 }
 
 /// Token bucket: up to `burst` messages at once, refilled at one per `every_ms`.
@@ -172,6 +189,15 @@ pub struct Member {
     /// Phone deck credentials, set once the PC asked for a pairing code (see `deck.rs`).
     #[serde(default)]
     pub deck: Option<deck::DeckAuth>,
+    /// Verified account of this connection and its squad role. Never taken from a client message.
+    #[serde(default)]
+    pub acct: Option<Acct>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Acct {
+    pub uid: String,
+    pub host: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -226,11 +252,19 @@ pub struct Space {
     pub meta_dirty: bool,
     /// Set when `chat` changed and must be written to storage.
     pub chat_dirty: bool,
+    /// Set by the Durable Object before `join` for a signed-in connection.
+    pub join_account: Option<Acct>,
+    /// A squad room: channels and chat survive an empty room, access is by membership (no password).
+    pub permanent: bool,
 }
 
 impl Space {
     pub fn new(meta: Option<Meta>, chat: Chat, members: Vec<Member>) -> Space {
-        Space { meta, members, chat, meta_dirty: false, chat_dirty: false }
+        Space { meta, members, chat, meta_dirty: false, chat_dirty: false, join_account: None, permanent: false }
+    }
+
+    fn history_cap(&self) -> usize {
+        if self.permanent { MAX_SQUAD_CHAT_HISTORY } else { MAX_CHAT_HISTORY }
     }
 
     /// The colour asked for when it is free, else the lowest free one.
@@ -301,10 +335,13 @@ impl Space {
         }
 
         // A space exists only while it has members; the first joiner sets the password.
-        let created = self.members.is_empty() || self.meta.is_none();
+        let created = if self.permanent { self.meta.is_none() } else { self.members.is_empty() || self.meta.is_none() };
+        let password = if self.permanent { "" } else { password };
         if created {
             self.members.clear();
-            self.chat = Chat::default();
+            if !self.permanent {
+                self.chat = Chat::default();
+            }
             self.meta = Some(Meta::new(password));
         } else if self.meta.as_ref().is_some_and(|me| !me.password.is_empty() && me.password != password) {
             return Err(Code::BadPassword);
@@ -350,12 +387,15 @@ impl Space {
                 ptt: m.ptt.unwrap_or(false),
                 away: m.away.unwrap_or(false),
                 color,
+                uid: self.join_account.as_ref().map(|a| a.uid.clone()),
+                host: self.join_account.as_ref().is_some_and(|a| a.host),
             },
             channel: ch.clone(),
             seq,
             chat_bucket: Bucket::default(),
             sound_bucket: Bucket::default(),
             deck: None,
+            acct: self.join_account.clone(),
         });
         let channels = self.snapshot();
         let welcome = serde_json::json!({
@@ -382,7 +422,9 @@ impl Space {
         let Some(i) = self.me(id) else { return vec![] };
         self.members.remove(i);
         if self.members.is_empty() {
-            self.meta = None; // custom channels go with the space
+            if !self.permanent {
+                self.meta = None; // custom channels go with the space
+            }
             return vec![];
         }
         vec![self.snapshot_msg()]
@@ -433,7 +475,7 @@ impl Space {
             text,
             at: now_ms,
         };
-        if self.chat.msgs.len() >= MAX_CHAT_HISTORY {
+        if self.chat.msgs.len() >= self.history_cap() {
             self.chat.msgs.remove(0);
         }
         let out = Out { to: Target::All, text: serde_json::to_string(&msg).unwrap() };

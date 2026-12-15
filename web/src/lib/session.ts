@@ -19,6 +19,9 @@ import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { getMyColor } from './me'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
+import { refreshSquads } from './account'
+import { registerSquadTitle, roomOfSquad } from './identity'
+import { navigate } from './router'
 import {
   DEFAULT_CHANNEL,
   ERROR_MESSAGES,
@@ -495,7 +498,29 @@ function onServerMessage(message: ServerMessage) {
       onSound(message.from, message.sound)
       return
     }
+    case 'squad': {
+      const { t: _t, ...squad } = message
+      void _t
+      sessionStore.patch({ squad })
+      registerSquadTitle(roomOfSquad(squad.id), squad.name)
+      return
+    }
+    case 'kicked': {
+      backToLobby(null)
+      pushNotice('error', 'You are no longer in that squad.')
+      void refreshSquads()
+      navigate('/')
+      return
+    }
   }
+}
+
+/** Host actions in a squad room. The server checks the role again. */
+export function kickFromRoom(peerId: string) {
+  signaling?.send({ t: 'kick', to: peerId })
+}
+export function lockSquad(locked: boolean) {
+  signaling?.send({ t: 'lock', locked })
 }
 
 function onSpaceSnapshot(channels: ChannelInfo[]) {
