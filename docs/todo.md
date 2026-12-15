@@ -1,7 +1,7 @@
 # To do
 
 Unfinished work after v5, in suggested order. Each item says where its code lives.
-Last updated 2026-12-15.
+Last updated 2026-12-15 (after the motion, keyboard, haptics and speed pass).
 
 ## Live now
 - Web app and server: https://callout.elsewise-web.workers.dev (Cloudflare Worker from `cloud/` on `v5`).
@@ -11,11 +11,13 @@ Last updated 2026-12-15.
 - **Two rate-limit checks fail on the Cloudflare server, but pass on the Go server.**
   - `e2e/chat.mjs` "sending too fast shows a notice in the chat": the Worker's chat limit doesn't send the same `slow_down` notice the web app expects.
   - `e2e/deck.mjs` "guessing codes gets throttled": the Worker answers `expired` instead of throttling repeated wrong Deck codes.
-  - Fix both in `cloud/src/core.rs` and `cloud/src/core/deck.rs`, to match `server/`.
+  - `e2e/deck.mjs` on the live Worker also fails "the PC tray shows a QR code with a single-use link" (likely the QR chunk is now lazy-loaded and slower over the network; check the test's wait) and "three scans in a row from a phone that lost its page all pair" (only 2 of 3 paired: the Worker's code rotation differs from Go's).
+  - Fix them in `cloud/src/core.rs` and `cloud/src/core/deck.rs`, to match `server/`.
 - **Phone Deck colours.** The Room and Sounds tabs still use their own colours and glyphs. Use `look` and the sound colours, which are already in the deck state (`web/src/deck/**`).
 - **No relay for strict networks.** Cloudflare Realtime TURN isn't wired up (TODO in `cloud/src/ice.rs`). Some club networks may block direct connections.
 
 ## Needs a person to test
+- **iPhone Safari:** the chat tray staying above the keyboard and haptics (iOS 18+) were only checked in emulation.
 - **Windows desktop app with CS2:** global hotkeys, the click-through overlay over the game, and the installer. Download it from the "Desktop release" GitHub Actions run on branch `ci-release`.
 - **macOS:** hotkeys (needs Input Monitoring permission), tray, `callout://` links, rejoining the last space.
 - **Installers aren't signed.** Windows SmartScreen and the macOS Gatekeeper first-open warning will appear. Signing costs money, so decide later.
