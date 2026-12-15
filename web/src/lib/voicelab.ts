@@ -90,6 +90,8 @@ export interface LabClip {
   browser: Float32Array | null
   seconds: number
   echoCancellation: boolean
+  /** What the browser says about the mic track the take came from (the mic doctor reads it). */
+  track?: { label: string; muted: boolean; sampleRate: number }
 }
 
 export interface LabState {
@@ -129,6 +131,15 @@ function addClip(clip: LabClip) {
     while (clips.length > MAX_CLIPS) clearCache(clips.shift()!.id)
     return { ...s, clips, selectedId: clip.id }
   })
+}
+
+/** A take that is not in the Voice lab's list (the mic doctor's pieces). Release it with `forgetClip`. */
+export function makeClip(raw: Float32Array, sampleRate: number, echoCancellation: boolean, label = 'Mic doctor'): LabClip {
+  return { id: nextId++, label, sampleRate, raw, browser: null, seconds: raw.length / sampleRate, echoCancellation }
+}
+
+export function forgetClip(id: number) {
+  clearCache(id)
 }
 
 function defaultLabel(): string {
@@ -202,6 +213,12 @@ export interface RecordOptions {
   ms?: number
   /** Level of the raw mic in dBFS, about 20 times a second. */
   onLevel?: (db: number) => void
+  /** Seconds recorded so far, with every chunk. */
+  onSeconds?: (seconds: number) => void
+  /** Keep a silent take instead of failing (the mic doctor wants to tell silence from a wrong device itself). */
+  keepSilent?: boolean
+  /** Do not add the take to the Voice lab's list. */
+  transient?: boolean
 }
 
 /**
@@ -307,6 +324,7 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
         for (let i = 0; i < n; i++) sq += ch[0][i] * ch[0][i]
         const rms = Math.sqrt(sq / Math.max(1, n))
         opts.onLevel?.(dbOf(rms))
+        opts.onSeconds?.(got / sampleRate)
         if (got >= total && !stopSent) {
           stopSent = true
           recorder!.port.postMessage('stop')
@@ -316,7 +334,7 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
     if (abort.signal.aborted) throw new LabError('aborted', 'Cancelled')
     let peak = 0
     for (let i = 0; i < raw.length; i++) peak = Math.max(peak, Math.abs(raw[i]))
-    if (peak < 0.002) throw new LabError('silent', 'No sound was picked up. Check that the right microphone is selected and not muted.')
+    if (peak < 0.002 && !opts.keepSilent) throw new LabError('silent', 'No sound was picked up. Check that the right microphone is selected and not muted.')
     const clip: LabClip = {
       id: nextId++,
       label: defaultLabel(),
@@ -326,7 +344,9 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
       seconds: ms / 1000,
       echoCancellation: settings.echoCancellation,
     }
-    addClip(clip)
+    const track = rawStream.getAudioTracks()[0]
+    if (track) clip.track = { label: track.label, muted: track.muted, sampleRate: track.getSettings().sampleRate ?? 0 }
+    if (!opts.transient) addClip(clip)
     return clip
   } catch (err) {
     throw toLabError(err)

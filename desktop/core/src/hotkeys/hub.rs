@@ -111,12 +111,11 @@ impl Hub {
         if self.talk_since.is_some_and(|since| now.duration_since(since) >= HOLD_LIMIT) {
             self.release_talk(&mut out);
         }
-        if let Some((action, since)) = self.rebinding {
-            if now.duration_since(since) >= REBIND_TIMEOUT {
+        if let Some((action, since)) = self.rebinding
+            && now.duration_since(since) >= REBIND_TIMEOUT {
                 self.rebinding = None;
                 out.push(HotkeyEvent::Rebound { action, key: None });
             }
-        }
         out
     }
 }

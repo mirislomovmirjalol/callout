@@ -158,7 +158,13 @@ fn run(args: Args, incoming: futures::channel::mpsc::UnboundedReceiver<deeplink:
         }
     };
     let hub = hub::Hub::new(api.clone(), cx);
-    hub.update(cx, |h, _| h.startup_error = startup_error);
+    let live = !args.demo && args.shot.is_none() && args.shot_overlay.is_none();
+    hub.update(cx, |h, _| {
+        h.startup_error = startup_error;
+        if live {
+            h.updates = Some(callout_core::update::Updates::start());
+        }
+    });
 
     // Palette follows the theme in settings.
     let dark = if args.shot.is_some() || args.shot_overlay.is_some() || args.demo { args.dark } else { hub.read(cx).state.settings.theme == Theme::Dark };

@@ -74,6 +74,8 @@ interface HeaderProps extends CardProps {
   onChannels?: () => void
   onNewChannel?: () => void
   onInvite?: () => void
+  /** What the pill says: "Invite" for a temporary room, "Squad" for a squad. */
+  inviteLabel?: string
   /** The live voice line (canvas) or any decoration that belongs at the bottom of the card. */
   children?: ReactNode
   /** Subtitle under the name when there are no channels (the lobby). */
@@ -86,7 +88,7 @@ interface HeaderProps extends CardProps {
 
 /** The room's header card: glyph, name, channel pills (the narrow form is one pill that opens the list), invite. */
 export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomHeader(
-  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, children, sub, preview, look, className, style },
+  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, inviteLabel, children, sub, preview, look, className, style },
   ref,
 ) {
   const { l, style: s } = useLook(space, look)
@@ -138,7 +140,7 @@ export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomH
         )}
         {onInvite && (
           <button type="button" className="invite" onClick={onInvite}>
-            Invite
+            {inviteLabel ?? 'Invite'}
           </button>
         )}
         {children}

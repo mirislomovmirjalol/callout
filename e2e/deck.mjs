@@ -100,7 +100,7 @@ try {
   const tray = pc.page.getByRole('dialog', { name: 'Phone' });
   await tray.waitFor();
   const url = await until(() => pc.page.evaluate(() => window.__callout.deck.state().url));
-  check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).isVisible()), url);
+  check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false)), url);
   await shot(pc.page, 'pc-pair-qr');
   const code1 = url.split('/').pop();
 
@@ -251,19 +251,30 @@ try {
   const stranger = await openPhone(browser, `${BASE_URL}/d/${space}/zzzzzzzz`);
   check('a made-up code is refused', await until(async () => (await gone(stranger.page)) === 'expired'));
   await stranger.ctx.close();
-  const results = [];
-  for (let i = 0; i < 14; i++) {
-    const ctx = await browser.newContext({ ...IPHONE });
-    const pg = await ctx.newPage();
-    await pg.goto(`${BASE_URL}/d/${space}/${randomBytes(4).toString('hex').replace(/[01aeiou]/g, '2').slice(0, 8)}`, { waitUntil: 'domcontentloaded' });
-    results.push(await until(() => gone(pg), 5000));
-    await ctx.close();
-  }
+  // All guesses at once over bare sockets, so a slow network (page loads of a second or two each) cannot
+  // outlast the budget's refill (one attempt every 3 seconds).
+  const wsBase = BASE_URL.replace(/^http/, 'ws');
+  const results = await Promise.all(
+    Array.from({ length: 14 }, () => {
+      const guess = randomBytes(4).toString('hex').replace(/[01aeiou]/g, '2').slice(0, 8);
+      return new Promise((resolve) => {
+        const ws = new WebSocket(`${wsBase}/ws?space=${space}&pair=${guess}`);
+        const timer = setTimeout(() => resolve('timeout'), 8000);
+        ws.onmessage = (e) => {
+          clearTimeout(timer);
+          const code = JSON.parse(String(e.data)).code;
+          resolve(code === 'slow_down' ? 'slow' : code === 'deck_expired' ? 'expired' : String(code));
+          ws.close();
+        };
+        ws.onerror = () => resolve('error');
+      });
+    }),
+  );
   check('guessing codes gets throttled', results.includes('slow'), results.join(','));
   // The throttle refills (one every 3 s), so wait a little before the next legitimate pairing.
 
   // ---- an old code and a fresh one: only the newest works
-  await sleep(9000);
+  await sleep(15_000); // the 14 guesses above emptied the pairing budget; it refills one slot every 3 seconds
   // The PC has a phone; ask for another code through the tray.
   await pc.page.getByRole('button', { name: 'Phone', exact: true }).click();
   await tray.getByRole('button', { name: 'Add another phone' }).click();

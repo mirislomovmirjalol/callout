@@ -1,0 +1,49 @@
+# Test build: adds the test-only sign-in provider. Used by e2e/accounts.mjs, never deployed. Keep in step with wrangler.toml.
+name = "callout-test"
+main = "build/worker/shim.mjs"
+compatibility_date = "2025-11-01"
+
+[build]
+command = "worker-build --release --features test-provider"
+
+# The built web app (see README.md for how to build it into ./dist).
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# Everything else is served straight from the static assets, with no Worker invocation.
+run_worker_first = ["/ws", "/healthz", "/download/*", "/d/*", "/api/*"]
+
+[[durable_objects.bindings]]
+name = "SPACE"
+class_name = "Space"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "callout"
+# Placeholder: `wrangler d1 create callout` prints the real id. Local dev and tests use a local database.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 3 * * *"]
+
+# SQLite-backed Durable Objects are the ones available on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Space"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Hub"]
+
+[vars]
+# The test sign-in answers only when this is "dev" (and the build has the test-provider feature).
+ENV = "dev"
+# Optional static TURN relay (set TURN_CREDENTIAL with `wrangler secret put`):
+# TURN_URLS = "turn:turn.example.com:3478"
+# TURN_USERNAME = "user"

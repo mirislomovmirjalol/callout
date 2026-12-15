@@ -94,9 +94,9 @@ export function VoiceSection() {
 
       <MicVolumeGroup />
 
-      <Group title="Club check">
-        <Row title="Measure this room" description="Sets the gate for where you are sitting, or recommends push to talk.">
-          <Btn small tone="quiet" label={mode === 'voice' ? 'Recalibrate' : 'Run check'} onClick={() => tray.go('clubcheck')} />
+      <Group title="Loud room">
+        <Row title="Check my microphone" description="Listens to the room and to you, then sets the gate, or suggests push to talk.">
+          <Btn small tone="quiet" label="Check" onClick={() => tray.go('doctor')} />
         </Row>
       </Group>
     </Panel>
@@ -128,7 +128,7 @@ function MicVolumeGroup() {
           format={() => (auto ? `${text} auto` : text)}
           onChange={(next) => updateSettings({ micGainDb: next })}
         />
-        <p className="note">Applied after the gate, so the gate and Club check stay as they are. Loud peaks are rounded off softly.</p>
+        <p className="note">Applied after the gate, so the gate stays as it is. Loud peaks are rounded off softly.</p>
       </div>
     </Group>
   )
@@ -302,6 +302,7 @@ export function MicSection() {
         </div>
         <span className="db num">{`${Math.round(Math.max(-80, level))} dB`.replace('-', '\u2212')}</span>
       </div>
+      <Btn label="Check my microphone" onClick={() => tray.go('doctor')} />
       <h3 className="lbl mt">Device</h3>
       <ChoiceList label="Microphone" choices={choices} value={known ? micId : DEFAULT_DEVICE} onChange={(id) => updateSettings({ micId: id === DEFAULT_DEVICE ? '' : id })} />
     </div>
@@ -326,6 +327,7 @@ export function OutputSection() {
 
 export function SoundsSection() {
   const cues = useSetting('cues')
+  const haptics = useSetting('haptics')
   const volume = useSetting('cueVolume')
   const soundVolume = useSetting('soundVolume')
   return (
@@ -337,6 +339,13 @@ export function SoundsSection() {
           description="Soft tones for join, leave, move, mute, deafen and push to talk."
           checked={cues}
           onChange={(checked) => updateSettings({ cues: checked })}
+        />
+        <ToggleRow
+          id="haptics"
+          title="Haptics"
+          description="A short tap on your phone for presses, tabs, sounds and sent messages."
+          checked={haptics}
+          onChange={(checked) => updateSettings({ haptics: checked })}
         />
       </Group>
       <div className="sgroup">

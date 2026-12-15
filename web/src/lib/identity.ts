@@ -39,8 +39,17 @@ export const personGlyph = (name: string): GlyphName => GLYPHS[hash(name.trim(),
 
 export const colorVar = (color: ObjectColor) => `var(--c-${color})`
 
+/** A squad's room is `sq-<id>`; its real name comes from the server and is registered here. */
+export const roomOfSquad = (id: string) => `sq-${id}`
+const squadTitles = new Map<string, string>()
+export function registerSquadTitle(space: string, name: string) {
+  squadTitles.set(space, name)
+}
+
 /** "evening-squad" to "Evening squad". The space name is a slug, the card shows it as a title. */
 export function spaceTitle(space: string): string {
+  const squad = squadTitles.get(space)
+  if (squad) return squad
   const words = space.replace(/-+/g, ' ').trim()
   return words ? words[0].toUpperCase() + words.slice(1) : space
 }

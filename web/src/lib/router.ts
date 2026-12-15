@@ -3,7 +3,12 @@ import { useSyncExternalStore } from 'react'
 export const SPACE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
 
 /** `space` is the name in `/r/<space>`. */
-export type Route = { page: 'home' } | { page: 'download' } | { page: 'room'; space: string }
+export type Route =
+  | { page: 'home' }
+  | { page: 'download' }
+  | { page: 'room'; space: string }
+  /** `/q/<code>` the phone approves a PC, `/s/<code>` a squad invite, `/f/<code>` a friend invite. */
+  | { page: 'link'; kind: 'q' | 's' | 'f'; code: string }
 
 const listeners = new Set<() => void>()
 let current = location.pathname
@@ -53,6 +58,8 @@ function safeDecode(segment: string): string {
 
 function parse(pathname: string): Route {
   if (/^\/download\/?$/.test(pathname)) return { page: 'download' }
+  const link = /^\/([qsf])\/([A-Za-z0-9_-]{6,64})\/?$/.exec(pathname)
+  if (link) return { page: 'link', kind: link[1] as 'q' | 's' | 'f', code: link[2] }
   const match = /^\/r\/([^/]+)\/?$/.exec(pathname)
   if (match) {
     const space = finalizeSpace(safeDecode(match[1]))

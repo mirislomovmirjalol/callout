@@ -11,16 +11,34 @@ directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 # Everything else is served straight from the static assets, with no Worker invocation.
-run_worker_first = ["/ws", "/healthz", "/download/*", "/d/*"]
+run_worker_first = ["/ws", "/healthz", "/download/*", "/d/*", "/api/*"]
 
 [[durable_objects.bindings]]
 name = "SPACE"
 class_name = "Space"
 
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "callout"
+# Local dev and tests use a local database (wrangler.test.toml).
+database_id = "f2bf0a1e-a5d5-4a8d-8475-c0bb2f42a41f"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 3 * * *"]
+
 # SQLite-backed Durable Objects are the ones available on the free plan.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Space"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Hub"]
 
 [vars]
 # Optional static TURN relay (set TURN_CREDENTIAL with `wrangler secret put`):

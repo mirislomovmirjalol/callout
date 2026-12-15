@@ -165,11 +165,10 @@ struct Receivers {
 pub(crate) fn start(config: EngineConfig) -> anyhow::Result<Engine> {
     let settings_path = config.settings_path.clone().or_else(settings::default_path);
     let mut loaded = settings_path.as_deref().map(settings::load).unwrap_or_default();
-    if loaded.server.is_empty() {
-        if let Some(server) = config.default_server.as_deref().and_then(settings::normalize_server) {
+    if loaded.server.is_empty()
+        && let Some(server) = config.default_server.as_deref().and_then(settings::normalize_server) {
             loaded.server = server;
         }
-    }
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (sig_tx, sig_rx) = mpsc::unbounded_channel();
     let (rtc_tx, rtc_rx) = mpsc::unbounded_channel();
@@ -264,11 +263,10 @@ impl Core {
             self.devices = Some(devices);
             self.hotkeys = Some(Hotkeys::start(self.settings.hotkeys.clone(), self.hot_tx.clone()));
         }
-        if self.settings.rejoin {
-            if let Some(space) = self.settings.last_space.clone() {
+        if self.settings.rejoin
+            && let Some(space) = self.settings.last_space.clone() {
                 self.join(space, String::new());
             }
-        }
         self.publish();
     }
 
@@ -379,11 +377,10 @@ impl Core {
     }
 
     fn notice(&mut self, kind: NoticeKind, name: &str, color: Option<usize>, text: String) {
-        if kind == NoticeKind::Error || kind == NoticeKind::Connection {
-            if self.notices.back().is_some_and(|n| n.kind == kind && n.text == text) {
+        if (kind == NoticeKind::Error || kind == NoticeKind::Connection)
+            && self.notices.back().is_some_and(|n| n.kind == kind && n.text == text) {
                 return;
             }
-        }
         let id = self.next_notice;
         self.next_notice += 1;
         self.notices.push_back(Notice { id, kind, name: name.to_owned(), color, text });
@@ -408,11 +405,10 @@ impl Core {
 
     fn flush_settings(&mut self) {
         self.save_at = None;
-        if let Some(path) = &self.settings_path {
-            if let Err(err) = settings::save(path, &self.settings) {
+        if let Some(path) = &self.settings_path
+            && let Err(err) = settings::save(path, &self.settings) {
                 log::warn!("could not save settings: {err}");
             }
-        }
     }
 
     fn apply_settings(&mut self, new: Settings) {
@@ -436,11 +432,10 @@ impl Core {
             }
             self.send_state();
         }
-        if old.hotkeys != cur.hotkeys {
-            if let Some(h) = &self.hotkeys {
+        if old.hotkeys != cur.hotkeys
+            && let Some(h) = &self.hotkeys {
                 h.set_bindings(cur.hotkeys.clone());
             }
-        }
         if old.volumes != cur.volumes || old.muted_people != cur.muted_people {
             self.apply_gains();
         }
@@ -468,19 +463,17 @@ impl Core {
                 }
             }
             Command::Move(channel) => {
-                if let Some(s) = &self.session {
-                    if self.phase == Phase::Room && s.channel != channel {
+                if let Some(s) = &self.session
+                    && self.phase == Phase::Room && s.channel != channel {
                         s.sig.send(ClientMsg::Move(channel));
                     }
-                }
             }
             Command::CreateChannel(name) => {
                 let name = name.trim().to_owned();
-                if let (Some(s), false) = (&self.session, name.is_empty()) {
-                    if self.phase == Phase::Room {
+                if let (Some(s), false) = (&self.session, name.is_empty())
+                    && self.phase == Phase::Room {
                         s.sig.send(ClientMsg::CreateChannel(name));
                     }
-                }
             }
             Command::Chat(text) => {
                 let text: String = text.trim().chars().take(500).collect();
@@ -489,11 +482,10 @@ impl Core {
                 }
             }
             Command::Sound(id) => {
-                if let Some(s) = &self.session {
-                    if clips::sound_index(&id).is_some() {
+                if let Some(s) = &self.session
+                    && clips::sound_index(&id).is_some() {
                         s.sig.send(ClientMsg::Sound(id));
                     }
-                }
             }
             Command::ToggleMute => self.toggle_mute(),
             Command::ToggleDeafen => self.toggle_deafen(),
@@ -532,12 +524,11 @@ impl Core {
             self.error = Some("That is not a space name or an invite link.".into());
             return;
         };
-        if let Some(server) = server {
-            if server != self.settings.server {
+        if let Some(server) = server
+            && server != self.settings.server {
                 self.settings.server = server;
                 self.save_soon();
             }
-        }
         if self.settings.server.is_empty() {
             self.error = Some("No server is set. Paste an invite link, or enter the server address in Settings.".into());
             return;
@@ -835,11 +826,10 @@ impl Core {
     /// AFK is a channel with side effects: entering sets away and mutes, leaving undoes both.
     fn apply_channel_rules(&mut self, previous: &str, next: &str) {
         if next == AFK_CHANNEL && previous != AFK_CHANNEL {
-            if !self.muted {
-                if let Some(s) = self.session.as_mut() {
+            if !self.muted
+                && let Some(s) = self.session.as_mut() {
                     s.muted_by_afk = true;
                 }
-            }
             self.away = true;
             self.muted = true;
             self.apply_mute();
@@ -938,11 +928,10 @@ impl Core {
             ServerMsg::Space { channels } => self.on_snapshot(channels),
             ServerMsg::Moved { channel } => self.on_moved(channel),
             ServerMsg::Signal { from, data } => {
-                if let Some(s) = self.session.as_mut() {
-                    if s.peers.contains_key(&from) {
+                if let Some(s) = self.session.as_mut()
+                    && s.peers.contains_key(&from) {
                         s.mesh.handle_signal(&from, data);
                     }
-                }
             }
             ServerMsg::Chat(m) => self.on_chat(m),
             ServerMsg::Sound { from, sound } => self.on_sound(from, sound),
@@ -1025,11 +1014,10 @@ impl Core {
         let gone: Vec<String> = before.iter().filter(|id| !others.iter().any(|p| &p.id == *id)).cloned().collect();
         for id in &gone {
             s.mesh.remove(id);
-            if let Some(rt) = s.peers.remove(id) {
-                if let Some(key) = rt.key {
+            if let Some(rt) = s.peers.remove(id)
+                && let Some(key) = rt.key {
                     self.mix.send(MixCmd::RemovePeer(key));
                 }
-            }
         }
         let announce = s.has_welcomed && !s.pending_enter;
         let entered = others.iter().any(|p| !before.contains(&p.id));
@@ -1096,11 +1084,10 @@ impl Core {
                 mine = Some(c.peers.remove(i));
             }
         }
-        if let Some(p) = mine {
-            if let Some(c) = self.channels.iter_mut().find(|c| c.id == channel) {
+        if let Some(p) = mine
+            && let Some(c) = self.channels.iter_mut().find(|c| c.id == channel) {
                 c.peers.push(p);
             }
-        }
         self.apply_channel_rules(&previous, &channel);
         self.cue(Cue::Move);
     }
@@ -1127,7 +1114,7 @@ impl Core {
         let Some(clip) = clips::sound_index(&sound) else { return };
         let me = self.session.as_ref().map(|s| s.self_id.clone()).unwrap_or_default();
         let name = self.name_of(&from).unwrap_or_default();
-        if self.deafened || (from != me && self.settings.muted_sounds.iter().any(|n| *n == name)) {
+        if self.deafened || (from != me && self.settings.muted_sounds.contains(&name)) {
             return;
         }
         self.mix.send(MixCmd::Play { clip, gain: clips::sound_gain(self.settings.sound_volume) });

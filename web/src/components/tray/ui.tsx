@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
 import { clamp, reducedMotion } from '@/lib/spring'
+import { select } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
@@ -207,7 +208,10 @@ export function Row({ icon, label, value, onClick, chevron = true, disabled, ...
 /** A switch row. It is a toggle button, so it announces its name and pressed state. */
 export function ToggleRow({ icon, label, hint, on, onChange, disabled }: { icon?: IconName; label: string; hint?: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
   return (
-    <button type="button" className={cn('row', hint && 'tall')} aria-pressed={on} disabled={disabled} onClick={() => onChange(!on)}>
+    <button type="button" className={cn('row', hint && 'tall')} aria-pressed={on} disabled={disabled} onClick={() => {
+        select()
+        onChange(!on)
+      }}>
       {icon && <Icon name={icon} />}
       {hint ? (
         <span className="tx">
@@ -251,7 +255,7 @@ export function ChoiceList<T extends string | number>({ choices, value, onChange
 
 export function Segment<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<{ value: T; label: string }>; onChange: (v: T) => void }) {
   return (
-    <div className="seg" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div className="seg" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, '--n': options.length, '--i': Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -259,7 +263,10 @@ export function Segment<T extends string>({ label, value, options, onChange }: {
           role="radio"
           aria-checked={o.value === value}
           tabIndex={o.value === value ? 0 : -1}
-          onClick={() => onChange(o.value)}
+          onClick={() => {
+            select()
+            onChange(o.value)
+          }}
           onKeyDown={(e) => {
             const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
             if (!step) return

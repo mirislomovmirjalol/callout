@@ -17,8 +17,14 @@ import {
 } from './settings'
 import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { getMyColor } from './me'
+import { announce } from './assistant'
+import { featureStore } from './features-settings'
+import { layout, positionsActive } from './positions-core'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
+import { refreshSquads } from './account'
+import { registerSquadTitle, roomOfSquad } from './identity'
+import { navigate } from './router'
 import {
   DEFAULT_CHANNEL,
   ERROR_MESSAGES,
@@ -50,6 +56,21 @@ let engine: AudioEngine | null = null
 /** The live call's audio engine, for the Club check and mic test while in a space. */
 export function getEngine(): AudioEngine | null {
   return engine
+}
+
+/** Level of each remote voice right now (0..1 linear), by peer id. */
+/** Where each voice sits in the audio graph right now (test hook and the Settings strip). */
+export function getPlacements(): Record<string, number | null> {
+  return mesh?.placements() ?? {}
+}
+
+export function getRemoteLevels(): Record<string, number> {
+  return mesh?.levels() ?? {}
+}
+
+/** Open the microphone again with the current settings (the mic watch offers it when the mic stopped). */
+export function restartMic(): Promise<void> {
+  return engine ? engine.reconfigure(micConfigFrom(settingsStore.get())) : Promise.resolve()
 }
 let signaling: Signaling | null = null
 let mesh: Mesh | null = null
@@ -117,13 +138,21 @@ function targetGain(name: string, deafened: boolean, duck: boolean): number {
   return duck && !isPriority(name) ? base * DUCK_GAIN : base
 }
 
+/** Where each person in my channel sits (-0.35..0.35), or null when voice positions are not active (off, or fewer than 3 people). */
+function placeOf(peers: PeerView[]): Record<string, number> | null {
+  const f = featureStore.get()
+  if (!positionsActive(f.positions, peers.length, f.positionsForce)) return null
+  return layout(peers, f.positionMap)
+}
+
 function applyGains() {
   const { peers, deafened } = sessionStore.get()
   const duck = computeDuck()
   // Fade the ducking in fast and out slowly; other changes use the default short ramp.
   const fadeMs = duck === ducked ? undefined : duck ? DUCK_IN_MS : DUCK_OUT_MS
   ducked = duck
-  for (const peer of peers) mesh?.setGain(peer.id, targetGain(peer.name, deafened, duck), getVolume(peer.name) > 100, fadeMs)
+  const place = placeOf(peers)
+  for (const peer of peers) mesh?.setGain(peer.id, targetGain(peer.name, deafened, duck), getVolume(peer.name) > 100, fadeMs, place ? (place[peer.id] ?? 0) : null)
 }
 
 // ---- phone deck hooks (the logic lives in deck-host.ts) -----------------------------------
@@ -283,6 +312,7 @@ export async function joinSpace(space: string, name: string, password: string, c
       const peer = sessionStore.get().peers.find((p) => p.id === id)
       return peer ? getVolume(peer.name) > 100 : false
     },
+    pan: (id) => placeOf(sessionStore.get().peers)?.[id] ?? null,
   })
   micReady = true
   if (joinPending) {
@@ -464,6 +494,7 @@ function onServerMessage(message: ServerMessage) {
       })
       applyChannelRules(previous, message.channel)
       cue('move')
+      announce('moved')
       return
     }
     case 'signal': {
@@ -488,14 +519,39 @@ function onServerMessage(message: ServerMessage) {
       if (message.from === sessionStore.get().selfId) return
       const color = colorOf(message.from)
       pushNotice('chat', `${message.name}: ${message.text}`, color)
-      if (!isChatAttended()) cue('chat')
+      if (!isChatAttended()) {
+        cue('chat')
+        announce('chat', message.name)
+      }
       return
     }
     case 'sound': {
       onSound(message.from, message.sound)
       return
     }
+    case 'squad': {
+      const { t: _t, ...squad } = message
+      void _t
+      sessionStore.patch({ squad })
+      registerSquadTitle(roomOfSquad(squad.id), squad.name)
+      return
+    }
+    case 'kicked': {
+      backToLobby(null)
+      pushNotice('error', 'You are no longer in that squad.')
+      void refreshSquads()
+      navigate('/')
+      return
+    }
   }
+}
+
+/** Host actions in a squad room. The server checks the role again. */
+export function kickFromRoom(peerId: string) {
+  signaling?.send({ t: 'kick', to: peerId })
+}
+export function lockSquad(locked: boolean) {
+  signaling?.send({ t: 'lock', locked })
 }
 
 function onSpaceSnapshot(channels: ChannelInfo[]) {
@@ -512,8 +568,12 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
   // Cues for people entering or leaving my channel (not for the initial crowd after a move).
   if (hasWelcomed && !pendingEnter) {
     const before = new Set(state.peers.map((p) => p.id))
-    if (others.some((p) => !before.has(p.id))) cue('join')
-    if (state.peers.some((p) => !nextIds.has(p.id))) cue('leave')
+    const arrived = others.filter((p) => !before.has(p.id))
+    const gone = state.peers.filter((p) => !nextIds.has(p.id))
+    if (arrived.length) cue('join')
+    if (gone.length) cue('leave')
+    for (const p of arrived) announce('joined', p.name)
+    for (const p of gone) announce('left', p.name)
   }
   // Notices for people entering or leaving the whole space.
   if (hasWelcomed) {
@@ -535,6 +595,15 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
   }
   applyGains()
 }
+
+// Voice positions switched on or off, or a voice dragged somewhere else.
+let placing = featureStore.get()
+featureStore.subscribe(() => {
+  const next = featureStore.get()
+  const changed = next.positions !== placing.positions || next.positionsForce !== placing.positionsForce || next.positionMap !== placing.positionMap
+  placing = next
+  if (changed && sessionStore.get().phase === 'room') applyGains()
+})
 
 // ---- live settings -------------------------------------------------------------------------
 

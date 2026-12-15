@@ -101,7 +101,8 @@ mod tests {
 
     #[test]
     fn the_shipped_clips_parse() {
-        for bytes in [include_bytes!("../../../../shared/sounds/ding.wav").as_slice()] {
+        {
+            let bytes = include_bytes!("../../../../shared/sounds/ding.wav").as_slice();
             let w = parse_wav(bytes).unwrap();
             assert_eq!(w.rate, 48_000);
             assert!(w.samples.len() > 1000);

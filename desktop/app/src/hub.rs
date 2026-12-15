@@ -25,6 +25,8 @@ pub struct Hub {
     /// A deep link waiting for the user's yes.
     pub pending_link: Option<logic::DeepLink>,
     pub startup_error: Option<String>,
+    /// The background release check; `None` in demo and screenshot runs so they never touch the network.
+    pub updates: Option<callout_core::update::Updates>,
     last_notice: u64,
     ticking: bool,
 }
@@ -41,6 +43,7 @@ impl Hub {
             preview_until: None,
             pending_link: None,
             startup_error: None,
+            updates: None,
             last_notice,
             ticking: false,
         });

@@ -1,7 +1,7 @@
 # Product overview
 
 Callout is voice chat for a small group of friends playing CS2. You open a link, type a
-nickname and talk. There are no accounts, and players install nothing.
+nickname and talk. Accounts are optional (on the Cloudflare Worker only): players install nothing and guests only need a name.
 
 ## Who it is for
 
@@ -43,7 +43,7 @@ browsers find each other. The voice then goes straight from player to player.
 ## What it does not do
 
 - No text chat, video or screen sharing.
-- No accounts, and no history: a space disappears when the last person leaves.
+- No required accounts. A link space has no history and disappears when the last person leaves; a squad (account holders only) stays, with its last 200 chat lines.
 - No large groups: up to 10 people in a channel and 40 in a space.
 - No hosting in the cloud: the host's computer must stay on.
 

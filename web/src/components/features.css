@@ -1,0 +1,41 @@
+/* Mic doctor, voice assistant and voice positions. Same tiles and tokens as the other trays. */
+
+.dr { display: flex; flex-direction: column; gap: 16px; }
+.dr-step { display: flex; flex-direction: column; gap: 16px; animation: dr-in 200ms var(--ease) both; }
+@keyframes dr-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.dr-say { display: flex; flex-direction: column; gap: 4px; }
+.dr-say h3 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.02em; display: flex; align-items: baseline; gap: 10px; }
+.dr-say h3 .n { color: var(--text2); font-weight: 400; font-size: 16px; font-variant-numeric: tabular-nums; }
+.dr-say p { margin: 0; }
+.dr-live { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: var(--tile); }
+.dr-prog { height: 4px; border-radius: 2px; background: var(--tile-p); overflow: hidden; }
+.dr-prog i { display: block; height: 100%; border-radius: 2px; background: var(--text); transform-origin: left; transition: transform 400ms linear; }
+.dr-issue { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; background: var(--tile); }
+.dr-issue p { margin: 0; font-size: 16px; line-height: 22px; font-weight: 500; text-wrap: pretty; }
+.dr-issue small { font-size: 14px; line-height: 18px; color: var(--text2); }
+.dr-ok { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--tile); font-size: 16px; font-weight: 500; }
+.dr-ok .ic { color: var(--green); }
+.dr-changes { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 18px; background: var(--tile); font-size: 14px; line-height: 20px; color: var(--text2); }
+.dr-changes b { font-weight: 500; color: var(--text); font-size: 14px; }
+.dr-actions { display: flex; flex-direction: column; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .dr-step { animation: none; } .dr-prog i { transition: none; } }
+
+/* Positions: a track with one dot per person. */
+.pos { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: var(--tile); }
+.pos-track { position: relative; height: 66px; border-radius: 22px; background: var(--tile-p); touch-action: none; }
+.pos-track::before { content: ''; position: absolute; left: 50%; top: 10px; bottom: 22px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--hair); }
+.pos-end { display: flex; justify-content: space-between; font-size: 12px; color: var(--text2); padding: 0 4px; }
+
+/* The mic doctor's row in the room: the nudge, with a long sentence and a button that may wrap. */
+.mic-row { align-items: center; padding-top: 10px; padding-bottom: 10px; }
+.mic-row .pill-btn { height: auto; min-height: 40px; padding: 8px 16px; line-height: 18px; text-align: center; max-width: 45%; }
+.pos-dot { position: absolute; top: 4px; width: var(--dot); height: var(--dot); left: calc(var(--x, .5) * (100% - var(--dot))); display: grid; place-items: center; border-radius: 50%; cursor: grab; touch-action: none; outline: none; transition: transform 120ms var(--ease); }
+.pos-dot:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.pos-dot[data-dragging] { cursor: grabbing; transform: scale(1.12); }
+@media (prefers-reduced-motion: reduce) { .pos-dot { transition: none; } }
+
+/* The voice assistant and positions steps: the switch on top, the rest settles in beneath it. */
+.va-body { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; animation: dr-in 200ms var(--ease) both; }
+.va-body .lbl { margin: 8px 4px 0; }
+@media (prefers-reduced-motion: reduce) { .va-body { animation: none; } }
+.pos-name { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); max-width: 72px; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }

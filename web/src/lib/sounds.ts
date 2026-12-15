@@ -76,7 +76,8 @@ export function setCueContext(ctx: AudioContext | null, closing?: AudioContext):
   shared = ctx
 }
 
-function context(): AudioContext | null {
+/** The context cues play through (the engine's, so they follow the chosen output device). Also used by the voice assistant. */
+export function cueContext(): AudioContext | null {
   if (shared && shared.state !== 'closed') return shared
   if (typeof AudioContext === 'undefined') return null
   if (!own || own.state === 'closed') {
@@ -93,7 +94,7 @@ function context(): AudioContext | null {
 export function playCue(kind: CueKind, volume = 0.5): void {
   const v = Math.min(1, Math.max(0, volume))
   if (v === 0) return
-  const ctx = context()
+  const ctx = cueContext()
   const notes = CUES[kind]
   if (!ctx || !notes) return
   if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)

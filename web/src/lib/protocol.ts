@@ -10,6 +10,9 @@ export interface PeerInfo {
   away: boolean
   /** Index into the teammate colours; use it modulo the palette length. */
   color: number
+  /** Squad rooms: the verified account behind this connection, and whether it is the squad's host. */
+  uid?: string
+  host?: boolean
 }
 
 export interface ChannelInfo {
@@ -26,6 +29,8 @@ export type ErrorCode =
   | 'already_joined'
   | 'too_many_channels'
   | 'slow_down'
+  | 'not_member'
+  | 'forbidden'
 
 /**
  * Payload relayed between two browsers. `gen` identifies the RTCPeerConnection
@@ -68,6 +73,10 @@ export type ServerMessage =
   | { t: 'sound'; from: string; sound: string }
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' }
+  /** Squad rooms: which squad this is, my role in it, and whether it is locked. Sent after the join and whenever it changes. */
+  | { t: 'squad'; id: string; name: string; color: string; glyph: string; role: 'host' | 'guest'; locked: boolean }
+  /** Squad rooms: the host removed me; the server closes the socket next. */
+  | { t: 'kicked' }
   /** Phone deck, PC side (see deck-host.ts and docs/protocol.md). */
   | { t: 'deck_ready'; code: string; ttl: number }
   | { t: 'deck_joined'; phone: string; count: number; token?: string }
@@ -95,6 +104,8 @@ export type ClientMessage =
   | { t: 'chat'; text: string }
   | { t: 'sound'; sound: string }
   | { t: 'ping' }
+  | { t: 'kick'; to: string }
+  | { t: 'lock'; locked: boolean }
   | { t: 'deck_open' }
   | { t: 'deck_close' }
   | { t: 'deck_restore'; tokens: string[] }

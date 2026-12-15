@@ -142,12 +142,11 @@ fn list_devices(host: &cpal::Host) -> (Vec<Device>, Vec<Device>) {
 }
 
 fn find_device(host: &cpal::Host, id: Option<&str>, input: bool) -> Option<cpal::Device> {
-    if let Some(id) = id {
-        if let Some(d) = cpal::DeviceId::from_str(id).ok().and_then(|id| host.device_by_id(&id)) {
+    if let Some(id) = id
+        && let Some(d) = cpal::DeviceId::from_str(id).ok().and_then(|id| host.device_by_id(&id)) {
             return Some(d);
         }
         // The saved device is gone: fall through to the default one.
-    }
     if input { host.default_input_device() } else { host.default_output_device() }
 }
 

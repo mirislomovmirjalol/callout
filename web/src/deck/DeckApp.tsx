@@ -1,6 +1,6 @@
 // The phone page: five tabs over one connection to the PC. It carries no audio and never touches the voice path:
 // every control is a command to the PC, and everything shown is the PC's own state coming back.
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertsPanel } from './AlertsPanel'
 import { useAlerts } from './alerts'
 import { AudioPanel } from './AudioPanel'
@@ -10,6 +10,7 @@ import { Filled, Icon } from './icons'
 import { RoomPanel } from './RoomPanel'
 import { SoundsPanel } from './SoundsPanel'
 import { keepAwake } from './wake'
+import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
 
 const TABS = [
@@ -79,6 +80,10 @@ export function DeckApp() {
   const pcLost = useStore(deck, (s) => s.pcLost)
   const unread = useStore(deck, (s) => s.unread)
   const [tab, setTab] = useState<Tab>('room')
+  // The tab that is sliding out and the way the content moves (+1: the new tab is to the right).
+  const [leaving, setLeaving] = useState<Tab | null>(null)
+  const [dir, setDir] = useState(0)
+  const leaveTimer = useRef(0)
   const kb = useViewport()
   const alerts = useAlerts()
   const [seen, setSeen] = useState(() => Date.now())
@@ -101,6 +106,12 @@ export function DeckApp() {
   const pick = (next: Tab) => {
     // Alerts count as read while that tab is open and when it is left.
     if (next === 'alerts' || tab === 'alerts') setSeen(Date.now())
+    if (next === tab) return
+    select()
+    setDir(Math.sign(TABS.findIndex((t) => t.id === next) - TABS.findIndex((t) => t.id === tab)))
+    setLeaving(tab)
+    window.clearTimeout(leaveTimer.current)
+    leaveTimer.current = window.setTimeout(() => setLeaving(null), 200)
     setTab(next)
   }
   const newAlerts = tab === 'alerts' ? 0 : alerts.filter((a) => a.at > seen).length
@@ -110,7 +121,7 @@ export function DeckApp() {
   const banner = gone ? null : pcLost ? 'Waiting for your PC…' : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
 
   return (
-    <div id="deck" className={kb ? 'kb' : undefined}>
+    <div id="deck" className={kb ? 'kb' : undefined} style={{ ['--dx' as string]: `${dir * 28}px` }}>
       <div className={`banner${banner ? ' show' : ''}`} role="status" aria-live="polite">
         <Icon name="wifioff" size={16} />
         {banner}
@@ -118,19 +129,19 @@ export function DeckApp() {
 
       {link === 'connecting' && !state && !gone && <div className="loading">Connecting to your PC…</div>}
 
-      <section className={`panel${tab === 'room' ? ' enter' : ''}`} hidden={tab !== 'room'} aria-label="Room">
+      <section className={`panel${tab === 'room' ? ' enter' : leaving === 'room' ? ' leave' : ''}`} hidden={tab !== 'room' && leaving !== 'room'} inert={tab !== 'room' || undefined} aria-label="Room">
         <RoomPanel />
       </section>
-      <section className={`panel${tab === 'chat' ? ' enter' : ''}`} hidden={tab !== 'chat'} aria-label="Chat">
+      <section className={`panel${tab === 'chat' ? ' enter' : leaving === 'chat' ? ' leave' : ''}`} hidden={tab !== 'chat' && leaving !== 'chat'} inert={tab !== 'chat' || undefined} aria-label="Chat">
         <ChatPanel active={tab === 'chat'} />
       </section>
-      <section className={`panel${tab === 'sounds' ? ' enter' : ''}`} hidden={tab !== 'sounds'} aria-label="Sounds">
+      <section className={`panel${tab === 'sounds' ? ' enter' : leaving === 'sounds' ? ' leave' : ''}`} hidden={tab !== 'sounds' && leaving !== 'sounds'} inert={tab !== 'sounds' || undefined} aria-label="Sounds">
         <SoundsPanel />
       </section>
-      <section className={`panel${tab === 'audio' ? ' enter' : ''}`} hidden={tab !== 'audio'} aria-label="Audio">
+      <section className={`panel${tab === 'audio' ? ' enter' : leaving === 'audio' ? ' leave' : ''}`} hidden={tab !== 'audio' && leaving !== 'audio'} inert={tab !== 'audio' || undefined} aria-label="Audio">
         <AudioPanel />
       </section>
-      <section className={`panel${tab === 'alerts' ? ' enter' : ''}`} hidden={tab !== 'alerts'} aria-label="Alerts">
+      <section className={`panel${tab === 'alerts' ? ' enter' : leaving === 'alerts' ? ' leave' : ''}`} hidden={tab !== 'alerts' && leaving !== 'alerts'} inert={tab !== 'alerts' || undefined} aria-label="Alerts">
         <AlertsPanel />
       </section>
 
