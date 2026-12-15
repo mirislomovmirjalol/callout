@@ -4,6 +4,7 @@ import { tray, trayState } from '@/components/tray/tray-store'
 import { setChatVisible } from '@/lib/chat'
 import { clamp, lerp, OPEN, reducedMotion, Spring } from '@/lib/spring'
 import { CHAT_INSET, insetStage } from '@/lib/stage'
+import { peekTravel } from '@/lib/travel'
 import { createStore, useStore } from '@/lib/store'
 
 /** 1200 and up: the chat column is always there. 900 to 1199: it comes and goes. Below: a tray. */
@@ -45,6 +46,7 @@ export function ChatColumn() {
   const el = useRef<HTMLElement>(null)
   const xs = useRef<Spring | null>(null)
   const first = useRef(true)
+  const arrived = useRef(peekTravel() !== null)
   const exit = useRef(0)
   if (!xs.current) xs.current = new Spring(show ? 0 : CHAT_INSET + 20, { ...OPEN, eps: 0.05 })
 
@@ -62,7 +64,12 @@ export function ChatColumn() {
     spring.on = paint
     if (show) {
       setMounted(true)
-      if (first.current) {
+      if (first.current && arrived.current && !reducedMotion()) {
+        // Arriving from Home: the card flies to a header whose place already counts the column, so the stage steps aside at once and the column slides in.
+        spring.x = CHAT_INSET + 20
+        void spring.to(0)
+        insetStage(CHAT_INSET, true)
+      } else if (first.current) {
         spring.set(0)
         insetStage(CHAT_INSET, true)
       } else {

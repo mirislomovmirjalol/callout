@@ -144,7 +144,7 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
           {groups.length === 0 ? (
             <div style={{ display: 'grid', gap: 6, justifyItems: 'center', maxWidth: 240 }}>
               <p style={{ fontWeight: 600, fontSize: 16 }}>No messages yet</p>
-              <p className="note">Everyone in the space can read what you write, in every channel. Press T to jump here.</p>
+              <p className="note">Everyone in the room can read what you write, in every channel. Press T to jump here.</p>
             </div>
           ) : (
             groups.map((g) => (

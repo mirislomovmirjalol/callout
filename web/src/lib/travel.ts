@@ -48,13 +48,16 @@ export function captureCard(el: HTMLElement, space: string, kind: 'home' | 'head
   clean(node)
   let page: HTMLElement | null = null
   if (snapshotPage) {
-    const view = el.closest<HTMLElement>('.view')
+    const view = el.closest<HTMLElement>('.view') ?? document.querySelector<HTMLElement>('#shift .view')
     if (view) {
       page = view.cloneNode(true) as HTMLElement
       clean(page)
       page.querySelectorAll<HTMLElement>('[data-space]').forEach((c) => {
         if (c.dataset.space === space) c.style.visibility = 'hidden'
       })
+      // Keep Home where it was: the stage narrows for the chat column, the snapshot must not follow.
+      const was = view.getBoundingClientRect()
+      page.style.cssText += `;right:auto;left:${was.left - (shiftEl()?.getBoundingClientRect().left ?? 0)}px;width:${was.width}px`
       page.style.zIndex = '1'
       page.style.pointerEvents = 'none'
       page.scrollTop = view.scrollTop
@@ -106,6 +109,9 @@ export function flyIn(t: Travel, { hdr, people, dock }: InCtx): Promise<void> {
   if (!shift) return Promise.resolve()
   if (reducedMotion()) {
     fadeOutPage(t.page, shift)
+    // The room hid these while it waited for the trip: nothing travels now, so give them back.
+    hdr.style.visibility = ''
+    if (dock) dock.style.opacity = ''
     hdr.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
     people.forEach((p) => p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' }))
     return Promise.resolve()

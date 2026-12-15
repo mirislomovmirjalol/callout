@@ -302,7 +302,7 @@ function NewRoomLookBody() {
   const create = () => {
     if (!SPACE_RE.test(space)) return
     const card = prev.current?.querySelector<HTMLElement>('.rcard')
-    if (card) captureCard(card, space, 'flip')
+    if (card) captureCard(card, space, 'flip', true)
     draft.keep = false
     if (enterSpace(space, nick.trim() ? undefined : draft.name, look)) tray.close({ noFocus: true })
   }

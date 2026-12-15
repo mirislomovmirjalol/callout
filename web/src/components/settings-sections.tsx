@@ -17,6 +17,7 @@ import { playCue } from '@/lib/sounds'
 import { MIC_GAIN_MAX_DB, updateSettings, useSetting, type Suppression, type ThemeChoice, type TransmitMode } from '@/lib/settings'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { toggleOverlay, useOverlayOpen } from '@/overlay/controller'
 import { overlayPrefs, setOverlayShowAll } from '@/overlay/prefs'
 
 /** Level of the live pipeline in a room, or a throwaway preview outside one. */
@@ -479,9 +480,15 @@ export function AppearanceSection() {
 
 export function OverlaySection() {
   const showAll = useStore(overlayPrefs, (s) => s.showAll)
+  const open = useOverlayOpen()
+  const inRoom = useStore(sessionStore, (s) => s.phase !== 'lobby')
   return (
     <div className="stack">
       <Group>
+        <Row title={open ? 'Overlay is open' : 'Show the overlay'} description={inRoom ? 'A small window that stays over your game and lists who is talking.' : 'Join a room first. The overlay lists who is talking in it.'}>
+          {/* Straight from the click: the browser only opens the window inside a user gesture. */}
+          <Btn small label={open ? 'Close' : 'Open'} disabled={!inRoom && !open} onClick={() => void toggleOverlay()} />
+        </Row>
         <ToggleRow
           id="overlay-all"
           title="Show everyone"

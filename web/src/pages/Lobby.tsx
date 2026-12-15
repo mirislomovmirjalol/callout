@@ -97,7 +97,7 @@ export function Lobby({ room }: { room: string }) {
     const name = nickname.trim()
     updateSettings({ nickname: name })
     addRecent(room, name)
-    if (card.current) captureCard(card.current, room, 'header')
+    if (card.current) captureCard(card.current, room, 'header', true)
     // Runs inside the user gesture: the AudioContext is created and resumed right here.
     void joinSpace(room, name, password)
   }
