@@ -56,7 +56,7 @@ async function openPerson(browser, name, room = space) {
   return { name, page, ctx };
 }
 
-const IPHONE = { ...devices['iPhone 14'], viewport: { width: 390, height: 844 }, permissions: [] };
+const IPHONE = { ...devices['iPhone 14'], viewport: { width: 390, height: 844 }, permissions: [], colorScheme: process.env.SCHEME || 'dark' };
 
 async function openPhone(browser, url, ctxOpts = {}) {
   const ctx = await browser.newContext({ ...IPHONE, ...ctxOpts });
