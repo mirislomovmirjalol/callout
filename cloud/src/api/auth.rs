@@ -7,12 +7,18 @@ use crate::authcore::{self, Kind};
 use crate::util::{new_id, now_ms};
 use crate::{args, db};
 
+/// The test sign-in exists only in a build with the `test-provider` feature AND with `ENV=dev` set.
+pub fn test_on(ctx: &Ctx) -> bool {
+    cfg!(feature = "test-provider") && ctx.var("ENV").as_deref() == Some("dev")
+}
+
 pub fn config(ctx: &Ctx) -> R {
     ok(json!({ "providers": {
-        "google": ctx.var("GOOGLE_CLIENT_ID").is_some() && ctx.var("GOOGLE_CLIENT_SECRET").is_some(),
-        "telegram": ctx.var("TELEGRAM_CLIENT_ID").is_some() && ctx.var("TELEGRAM_CLIENT_SECRET").is_some(),
-        "passkey": true,
-        "test": cfg!(feature = "test-provider"),
+        "google": super::oidc::GOOGLE.creds(ctx).is_some(),
+        "telegram": super::oidc::TELEGRAM.creds(ctx).is_some(),
+        "passkey": false,
+        "steam": false,
+        "test": test_on(ctx),
     }}))
 }
 
@@ -50,6 +56,9 @@ pub async fn test_login(ctx: &mut Ctx) -> R {
         kind: Option<String>,
     }
     let b: B = ctx.body().await?;
+    if !test_on(ctx) {
+        return Err(err(404, "not_found"));
+    }
     if !authcore::plain_token(&b.id, 64) {
         return Err(err(400, "bad_request"));
     }
@@ -67,6 +76,9 @@ pub async fn test_age_device(ctx: &mut Ctx) -> R {
         id: String,
     }
     let b: B = ctx.body().await?;
+    if !test_on(ctx) {
+        return Err(err(404, "not_found"));
+    }
     db::exec(&ctx.db, "UPDATE devices SET expires_at = 1 WHERE id = ?", &args![b.id]).await?;
     ok(json!({ "ok": true }))
 }
@@ -80,6 +92,9 @@ pub async fn test_age_login(ctx: &mut Ctx) -> R {
         hard: Option<bool>,
     }
     let b: B = ctx.body().await?;
+    if !test_on(ctx) {
+        return Err(err(404, "not_found"));
+    }
     let sql = if b.hard == Some(true) { "UPDATE login_requests SET code_expires = 1, hard_expires = 1 WHERE id = ?" } else { "UPDATE login_requests SET code_expires = 1 WHERE id = ?" };
     db::exec(&ctx.db, sql, &args![b.id]).await?;
     ok(json!({ "ok": true }))

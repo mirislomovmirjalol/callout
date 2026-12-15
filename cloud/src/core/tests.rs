@@ -458,3 +458,23 @@ fn clean_line_strips_direction_overrides() {
     assert_eq!(clean_line("a\u{202e}b\u{2067}c\u{85}d\te", 50), "abcd e");
     assert_eq!(clean_name("Al\nice"), "Al ice");
 }
+
+#[test]
+fn a_squad_room_keeps_200_messages_and_its_channels_when_empty() {
+    let mut s = Sim::new();
+    s.space.permanent = true;
+    let a = s.join("A");
+    s.send(&a, json!({"t":"create_channel","name":"Raid"})).unwrap();
+    for i in 0..210u64 {
+        s.send_at(&a, json!({"t":"chat","text":format!("m{i}")}), 10_000 + i * 2_000).unwrap();
+    }
+    assert_eq!(s.space.chat.msgs.len(), MAX_SQUAD_CHAT_HISTORY);
+    assert_eq!(s.space.chat.msgs[0].text, "m10");
+    let channels = s.space.meta.as_ref().unwrap().channels.len();
+    s.space.leave(&a);
+    assert!(s.space.meta.is_some(), "channels stay");
+    let (_, outs) = s.try_join(json!({ "password": "ignored" })).unwrap();
+    assert_eq!(texts(&outs, "welcome")[0]["chat"].as_array().unwrap().len(), MAX_SQUAD_CHAT_HISTORY.min(200));
+    assert_eq!(s.space.meta.as_ref().unwrap().channels.len(), channels);
+    assert_eq!(s.space.meta.as_ref().unwrap().password, "");
+}

@@ -96,7 +96,7 @@ pub struct Hub {
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
-struct Room {
+pub struct Room {
     id: String,
     name: String,
 }

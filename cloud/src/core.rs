@@ -16,6 +16,8 @@ pub const MAX_NAME_LEN: usize = 24;
 pub const MAX_PERSON_COLORS: u32 = 10;
 pub const MAX_CHAT_LEN: usize = 500;
 pub const MAX_CHAT_HISTORY: usize = 50;
+/// A squad keeps more: its room is permanent.
+pub const MAX_SQUAD_CHAT_HISTORY: usize = 200;
 pub const MAX_PASSWORD_LEN: usize = 128;
 /// Same read limit as the Go server (64 KiB per frame).
 pub const MAX_FRAME_BYTES: usize = 64 << 10;
@@ -252,11 +254,17 @@ pub struct Space {
     pub chat_dirty: bool,
     /// Set by the Durable Object before `join` for a signed-in connection.
     pub join_account: Option<Acct>,
+    /// A squad room: channels and chat survive an empty room, access is by membership (no password).
+    pub permanent: bool,
 }
 
 impl Space {
     pub fn new(meta: Option<Meta>, chat: Chat, members: Vec<Member>) -> Space {
-        Space { meta, members, chat, meta_dirty: false, chat_dirty: false, join_account: None }
+        Space { meta, members, chat, meta_dirty: false, chat_dirty: false, join_account: None, permanent: false }
+    }
+
+    fn history_cap(&self) -> usize {
+        if self.permanent { MAX_SQUAD_CHAT_HISTORY } else { MAX_CHAT_HISTORY }
     }
 
     /// The colour asked for when it is free, else the lowest free one.
@@ -327,10 +335,13 @@ impl Space {
         }
 
         // A space exists only while it has members; the first joiner sets the password.
-        let created = self.members.is_empty() || self.meta.is_none();
+        let created = if self.permanent { self.meta.is_none() } else { self.members.is_empty() || self.meta.is_none() };
+        let password = if self.permanent { "" } else { password };
         if created {
             self.members.clear();
-            self.chat = Chat::default();
+            if !self.permanent {
+                self.chat = Chat::default();
+            }
             self.meta = Some(Meta::new(password));
         } else if self.meta.as_ref().is_some_and(|me| !me.password.is_empty() && me.password != password) {
             return Err(Code::BadPassword);
@@ -411,7 +422,9 @@ impl Space {
         let Some(i) = self.me(id) else { return vec![] };
         self.members.remove(i);
         if self.members.is_empty() {
-            self.meta = None; // custom channels go with the space
+            if !self.permanent {
+                self.meta = None; // custom channels go with the space
+            }
             return vec![];
         }
         vec![self.snapshot_msg()]
@@ -462,7 +475,7 @@ impl Space {
             text,
             at: now_ms,
         };
-        if self.chat.msgs.len() >= MAX_CHAT_HISTORY {
+        if self.chat.msgs.len() >= self.history_cap() {
             self.chat.msgs.remove(0);
         }
         let out = Out { to: Target::All, text: serde_json::to_string(&msg).unwrap() };

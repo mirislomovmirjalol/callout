@@ -32,7 +32,16 @@ try {
   {
     const c = mk();
     const r = await c.get('/api/config');
-    check('config says which providers are on (google/telegram off without secrets, passkey on)', r.json?.providers?.google === false && r.json.providers.telegram === false && r.json.providers.passkey === true && r.json.providers.test === true, JSON.stringify(r.json));
+    check('config says which providers are on (google/telegram off without secrets, steam stub off)', r.json?.providers?.google === false && r.json.providers.telegram === false && r.json.providers.steam === false && r.json.providers.test === true, JSON.stringify(r.json));
+  }
+
+  // ---- providers that are not configured ----
+  {
+    const c = mk();
+    const r = await c.get('/api/auth/google/start?kind=phone', {});
+    check('Google and Telegram are cleanly off when their secrets are unset', r.status === 404 && r.json?.error === 'provider_off' && (await c.get('/api/auth/telegram/start')).status === 404);
+    check('a callback without its own start is refused', (await c.get('/api/auth/google/callback?code=x&state=y')).status === 404);
+    check('Steam is a stub', (await c.get('/api/auth/steam/start')).status === 501);
   }
 
   // ---- sign-up and cookie shape ----
@@ -424,6 +433,32 @@ async function squadsAndRooms() {
   check('only the host deletes', (await carol.del(`/api/squads/${sq.id}`)).status === 404 && (await bob.del(`/api/squads/${sq.id}`)).status === 200);
   check('a deleted squad is gone', (await bob.get('/api/squads')).json.squads.length === 0);
   h.w.close(); b.w.close(); b2.w.close(); nm.w.close(); re.w.close(); anon.close();
+
+  // permanence: channels and chat survive an empty room; a link space is still wiped
+  {
+    const owner = await person('sq-own', 'Owny');
+    const mine = (await owner.post('/api/squads', { name: 'Stay', color: 'teal', glyph: 'moon' })).json;
+    check('a squad has a colour and a glyph', mine.color === 'teal' && mine.glyph === 'moon' && (await owner.get('/api/squads')).json.squads[0].glyph === 'moon');
+    check('an unknown colour or glyph is refused', (await owner.post('/api/squads', { name: 'x', color: 'chartreuse' })).status === 400 && (await owner.patch(`/api/squads/${mine.id}`, { glyph: 'poo' })).status === 400);
+    check('the look can be changed by the host', (await owner.patch(`/api/squads/${mine.id}`, { color: 'gold', glyph: 'crown' })).status === 200 && (await owner.get(`/api/squads/${mine.id}`)).json.color === 'gold');
+    const a = await enter(owner, mine.room, 'Owny');
+    a.w.send({ t: 'create_channel', name: 'Raid' });
+    await a.w.wait((m) => m.t === 'space' && (m.channels || []).some((c) => c.name === 'Raid'));
+    for (let i = 0; i < 3; i++) { a.w.send({ t: 'chat', text: `remember ${i}` }); await sleep(2100); }
+    a.w.close();
+    await sleep(500);
+    const b = await enter(owner, mine.room, 'Owny');
+    check('after everybody left, the squad room still has its channels', (b.first.channels || []).some((c) => c.name === 'Raid'), JSON.stringify(b.first.channels));
+    check('and its chat history', (b.first.chat || []).map((m) => m.text).join() === 'remember 0,remember 1,remember 2', JSON.stringify(b.first.chat));
+    b.w.close();
+    const lk = `gone-${run}`;
+    const g1 = await enter(owner, lk, 'Owny');
+    g1.w.send({ t: 'chat', text: 'bye' }); await sleep(300); g1.w.close(); await sleep(500);
+    const g2 = await enter(owner, lk, 'Owny');
+    check('a temporary link space is wiped when empty', (g2.first.chat || []).length === 0);
+    g2.w.close();
+    await owner.del(`/api/squads/${mine.id}`);
+  }
 
   // identity on ordinary rooms
   const room = `plain-${run}`;

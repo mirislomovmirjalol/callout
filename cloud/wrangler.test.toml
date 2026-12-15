@@ -42,6 +42,8 @@ tag = "v2"
 new_sqlite_classes = ["Hub"]
 
 [vars]
+# The test sign-in answers only when this is "dev" (and the build has the test-provider feature).
+ENV = "dev"
 # Optional static TURN relay (set TURN_CREDENTIAL with `wrangler secret put`):
 # TURN_URLS = "turn:turn.example.com:3478"
 # TURN_USERNAME = "user"

@@ -181,8 +181,47 @@ pub fn plain_token(s: &str, max: usize) -> bool {
     !s.is_empty() && s.len() <= max && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
+/// The claims of an ID token we just received straight from the provider's token endpoint over TLS (so its
+/// signature need not be checked again, per OpenID Connect Core 3.1.3.7), after checking issuer, audience,
+/// nonce and expiry. Returns `(sub, name)`.
+pub fn oidc_claims(id_token: &str, issuers: &[&str], client_id: &str, nonce: &str, now_ms: u64) -> Option<(String, String)> {
+    let payload = id_token.split('.').nth(1)?;
+    let v: serde_json::Value = serde_json::from_slice(&crate::util::b64url_decode(payload)?).ok()?;
+    let iss_ok = v["iss"].as_str().is_some_and(|i| issuers.contains(&i));
+    let aud_ok = match &v["aud"] {
+        serde_json::Value::String(a) => a == client_id,
+        serde_json::Value::Array(a) => a.iter().any(|x| x.as_str() == Some(client_id)),
+        _ => false,
+    };
+    let exp_ok = v["exp"].as_u64().is_some_and(|e| e * 1000 > now_ms);
+    let nonce_ok = v["nonce"].as_str().is_some_and(|n| crate::util::ct_eq(n, nonce));
+    if !(iss_ok && aud_ok && exp_ok && nonce_ok) {
+        return None;
+    }
+    let sub = v["sub"].as_str().filter(|s| !s.is_empty() && s.len() <= 128)?.to_string();
+    let name = v["name"].as_str().or_else(|| v["preferred_username"].as_str()).or_else(|| v["given_name"].as_str()).unwrap_or("Player");
+    Some((sub, display_name(name, "Player")))
+}
+
 #[cfg(test)]
 mod tests {
+    fn jwt(claims: serde_json::Value) -> String {
+        format!("x.{}.y", crate::util::b64url(claims.to_string().as_bytes()))
+    }
+
+    #[test]
+    fn id_token_checks() {
+        use super::oidc_claims as c;
+        let good = serde_json::json!({ "iss": "https://accounts.google.com", "aud": "cid", "exp": 2_000_000_000u64, "nonce": "n1", "sub": "123", "name": "Ana" });
+        let iss = ["https://accounts.google.com", "accounts.google.com"];
+        assert_eq!(c(&jwt(good.clone()), &iss, "cid", "n1", 1_000), Some(("123".into(), "Ana".into())));
+        assert!(c(&jwt(good.clone()), &iss, "other", "n1", 1_000).is_none(), "audience");
+        assert!(c(&jwt(good.clone()), &iss, "cid", "n2", 1_000).is_none(), "nonce");
+        assert!(c(&jwt(good.clone()), &iss, "cid", "n1", 2_000_000_001_000).is_none(), "expired");
+        assert!(c(&jwt(serde_json::json!({ "iss": "https://evil", "aud": "cid", "exp": 2_000_000_000u64, "nonce": "n1", "sub": "1" })), &iss, "cid", "n1", 1_000).is_none(), "issuer");
+        assert!(c("garbage", &iss, "cid", "n1", 1_000).is_none());
+    }
+
     use super::*;
 
     #[test]

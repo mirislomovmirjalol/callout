@@ -3,6 +3,7 @@
 mod auth;
 mod devices;
 mod friends;
+mod oidc;
 mod qr;
 pub mod squads;
 pub mod session;
@@ -149,6 +150,9 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
         (Method::Get, ["devices"]) => devices::list(ctx).await,
         (Method::Post, ["devices", "revoke"]) => devices::revoke(ctx).await,
         (Method::Post, ["devices", "revoke-all"]) => devices::revoke_all(ctx).await,
+        (Method::Get, ["auth", "steam", _]) => oidc::steam(),
+        (Method::Get, ["auth", p, "start"]) => oidc::start(ctx, p).await,
+        (Method::Get, ["auth", p, "callback"]) => oidc::callback(ctx, p).await,
         (Method::Post, ["qr", "start"]) => qr::start(ctx).await,
         (Method::Post, ["qr", "refresh"]) => qr::refresh(ctx).await,
         (Method::Post, ["qr", "poll"]) => qr::poll(ctx).await,

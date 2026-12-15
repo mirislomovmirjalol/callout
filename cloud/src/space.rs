@@ -76,7 +76,7 @@ fn new_deck_code() -> String {
 }
 
 fn squad_msg(sq: &crate::api::squads::Squad, role: crate::perm::Role) -> String {
-    serde_json::json!({ "t": "squad", "id": sq.id, "name": sq.name, "role": role.as_str(), "locked": sq.locked != 0 }).to_string()
+    serde_json::json!({ "t": "squad", "id": sq.id, "name": sq.name, "color": sq.color, "glyph": sq.glyph, "role": role.as_str(), "locked": sq.locked != 0 }).to_string()
 }
 
 fn now_ms() -> u64 {
@@ -149,8 +149,10 @@ impl DurableObject for Space {
         // Who this connection is, decided by the server: a squad room admits members only.
         let join_info = if my_id.is_none() && msg.t.as_deref() == Some("join") { Some(self.join_identity(&me).await) } else { None };
         let (sockets, members) = self.load_members();
-        let (meta, chat) = if members.is_empty() { (None, Chat::default()) } else { self.load_state().await };
+        let permanent = me.route.starts_with("sq-");
+        let (meta, chat) = if members.is_empty() && !permanent { (None, Chat::default()) } else { self.load_state().await };
         let mut model = Model::new(meta, chat, members);
+        model.permanent = permanent;
 
         let result = match (msg.t.as_deref().unwrap_or(""), &my_id) {
             ("ping", _) => {
@@ -587,7 +589,7 @@ impl Space {
     }
 
     async fn on_gone(&self, ws: &WebSocket) -> Result<()> {
-                let att = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
+        let att = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
         if let Some(phone) = att.phone {
             // A phone left: tell its PC (if it is still here and still has the deck open).
             let _ = ws.serialize_attachment(Attachment::default());
@@ -618,10 +620,13 @@ impl Space {
         let sockets: Vec<_> = sockets.into_iter().filter(|(_, id)| id != me.id()).collect();
         let meta = self.load_meta().await;
         let mut model = Model::new(meta, Chat::default(), members);
+        model.permanent = att.route.starts_with("sq-");
         let outs = model.leave(me.id());
         // Mark the socket as gone so a late listing cannot resurrect it.
         let _ = ws.serialize_attachment(Attachment::default());
-        if model.members.is_empty() {
+        if model.members.is_empty() && att.route.starts_with("sq-") {
+            // A squad's channels and chat stay for the next time.
+        } else if model.members.is_empty() {
             self.state.storage().delete_all().await?;
             *self.meta.borrow_mut() = None;
             *self.chat.borrow_mut() = None;
