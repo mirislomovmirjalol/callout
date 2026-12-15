@@ -62,7 +62,7 @@ async function openPerson(browser, name, room = space) {
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
   await page.goto(`${BASE_URL}/r/${room}`, { waitUntil: 'domcontentloaded' });
   await page.getByPlaceholder(/name/i).first().fill(name);
-  await page.getByRole('button', { name: /join/i }).first().click();
+  await page.getByRole('button', { name: /^join$/i }).first().click();
   await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
   return { name, page, ctx };
 }
@@ -96,8 +96,8 @@ try {
   await until(async () => (await pc.page.evaluate(() => window.__callout.peers().length)) === 1);
 
   // ---- the PC shows a QR code in its pair panel
-  await pc.page.getByRole('button', { name: 'Phone deck' }).click();
-  const tray = pc.page.getByRole('dialog', { name: 'Phone deck' });
+  await pc.page.getByRole('button', { name: 'Phone', exact: true }).click(); // the rail's Phone button
+  const tray = pc.page.getByRole('dialog', { name: 'Phone' });
   await tray.waitFor();
   const url = await until(() => pc.page.evaluate(() => window.__callout.deck.state().url));
   check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).isVisible()), url);
@@ -117,6 +117,14 @@ try {
   await shot(pc.page, 'pc-pair-tray');
   await pc.page.keyboard.press('Escape'); // the tray is modal; the phones stay paired when it closes
   check('closing the tray keeps the phone connected', (await sleep(300), await phone.evaluate(() => window.__deck.view().link)) === 'open');
+  // Settings has the same way in, with a back arrow to the list.
+  await pc.page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await pc.page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: /^Phone/ }).click();
+  check('Settings opens the Phone step', await until(() => tray.getByText('Phone connected').isVisible()));
+  await pc.page.keyboard.press('Escape'); // back to the list
+  await sleep(300);
+  await pc.page.keyboard.press('Escape');
+  await sleep(300);
   check('Room lists both people', await until(async () => (await phone.locator('.person').count()) === 2));
 
   // ---- mute from the phone acts on the PC
@@ -131,15 +139,15 @@ try {
   check('unmute and undeafen from the phone', await until(() => pc.page.evaluate(() => !window.__callout.deck.me().muted && !window.__callout.deck.me().deafened)));
 
   // ---- mute on the PC shows on the phone
-  await pc.page.getByRole('button', { name: /^Mute \(M\)/ }).click();
+  await pc.page.getByRole('button', { name: /^(Un)?mute$/i }).click();
   check('mute on the PC shows on the phone', await until(() => phone.locator('.big.on', { hasText: 'Muted' }).isVisible()));
-  await pc.page.getByRole('button', { name: /^Mute \(M\)/ }).click();
+  await pc.page.getByRole('button', { name: /^(Un)?mute$/i }).click();
   check('unmute on the PC shows on the phone', await until(async () => !(await phone.locator('.big.on').count())));
 
   // ---- others' mutes
-  await bea.page.getByRole('button', { name: /^Mute \(M\)/ }).click();
+  await bea.page.getByRole('button', { name: /^(Un)?mute$/i }).click();
   check('Bea muted shows on the phone', await until(() => phone.locator('.person', { hasText: 'Bea' }).getByText('Muted').isVisible()));
-  await bea.page.getByRole('button', { name: /^Mute \(M\)/ }).click();
+  await bea.page.getByRole('button', { name: /^(Un)?mute$/i }).click();
 
   // ---- chat both ways
   await phone.getByRole('tab', { name: 'Chat' }).click();
@@ -257,7 +265,7 @@ try {
   // ---- an old code and a fresh one: only the newest works
   await sleep(9000);
   // The PC has a phone; ask for another code through the tray.
-  await pc.page.getByRole('button', { name: 'Phone deck' }).click();
+  await pc.page.getByRole('button', { name: 'Phone', exact: true }).click();
   await tray.getByRole('button', { name: 'Add another phone' }).click();
   const url2 = await until(async () => {
     const u = await pc.page.evaluate(() => window.__callout.deck.state().url);
