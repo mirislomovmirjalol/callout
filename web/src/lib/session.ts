@@ -1,12 +1,14 @@
-import { toast } from 'sonner'
 import { AudioEngine, canChooseOutput, type MicConfig, type TransmitMode } from './audio'
+import { addChat, CHAT_MAX_CHARS, isChatAttended, resetChat, setChatHistory, showSlowDown } from './chat'
 import { Mesh } from './mesh'
+import { pushNotice } from './notices'
 import type { ChannelInfo, ServerMessage, SignalData } from './protocol'
 import { Signaling } from './signaling'
 import {
   getVolume,
   isLocalMuted,
   isPriority,
+  isSoundMuted,
   setFlag,
   settingsStore,
   updateSettings,
@@ -15,6 +17,7 @@ import {
 } from './settings'
 import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { playCue } from './sounds'
+import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
 import {
   DEFAULT_CHANNEL,
   ERROR_MESSAGES,
@@ -154,6 +157,8 @@ function cleanup() {
   signaling = mesh = engine = null
   micReady = joinPending = hasWelcomed = awaitingWelcome = pendingEnter = mutedByAfk = ducked = false
   levelStore.set({ level: -120, open: false })
+  stopClips()
+  resetChat()
 }
 
 function backToLobby(error: LobbyError | null) {
@@ -201,9 +206,9 @@ export async function joinSpace(space: string, name: string, password: string, c
       transmitting: !(muted || deafened) && report.transmitting,
     })
   }
-  audio.onNotice = (message) => toast(message)
+  audio.onNotice = (message) => pushNotice('info', message)
   audio.onMicLost = () => {
-    toast.error('Microphone disconnected. Switching to the system default.')
+    pushNotice('error', 'Microphone disconnected. Switching to the system default.')
     updateSettings({ micId: '' })
   }
 
@@ -218,10 +223,16 @@ export async function joinSpace(space: string, name: string, password: string, c
     onStatus: (socket) => {
       const was = sessionStore.get().socket
       sessionStore.patch({ socket })
-      if (was === 'open' && socket === 'reconnecting' && sessionStore.get().phase === 'room') cue('disconnect')
+      if (sessionStore.get().phase !== 'room') return
+      if (was === 'open' && socket === 'reconnecting') {
+        cue('disconnect')
+        pushNotice('connection', 'Connection lost. Reconnecting.')
+      } else if (was === 'reconnecting' && socket === 'open') {
+        pushNotice('connection', 'Back online.')
+      }
     },
     onLatency: (serverPing) => sessionStore.patch({ serverPing }),
-  })
+  }, joinParams.space)
   signaling.connect()
 
   try {
@@ -320,10 +331,45 @@ export function setPriority(peerName: string, on: boolean) {
   setFlag('priority', peerName, on)
 }
 
+/** Their soundboard clips stop playing for me. Persisted per nickname. */
+export function toggleSoundMute(peerName: string) {
+  setFlag('soundMutes', peerName, !isSoundMuted(peerName))
+}
+
+export function sendChat(text: string): boolean {
+  const clean = text.trim().slice(0, CHAT_MAX_CHARS)
+  if (!clean || sessionStore.get().phase !== 'room') return false
+  return signaling?.send({ t: 'chat', text: clean }) ?? false
+}
+
+export function sendSound(sound: string): boolean {
+  if (sessionStore.get().phase !== 'room') return false
+  return signaling?.send({ t: 'sound', sound }) ?? false
+}
+
 export function setAway(away: boolean) {
   if (sessionStore.get().away === away) return
   sessionStore.patch({ away })
   sendState()
+}
+
+function findMember(id: string) {
+  return sessionStore.get().channels.flatMap((c) => c.members).find((m) => m.id === id)
+}
+
+const colorOf = (id: string) => findMember(id)?.color
+
+/** The server echoes my own clip back too, so it is played here and nowhere else. */
+function onSound(from: string, sound: string) {
+  const who = findMember(from)
+  const label = soundLabel(sound)
+  if (!who || !label) return
+  const { deafened } = sessionStore.get()
+  const played = !deafened && !isSoundMuted(who.name) && engine !== null
+  logSound({ from, name: who.name, sound, played })
+  if (!played || !engine) return
+  playClip(engine.ctx, sound, settingsStore.get().soundVolume).catch(() => undefined)
+  pushNotice('sound', `${from === sessionStore.get().selfId ? 'You' : who.name} played ${label}`, who.color)
 }
 
 // ---- server messages ---------------------------------------------------------------------
@@ -362,13 +408,17 @@ function onServerMessage(message: ServerMessage) {
         peers: others.map(newView),
       })
       pendingEnter = false
+      setChatHistory(message.chat ?? [], message.id)
       applyGains()
       applyChannelRules(hasWelcomed ? previous : DEFAULT_CHANNEL, message.channel)
       const { muted, deafened } = sessionStore.get()
       engine?.setMuted(muted || deafened)
       // Newcomer rule: we offer to everyone already in the channel.
       for (const peer of others) mesh?.connectTo(peer.id)
-      if (!hasWelcomed) cue('join')
+      if (!hasWelcomed) {
+        cue('join')
+        preloadSounds()
+      }
       hasWelcomed = true
       return
     }
@@ -396,11 +446,28 @@ function onServerMessage(message: ServerMessage) {
       return
     }
     case 'error': {
+      // Not a join problem: the chat and the soundboard show it inline.
+      if (message.code === 'slow_down') {
+        showSlowDown()
+        return
+      }
       if (awaitingWelcome || sessionStore.get().phase !== 'room') {
         backToLobby({ code: message.code, message: ERROR_MESSAGES[message.code] })
       } else {
-        toast.error(ERROR_MESSAGES[message.code])
+        pushNotice('error', ERROR_MESSAGES[message.code])
       }
+      return
+    }
+    case 'chat': {
+      addChat(message)
+      if (message.from === sessionStore.get().selfId) return
+      const color = colorOf(message.from)
+      pushNotice('chat', `${message.name}: ${message.text}`, color)
+      if (!isChatAttended()) cue('chat')
+      return
+    }
+    case 'sound': {
+      onSound(message.from, message.sound)
       return
     }
   }
@@ -423,12 +490,12 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
     if (others.some((p) => !before.has(p.id))) cue('join')
     if (state.peers.some((p) => !nextIds.has(p.id))) cue('leave')
   }
-  // Toasts for people entering or leaving the whole space.
+  // Notices for people entering or leaving the whole space.
   if (hasWelcomed) {
-    const known = new Map(state.channels.flatMap((c) => c.members).map((m) => [m.id, m.name]))
-    const now = new Map(channels.flatMap((c) => c.peers).map((m) => [m.id, m.name]))
-    for (const [id, name] of now) if (id !== state.selfId && !known.has(id)) toast(`${name} joined`)
-    for (const [id, name] of known) if (id !== state.selfId && !now.has(id)) toast(`${name} left`)
+    const known = new Map(state.channels.flatMap((c) => c.members).map((m) => [m.id, m]))
+    const now = new Map(channels.flatMap((c) => c.peers).map((m) => [m.id, m]))
+    for (const [id, who] of now) if (id !== state.selfId && !known.has(id)) pushNotice('join', `${who.name} joined`, who.color)
+    for (const [id, who] of known) if (id !== state.selfId && !now.has(id)) pushNotice('leave', `${who.name} left`, who.color)
   }
 
   sessionStore.set((s) => ({
@@ -468,7 +535,7 @@ settingsStore.subscribe(() => {
   }
   if (next.outputId !== before.outputId) {
     mesh?.setOutputDevice(next.outputId)
-    void engine.setOutputDevice(next.outputId).catch(() => toast.error('Could not switch the output device.'))
+    void engine.setOutputDevice(next.outputId).catch(() => pushNotice('error', 'Could not switch the output device.'))
   }
 
   const deviceChanged =
@@ -486,7 +553,7 @@ settingsStore.subscribe(() => {
         appliedSuppression = next.suppression
       })
       .catch(() => {
-        toast.error('Could not switch the microphone. Keeping the previous one.')
+        pushNotice('error', 'Could not switch the microphone. Keeping the previous one.')
         updateSettings({
           micId: revertDevice.deviceId,
           echoCancellation: revertDevice.echoCancellation,
@@ -498,7 +565,7 @@ settingsStore.subscribe(() => {
     appliedSuppression = next.suppression
     engine.setSuppression(next.suppression).catch(() => {
       appliedSuppression = reverted
-      toast.error('Could not switch noise suppression. Keeping the previous one.')
+      pushNotice('error', 'Could not switch noise suppression. Keeping the previous one.')
       updateSettings({ suppression: reverted })
     })
   }

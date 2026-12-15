@@ -1,101 +1,53 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/inter-tight/wght.css";
+@import "@fontsource-variable/sofia-sans/wght.css";
+@import "@fontsource-variable/sofia-sans-extra-condensed/wght.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/* Colours, radii and --person-N come from shared/tokens.json (vite-tokens.ts inlines them in index.html). */
 :root {
-  --background: #f4f3f0;
-  --foreground: #141414;
-  --card: #ffffff;
-  --card-foreground: #141414;
-  --popover: #ffffff;
-  --popover-foreground: #141414;
-  --primary: #141414;
-  --primary-foreground: #f4f3f0;
-  --secondary: #ebe9e4;
-  --secondary-foreground: #141414;
-  --muted: #ebe9e4;
-  --muted-foreground: #67655f;
-  --accent: #ebe9e4;
-  --accent-foreground: #141414;
-  --destructive: #c8333a;
-  --border: #e6e4df;
-  --input: #d9d6cf;
-  --ring: #141414;
-  --radius: 0.75rem;
-
-  --ok: #1f7a47;
-  --warn: #8a5c05;
-  --bad: #c8333a;
-  --avatar: #e4e2dd;
-  --avatar-foreground: #55534f;
-  --lift-shadow: 0 1px 0 #e6e4df, 0 6px 18px -10px rgb(0 0 0 / 0.18);
-
-  color-scheme: light;
-}
-
-.dark {
-  --background: #0f0f0e;
-  --foreground: #f4f3f0;
-  --card: #1a1a19;
-  --card-foreground: #f4f3f0;
-  --popover: #1a1a19;
-  --popover-foreground: #f4f3f0;
-  --primary: #f4f3f0;
-  --primary-foreground: #141414;
-  --secondary: #242423;
-  --secondary-foreground: #f4f3f0;
-  --muted: #242423;
-  --muted-foreground: #8f8d88;
-  --accent: #242423;
-  --accent-foreground: #f4f3f0;
-  --destructive: #e5484d;
-  --border: #2a2a28;
-  --input: #3a3a37;
-  --ring: #f4f3f0;
-
-  --ok: #4cc38a;
-  --warn: #e5a93d;
-  --bad: #e5484d;
-  --avatar: #2a2a28;
-  --avatar-foreground: #b4b2ac;
-  --lift-shadow: 0 1px 0 #2a2a28, 0 6px 18px -10px rgb(0 0 0 / 0.6);
-
-  color-scheme: dark;
+  --foreground: var(--text);
+  --input: color-mix(in srgb, var(--border), var(--text) 22%);
 }
 
 @theme inline {
-  --font-sans: "Inter Tight Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Sofia Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sofia Sans Extra Condensed Variable", "Sofia Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
+  --color-foreground: var(--text);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--raised);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--text);
+  --color-primary-foreground: var(--background);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--raised);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--bad);
   --color-border: var(--border);
   --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-ring: var(--text);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --color-avatar: var(--avatar);
-  --color-avatar-foreground: var(--avatar-foreground);
+  --color-on-person: var(--on-person);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-control: var(--r-control);
+  --radius-row: var(--r-row);
+  --radius-panel: var(--r-panel);
+  --radius-sm: 4px;
+  --radius-md: var(--r-control);
+  --radius-lg: var(--r-row);
+  --radius-xl: var(--r-panel);
+  --radius-2xl: var(--r-panel);
 }
 
 @layer base {
@@ -118,14 +70,28 @@
     @apply min-h-dvh bg-background font-sans text-foreground antialiased;
   }
 
+  :focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+
   ::selection {
-    background: color-mix(in srgb, var(--foreground) 18%, transparent);
+    background: color-mix(in srgb, var(--text) 22%, transparent);
   }
 }
 
 @layer utilities {
+  /* Names on a jersey: person names, the space name, page headlines. */
+  .display {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.005em;
+    line-height: 1;
+  }
   .headline {
-    @apply text-[2.375rem] leading-[1.05] font-semibold tracking-[-0.035em];
+    @apply text-[2.5rem] leading-none;
+    font-family: var(--font-display);
+    font-weight: 800;
   }
   .label {
     @apply text-[13px] font-medium text-muted-foreground;
@@ -143,6 +109,7 @@ kbd {
   font-family: inherit;
 }
 
+/* The idle roster bar and the demo wave: a little life while someone talks. */
 @keyframes wobble {
   from {
     transform: scaleY(0.72);
@@ -163,11 +130,37 @@ kbd {
   }
 }
 
-@keyframes fill {
-  from {
-    transform: scaleX(0);
+/* Roster tracks: the colour floods in from the left while someone talks, the text flips to dark ink on it. */
+.track-text {
+  color: var(--text);
+  transition: color 140ms 170ms;
+}
+.track[data-live="true"] .track-text {
+  color: var(--on-person);
+  transition: color 70ms;
+}
+
+/* Chat names: coloured text only on dark; on light a colour dot carries the identity. */
+.person-name {
+  color: var(--text);
+}
+:root.dark .person-name {
+  color: var(--c);
+}
+
+/* Overlay notices: in, hold, then fade out by the time they are removed (5 s). */
+@keyframes notice-fade {
+  0% {
+    opacity: 0;
   }
-  to {
-    transform: scaleX(1);
+  6%,
+  80% {
+    opacity: 1;
   }
+  100% {
+    opacity: 0;
+  }
+}
+.notice-fade {
+  animation: notice-fade 5s linear forwards;
 }

@@ -1,5 +1,6 @@
-export const barIconClass =
-  'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#f4f3f0]/80 transition-colors duration-150 ease-out outline-none hover:bg-white/10 hover:text-[#f4f3f0] focus-visible:ring-2 focus-visible:ring-[#f4f3f0]/70'
+/** Square icon buttons in the dock. */
+export const dockIconClass =
+  'inline-flex size-10 shrink-0 sm:size-12 cursor-pointer items-center justify-center rounded-control border bg-raised text-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-border active:scale-[0.96] aria-pressed:bg-foreground aria-pressed:text-background data-[state=open]:bg-foreground data-[state=open]:text-background'
 
 /** DialogContent position and motion as a bottom sheet under 640px (it slides the full way, like a native sheet). */
 export const sheetBase =

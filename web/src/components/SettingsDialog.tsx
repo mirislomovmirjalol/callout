@@ -53,9 +53,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection = 'voice' }:
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">Voice, noise, devices, voice lab, push-to-talk and appearance. Saved on this device.</DialogDescription>
         <div className="flex h-full min-h-0 min-w-0 flex-col sm:flex-row">
-          <div className="min-w-0 shrink-0 border-b sm:w-52 sm:border-r sm:border-b-0 sm:bg-card/40">
-            <p className="px-5 pt-5 pb-2 text-[1.75rem] leading-none font-semibold tracking-[-0.035em] sm:px-6 sm:pt-7 sm:pb-4" aria-hidden="true">
-              settings
+          <div className="min-w-0 shrink-0 border-b sm:w-52 sm:border-r sm:border-b-0 sm:bg-surface">
+            <p className="display px-5 pt-5 pb-2 text-[2rem] sm:px-6 sm:pt-7 sm:pb-4" aria-hidden="true">
+              Settings
             </p>
             <nav aria-label="Settings sections" className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-3 sm:grid sm:content-start sm:gap-0.5 sm:overflow-visible sm:pb-5">
               {SECTIONS.map((s) => (
@@ -65,14 +65,14 @@ export function SettingsDialog({ open, onOpenChange, initialSection = 'voice' }:
                   aria-current={section === s.id ? 'page' : undefined}
                   onClick={() => setSection(s.id)}
                   className={cn(
-                    'relative h-10 shrink-0 cursor-pointer rounded-full px-3.5 text-left text-[13px] font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 sm:h-9 sm:rounded-lg sm:px-3 sm:text-[14px]',
+                    'relative h-10 shrink-0 cursor-pointer rounded-control px-3.5 text-left text-[13px] font-medium whitespace-nowrap transition-colors duration-150 sm:h-9 sm:px-3 sm:text-[14px]',
                     section === s.id
-                      ? 'text-background sm:font-semibold sm:text-foreground'
-                      : 'text-muted-foreground hover:text-foreground sm:hover:bg-accent/60',
+                      ? 'font-semibold text-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   {section === s.id && (
-                    <m.span layoutId="settings-nav" transition={move} className="absolute inset-0 rounded-full bg-foreground sm:rounded-lg sm:bg-accent" />
+                    <m.span layoutId="settings-nav" transition={move} className="absolute inset-0 rounded-control bg-raised" />
                   )}
                   <span className="relative">{s.label}</span>
                 </button>

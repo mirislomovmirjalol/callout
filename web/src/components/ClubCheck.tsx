@@ -221,7 +221,7 @@ export function ClubCheck({ onFinish, onSkip, className }: ClubCheckProps) {
 
       {phase === 'error' && (
         <>
-          <p role="alert" className="rounded-[10px] border border-destructive/40 px-3.5 py-3 text-sm text-destructive">
+          <p role="alert" className="rounded-control border border-destructive/40 px-3.5 py-3 text-sm text-destructive">
             {error}
           </p>
           <Button size="lg" onClick={start} className="w-full">
@@ -241,7 +241,7 @@ export function ClubCheck({ onFinish, onSkip, className }: ClubCheckProps) {
                 exit={{ opacity: 0, transition: { duration: 0.08 } }}
                 className="grid gap-2"
               >
-                <p className="text-[1.375rem] leading-tight font-semibold tracking-[-0.025em]">
+                <p className="text-[1.25rem] leading-tight font-semibold">
                   {phase === 'quiet' ? 'Stay quiet' : 'Now say a callout'}
                   <span className="ml-2 text-muted-foreground tabular-nums">{remaining}s</span>
                 </p>
@@ -271,7 +271,7 @@ export function ClubCheck({ onFinish, onSkip, className }: ClubCheckProps) {
           {!result.heard ? (
             <>
               <div className="grid gap-1.5">
-                <p className="text-[1.375rem] leading-tight font-semibold tracking-[-0.025em]">We did not hear you</p>
+                <p className="text-[1.25rem] leading-tight font-semibold">We did not hear you</p>
                 <p className="text-[15px] text-muted-foreground">
                   Your voice never rose above the room. Check the microphone in Devices, speak up a little, and run it again.
                 </p>
@@ -284,7 +284,7 @@ export function ClubCheck({ onFinish, onSkip, className }: ClubCheckProps) {
             <>
               <Chart result={result} />
               <div className="grid gap-1.5">
-                <p className="flex items-baseline gap-2 text-[1.375rem] leading-tight font-semibold tracking-[-0.025em]">
+                <p className="flex items-baseline gap-2 text-[1.25rem] leading-tight font-semibold">
                   <span className="tabular-nums">+{Math.round(result.suggestion.marginDb)} dB</span>
                   <span className="text-[15px] font-medium tracking-normal text-muted-foreground">margin</span>
                 </p>

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 export const SPACE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
 
 /** `space` is the name in `/r/<space>`. */
-export type Route = { page: 'home' } | { page: 'room'; space: string }
+export type Route = { page: 'home' } | { page: 'download' } | { page: 'room'; space: string }
 
 const listeners = new Set<() => void>()
 let current = location.pathname
@@ -52,6 +52,7 @@ function safeDecode(segment: string): string {
 }
 
 function parse(pathname: string): Route {
+  if (/^\/download\/?$/.test(pathname)) return { page: 'download' }
   const match = /^\/r\/([^/]+)\/?$/.exec(pathname)
   if (match) {
     const space = finalizeSpace(safeDecode(match[1]))

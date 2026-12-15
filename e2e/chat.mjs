@@ -1,0 +1,138 @@
+// Callout chat and soundboard e2e.
+//
+//   BASE_URL=http://127.0.0.1:8102 node chat.mjs
+//
+// Two browsers talk both ways; a third joins late and gets the history; chat crosses channels; a soundboard
+// clip arrives and plays; "Mute their sounds" silences one person's clips; sending too fast shows a notice.
+import { chromium } from 'playwright';
+import { randomBytes } from 'node:crypto';
+
+const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
+const space = `chat-${randomBytes(3).toString('hex')}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+  return ok;
+}
+
+const MIC_STUB = () => {
+  // Chromium's fake capture device hangs on some macOS setups: feed a generated tone instead.
+  navigator.mediaDevices.getUserMedia = async () => {
+    const ac = new AudioContext();
+    const osc = ac.createOscillator();
+    osc.frequency.value = 440;
+    const g = ac.createGain();
+    g.gain.value = 0.3;
+    const d = ac.createMediaStreamDestination();
+    osc.connect(g).connect(d);
+    osc.start();
+    return d.stream;
+  };
+};
+
+async function until(label, fn, ms = 10_000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    last = await fn().catch(() => undefined);
+    if (last) return last;
+    await sleep(100);
+  }
+  return false;
+}
+
+async function openPerson(browser, name) {
+  // 1400 px wide: the chat panel is a column next to the roster.
+  const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1400, height: 800 } });
+  await ctx.addInitScript(MIC_STUB);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
+  await page.goto(`${BASE_URL}/r/${space}`, { waitUntil: 'domcontentloaded' });
+  await page.getByPlaceholder(/name/i).first().fill(name);
+  await page.getByRole('button', { name: /join/i }).first().click();
+  await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
+  return { name, page };
+}
+
+const chatOf = (p) => p.page.evaluate(() => window.__callout.chat().map((m) => `${m.name}: ${m.text}`));
+const soundsOf = (p) => p.page.evaluate(() => window.__callout.sounds());
+
+async function say(p, text) {
+  const input = p.page.locator('#chat-input');
+  await input.fill(text);
+  await input.press('Enter');
+}
+
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+});
+
+try {
+  const anna = await openPerson(browser, 'Anna');
+  const bea = await openPerson(browser, 'Bea');
+  await until('both in the space', async () => (await anna.page.evaluate(() => window.__callout.peers().length)) === 1);
+
+  // ---- chat both ways
+  await say(anna, 'Hello from Anna');
+  check('Bea receives Anna\'s message', await until('', async () => (await chatOf(bea)).includes('Anna: Hello from Anna')));
+  check('Anna sees her own message in the panel', await anna.page.getByRole('log').getByText('Hello from Anna').isVisible());
+  await say(bea, 'Hi Anna, see https://example.com/map');
+  check('Anna receives Bea\'s reply', await until('', async () => (await chatOf(anna)).some((t) => t.startsWith('Bea: Hi Anna'))));
+  const link = anna.page.getByRole('link', { name: 'https://example.com/map' });
+  check('links are clickable and safe', (await link.getAttribute('rel')) === 'noopener noreferrer' && (await link.getAttribute('target')) === '_blank');
+  const focusedAfterSend = await anna.page.evaluate(() => document.activeElement?.id);
+  check('the input keeps focus after sending', focusedAfterSend === 'chat-input', focusedAfterSend);
+
+  // ---- history for a late joiner
+  const cleo = await openPerson(browser, 'Cleo');
+  const history = await until('history', async () => (await chatOf(cleo)).length >= 2 && chatOf(cleo));
+  check('a late joiner gets the history in order', Array.isArray(history) && history[0] === 'Anna: Hello from Anna' && history[1].startsWith('Bea: Hi Anna'), JSON.stringify(history));
+  const ids = await cleo.page.evaluate(() => window.__callout.chat().map((m) => m.id));
+  check('history has no duplicates', new Set(ids).size === ids.length);
+
+  // ---- chat is for the whole space, across channels
+  await cleo.page.evaluate(() => window.__callout.moveTo('team-1'));
+  await until('cleo moved', async () => (await cleo.page.evaluate(() => window.__callout.channel())) === 'team-1');
+  await say(anna, 'Message to every channel');
+  check('chat reaches people in another channel', await until('', async () => (await chatOf(cleo)).includes('Anna: Message to every channel')));
+  await say(cleo, 'Cleo from team 1');
+  check('and from another channel back', await until('', async () => (await chatOf(anna)).includes('Cleo: Cleo from team 1')));
+
+  // ---- soundboard
+  await anna.page.getByRole('button', { name: 'Soundboard' }).click();
+  await anna.page.getByRole('button', { name: 'Airhorn' }).click();
+  const horn = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'airhorn'));
+  check('a soundboard clip arrives for someone in the channel', horn && horn.name === 'Anna' && horn.played === true, JSON.stringify(horn));
+  check('it does not reach another channel', !(await soundsOf(cleo)).some((s) => s.sound === 'airhorn'));
+  check('the sender hears their own clip', await until('', async () => (await soundsOf(anna)).some((s) => s.sound === 'airhorn' && s.played)));
+  await anna.page.keyboard.press('Escape');
+
+  // ---- per-person sound mute
+  await bea.page.getByRole('button', { name: /Anna/ }).first().click();
+  await bea.page.getByRole('button', { name: 'Mute their sounds' }).click();
+  await sleep(300);
+  await anna.page.getByRole('button', { name: 'Soundboard' }).click();
+  await anna.page.getByRole('button', { name: 'Ding' }).click();
+  const ding = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'ding'));
+  check('muted sounds are skipped for that listener', ding && ding.played === false, JSON.stringify(ding));
+  await anna.page.keyboard.press('Escape');
+
+  // ---- slow down
+  const input = anna.page.locator('#chat-input');
+  for (let i = 0; i < 12; i++) {
+    await input.fill(`spam ${i}`);
+    await input.press('Enter');
+  }
+  check('sending too fast shows a notice in the chat, not an error page', await anna.page.getByText(/too fast/i).first().isVisible({ timeout: 3000 }).catch(() => false));
+  check('and the call is still up', (await anna.page.evaluate(() => window.__callout.channels().length)) > 0);
+} catch (e) {
+  check('chat test ran to the end', false, e.message);
+} finally {
+  await browser.close().catch(() => {});
+}
+
+console.log(failed ? `\nFAIL: ${failed} check(s) failed` : '\nPASS: chat and soundboard behave.');
+process.exit(failed ? 1 : 0);

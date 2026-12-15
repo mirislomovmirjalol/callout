@@ -1,65 +1,30 @@
 import { AnimatePresence, m } from 'motion/react'
-import { Keyboard, Link2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Link2 } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ChannelList } from '@/components/ChannelList'
 import { ChannelSwitcher } from '@/components/ChannelSwitcher'
+import { CHAT_INPUT_ID, ChatPanel } from '@/components/ChatPanel'
+import { ClubCheckCard } from '@/components/ClubCheckCard'
 import { ControlBar } from '@/components/ControlBar'
-import { InviteSheet } from '@/components/InviteSheet'
 import { ReconnectBanner } from '@/components/ReconnectBanner'
+import { RoomHeader } from '@/components/RoomHeader'
 import { PeerRow, SelfRow } from '@/components/RosterRows'
-import { SettingsDialog } from '@/components/SettingsDialog'
-import { ShortcutsDialog } from '@/components/Shortcuts'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useClubCheckDone } from '@/hooks/use-onboarding'
 import { useHotkeys } from '@/hooks/use-hotkeys'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import '@/lib/debug'
+import { setChatVisible, useUnread } from '@/lib/chat'
 import { enter, exit, move } from '@/lib/motion'
-import { createChannel, moveToChannel, sessionStore, toggleDeafen, toggleMute } from '@/lib/session'
-import { ROUTE_LABEL, worstRoute } from '@/lib/stats'
+import { createChannel, moveToChannel, sessionStore } from '@/lib/session'
+import { toggleDeafen, toggleMute } from '@/lib/session'
 import { useStore } from '@/lib/store'
 import { sameList, useRenderProbe, useSelect } from '@/lib/ui-store'
 import { cn } from '@/lib/utils'
 
-/** Connection line above the space name. Own component: it re-renders on connection changes only. */
-function RoomHeader({ onShortcuts }: { onShortcuts: () => void }) {
-  const space = useStore(sessionStore, (s) => s.space)
-  const socket = useStore(sessionStore, (s) => s.socket)
-  const locked = useStore(sessionStore, (s) => s.locked)
-  const count = useStore(sessionStore, (s) => s.peers.length + 1)
-  const route = useStore(sessionStore, (s) => worstRoute(s.peers.map((p) => p.type)))
-  const channelName = useStore(sessionStore, (s) => s.channels.find((c) => c.id === s.channel)?.name ?? 'channel')
-  const online = socket === 'open'
-
-  const parts = [online ? 'Connected' : 'Connecting…']
-  if (route) parts.push(ROUTE_LABEL[route])
-  parts.push(`${count} in ${channelName}`)
-  if (locked) parts.push('locked')
-
-  return (
-    <header className="flex items-start justify-between gap-3 px-3 pb-3 sm:pb-6">
-      <div className="min-w-0">
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span
-            aria-hidden="true"
-            className={cn('size-1.5 rounded-full transition-colors duration-300', online ? 'bg-ok' : 'animate-pulse bg-warn')}
-          />
-          {parts.join(' · ')}
-        </p>
-        <h1 className="headline mt-1.5 truncate sm:text-[3rem]" title={space}>
-          {space}
-        </h1>
-      </div>
-      <button
-        type="button"
-        onClick={onShortcuts}
-        aria-label="Keyboard shortcuts"
-        aria-keyshortcuts="?"
-        title="Keyboard shortcuts (?)"
-        className="mt-1 hidden size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 active:scale-[0.96] [@media(hover:hover)]:grid"
-      >
-        <Keyboard className="size-[18px]" />
-      </button>
-    </header>
-  )
-}
+const SettingsDialog = lazy(() => import('@/components/SettingsDialog').then((m) => ({ default: m.SettingsDialog })))
+const InviteSheet = lazy(() => import('@/components/InviteSheet').then((m) => ({ default: m.InviteSheet })))
+const ShortcutsDialog = lazy(() => import('@/components/Shortcuts').then((m) => ({ default: m.ShortcutsDialog })))
 
 function Connection() {
   const socket = useStore(sessionStore, (s) => s.socket)
@@ -75,20 +40,18 @@ function EmptyChannel({ onInvite }: { onInvite: () => void }) {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0, transition: { ...enter, delay: 0.5 } }}
       exit={{ opacity: 0, transition: exit }}
-      className="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-input px-3.5 py-3.5"
+      className="mt-2 flex flex-wrap items-center gap-3 rounded-row border border-dashed border-input px-4 py-3.5"
     >
-      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-input text-muted-foreground">
-        <Link2 className="size-4" />
-      </span>
+      <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-sm leading-snug text-muted-foreground">
-        <span className="font-medium text-foreground">Just you in {name}.</span> Quiet in here.
+        <span className="font-medium text-foreground">Just you in {name}.</span> Send the invite link to your squad.
       </p>
       <button
         type="button"
         onClick={onInvite}
-        className="h-9 shrink-0 cursor-pointer rounded-full bg-foreground px-3.5 text-[13px] font-medium text-background transition-[opacity,transform] duration-150 outline-none hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96]"
+        className="h-9 shrink-0 cursor-pointer rounded-control bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:opacity-85"
       >
-        Invite the squad
+        Show QR code
       </button>
     </m.div>
   )
@@ -99,6 +62,7 @@ function Roster({ onInvite }: { onInvite: () => void }) {
   const channel = useStore(sessionStore, (s) => s.channel)
   const ids = useSelect(sessionStore, (s) => s.peers.map((p) => p.id), sameList)
   const channelName = useStore(sessionStore, (s) => s.channels.find((c) => c.id === s.channel)?.name)
+  const clubDone = useClubCheckDone()
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -109,11 +73,12 @@ function Roster({ onInvite }: { onInvite: () => void }) {
   return (
     <>
       <h2 className="sr-only">People in {channelName}</h2>
+      {!clubDone && <ClubCheckCard />}
       <m.ul
         key={channel}
         initial={swap ? { opacity: 0, y: 6 } : false}
         animate={{ opacity: 1, y: 0, transition: enter }}
-        className="relative flex flex-col gap-0.5"
+        className="relative flex flex-col gap-1.5"
       >
         <m.li layout="position" transition={move}>
           <SelfRow />
@@ -138,6 +103,8 @@ function Roster({ onInvite }: { onInvite: () => void }) {
   )
 }
 
+type Tab = 'people' | 'chat'
+
 export function Room() {
   useRenderProbe('Room')
   const space = useStore(sessionStore, (s) => s.space)
@@ -146,10 +113,25 @@ export function Room() {
   const channel = useStore(sessionStore, (s) => s.channel)
   const selfId = useStore(sessionStore, (s) => s.selfId)
   const online = useStore(sessionStore, (s) => s.socket === 'open')
-  const wide = useMediaQuery('(min-width: 640px)')
+  const unread = useUnread()
+  const wide = useMediaQuery('(min-width: 1100px)')
+  const medium = useMediaQuery('(min-width: 640px)')
+  const [tab, setTab] = useState<Tab>('people')
+  const [drawer, setDrawer] = useState(false)
   const [invite, setInvite] = useState(false)
   const [settings, setSettings] = useState(false)
   const [shortcuts, setShortcuts] = useState(false)
+  const [opened, setOpened] = useState({ invite: false, settings: false, shortcuts: false })
+  const open = (key: keyof typeof opened, set: (v: boolean) => void) => {
+    setOpened((o) => ({ ...o, [key]: true }))
+    set(true)
+  }
+
+  const chatVisible = wide || (medium ? drawer : tab === 'chat')
+  useEffect(() => {
+    setChatVisible(chatVisible)
+    return () => setChatVisible(false)
+  }, [chatVisible])
 
   useEffect(() => {
     document.title = `${space} · Callout`
@@ -158,11 +140,26 @@ export function Room() {
     }
   }, [space])
 
+  const focusChat = useCallback(() => {
+    if (!wide) {
+      if (medium) setDrawer(true)
+      else setTab('chat')
+    }
+    // The panel may only just have been mounted.
+    window.requestAnimationFrame(() => document.getElementById(CHAT_INPUT_ID)?.focus())
+  }, [wide, medium])
+
+  const leaveChat = useCallback(() => {
+    if (!wide && medium) setDrawer(false)
+    else if (!wide) setTab('people')
+  }, [wide, medium])
+
   useHotkeys(
     {
       m: toggleMute,
       d: toggleDeafen,
-      '?': () => setShortcuts((v) => !v),
+      t: focusChat,
+      '?': () => open('shortcuts', setShortcuts),
       ...Object.fromEntries(
         channels.slice(0, 9).map((c, i) => [String(i + 1), () => c.id !== channel && moveToChannel(c.id)]),
       ),
@@ -170,30 +167,90 @@ export function Room() {
     ['?'],
   )
 
+  // Enter opens the chat too, but only when nothing that uses Enter has the focus.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+      if (document.activeElement && document.activeElement !== document.body) return
+      if (document.querySelector('[data-slot="dialog-content"]')) return
+      event.preventDefault()
+      focusChat()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [focusChat])
+
   const nav = { channels, current: channel, selfId, canMove: online, onMove: moveToChannel, onCreate: createChannel }
+  const showInvite = () => open('invite', setInvite)
+
+  const roster = (
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
+      <Roster onInvite={showInvite} />
+    </div>
+  )
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col px-3 pt-8 pb-32 sm:max-w-[960px]">
-      <RoomHeader onShortcuts={() => setShortcuts(true)} />
+    <TooltipProvider>
+    <div className="flex h-dvh flex-col">
+      <RoomHeader onShare={showInvite} onShortcuts={() => open('shortcuts', setShortcuts)} onChat={medium && !wide ? () => setDrawer((v) => !v) : undefined} />
       <Connection />
 
-      <div className="sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-8">
-        {wide && (
-          <aside className="sm:sticky sm:top-8 sm:block">
+      <div className="relative flex min-h-0 flex-1">
+        {medium && (
+          <aside className="w-60 shrink-0 overflow-y-auto border-r px-3 py-4">
             <ChannelList {...nav} />
           </aside>
         )}
 
-        <main className="min-w-0">
-          {!wide && <ChannelSwitcher {...nav} />}
-          <Roster onInvite={() => setInvite(true)} />
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {!medium && (
+            <div className="shrink-0 px-3 pt-3">
+              <ChannelSwitcher {...nav} />
+              <div role="tablist" aria-label="Room view" className="mb-1 grid grid-cols-2 rounded-control bg-raised p-1">
+                {(['people', 'chat'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t}
+                    onClick={() => setTab(t)}
+                    className={cn(
+                      'flex h-10 cursor-pointer items-center justify-center gap-2 rounded-sm text-sm font-semibold transition-colors',
+                      tab === t ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {t === 'people' ? 'People' : 'Chat'}
+                    {t === 'chat' && unread > 0 && (
+                      <span className={cn('grid min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold tabular-nums', tab === 'chat' ? 'bg-background text-foreground' : 'bg-bad text-background')}>
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {medium || tab === 'people' ? roster : <ChatPanel className="min-h-0 flex-1" onEscape={leaveChat} />}
         </main>
+
+        {wide && <ChatPanel className="w-[22rem] shrink-0 border-l" onEscape={() => undefined} />}
+        {!wide && medium && drawer && (
+          <ChatPanel
+            className="absolute inset-y-0 right-0 z-20 w-[min(22rem,100%)] border-l shadow-lg"
+            onEscape={leaveChat}
+            onClose={() => setDrawer(false)}
+          />
+        )}
       </div>
 
-      <ControlBar onInvite={() => setInvite(true)} onSettings={() => setSettings(true)} />
-      <InviteSheet open={invite} onOpenChange={setInvite} space={space} locked={locked} />
-      <SettingsDialog open={settings} onOpenChange={setSettings} />
-      <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
+      <ControlBar onSettings={() => open('settings', setSettings)} />
+
+      <Suspense fallback={null}>
+        {opened.invite && <InviteSheet open={invite} onOpenChange={setInvite} space={space} locked={locked} />}
+        {opened.settings && <SettingsDialog open={settings} onOpenChange={setSettings} />}
+        {opened.shortcuts && <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />}
+      </Suspense>
     </div>
+    </TooltipProvider>
   )
 }

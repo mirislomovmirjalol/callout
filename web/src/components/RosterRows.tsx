@@ -14,6 +14,7 @@ export function SelfRow() {
     sessionStore,
     (s) => ({
       name: s.name,
+      color: s.channels.flatMap((c) => c.members).find((m) => m.id === s.selfId)?.color ?? 0,
       muted: s.muted,
       deafened: s.deafened,
       away: s.away,
@@ -33,6 +34,7 @@ export function SelfRow() {
 
 interface PeerShape {
   name: string
+  color: number
   muted: boolean
   deafened: boolean
   away: boolean
@@ -50,6 +52,7 @@ export function PeerRow({ id }: { id: string }) {
       if (!p) return null
       return {
         name: p.name,
+        color: p.color,
         muted: p.muted,
         deafened: p.deafened,
         away: p.away,
@@ -67,11 +70,12 @@ export function PeerRow({ id }: { id: string }) {
   const view = found ?? last.current
   const level = useStoreMotionValue(sessionStore, (s) => s.peers.find((p) => p.id === id)?.level ?? 0)
   const localMuted = useSetting('localMutes')[view?.name ?? ''] === true
+  const soundMuted = useSetting('soundMutes')[view?.name ?? ''] === true
   const priority = useSetting('priority')[view?.name ?? ''] === true
   if (!view) return null
   return (
     <RosterRow {...view} level={level} localMuted={localMuted} priority={priority}>
-      <RemoteDetails id={id} name={view.name} localMuted={localMuted} priority={priority} />
+      <RemoteDetails id={id} name={view.name} localMuted={localMuted} soundMuted={soundMuted} priority={priority} />
     </RosterRow>
   )
 }

@@ -1,0 +1,108 @@
+// The soundboard: eight short clips. The server only relays the clip's id; each browser plays its own copy
+// through the engine's AudioContext, so deafen, the output device and the volume apply here.
+import airhorn from '@shared/sounds/airhorn.wav?url'
+import boing from '@shared/sounds/boing.wav?url'
+import buzzer from '@shared/sounds/buzzer.wav?url'
+import crickets from '@shared/sounds/crickets.wav?url'
+import ding from '@shared/sounds/ding.wav?url'
+import fanfare from '@shared/sounds/fanfare.wav?url'
+import rimshot from '@shared/sounds/rimshot.wav?url'
+import sadTrombone from '@shared/sounds/sad-trombone.wav?url'
+
+export const SOUNDS = [
+  { id: 'airhorn', label: 'Airhorn', url: airhorn },
+  { id: 'rimshot', label: 'Rimshot', url: rimshot },
+  { id: 'sad-trombone', label: 'Sad trombone', url: sadTrombone },
+  { id: 'ding', label: 'Ding', url: ding },
+  { id: 'buzzer', label: 'Buzzer', url: buzzer },
+  { id: 'crickets', label: 'Crickets', url: crickets },
+  { id: 'fanfare', label: 'Fanfare', url: fanfare },
+  { id: 'boing', label: 'Boing', url: boing },
+] as const
+
+export type SoundId = (typeof SOUNDS)[number]['id']
+
+export const soundLabel = (id: string) => SOUNDS.find((s) => s.id === id)?.label
+
+const raw = new Map<string, Promise<ArrayBuffer>>()
+const decoded = new WeakMap<BaseAudioContext, Map<string, Promise<AudioBuffer>>>()
+const playing = new Map<string, AudioBufferSourceNode>()
+
+function fetchClip(id: string): Promise<ArrayBuffer> {
+  let hit = raw.get(id)
+  if (!hit) {
+    const url = SOUNDS.find((s) => s.id === id)?.url
+    hit = url ? fetch(url).then((r) => r.arrayBuffer()) : Promise.reject(new Error('unknown sound'))
+    hit.catch(() => raw.delete(id))
+    raw.set(id, hit)
+  }
+  return hit
+}
+
+/** Fetch the files once the user is in a space, so the first clip plays without a wait. */
+export function preloadSounds() {
+  for (const { id } of SOUNDS) fetchClip(id).catch(() => undefined)
+}
+
+function buffer(ctx: BaseAudioContext, id: string): Promise<AudioBuffer> {
+  let perContext = decoded.get(ctx)
+  if (!perContext) decoded.set(ctx, (perContext = new Map()))
+  let hit = perContext.get(id)
+  if (!hit) {
+    // decodeAudioData detaches its input, so give it a copy.
+    hit = fetchClip(id).then((data) => ctx.decodeAudioData(data.slice(0)))
+    perContext.set(id, hit)
+  }
+  return hit
+}
+
+/** Plays a clip. A second copy of the same clip replaces the first instead of stacking on it. */
+export async function playClip(ctx: AudioContext, id: string, volume: number): Promise<void> {
+  if (volume <= 0) return
+  const data = await buffer(ctx, id)
+  if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)
+  try {
+    playing.get(id)?.stop()
+  } catch {
+    // already ended
+  }
+  const source = ctx.createBufferSource()
+  source.buffer = data
+  const gain = ctx.createGain()
+  gain.gain.value = volume * volume
+  source.connect(gain).connect(ctx.destination)
+  source.onended = () => {
+    if (playing.get(id) === source) playing.delete(id)
+    gain.disconnect()
+  }
+  playing.set(id, source)
+  source.start()
+}
+
+export function stopClips() {
+  for (const source of playing.values()) {
+    try {
+      source.stop()
+    } catch {
+      // already ended
+    }
+  }
+  playing.clear()
+}
+
+// ---- test hook -------------------------------------------------------------------------------------------
+
+export interface SoundEvent {
+  from: string
+  name: string
+  sound: string
+  /** False when it was skipped (deafened, or their sounds are muted). */
+  played: boolean
+}
+
+export const soundLog: SoundEvent[] = []
+
+export function logSound(event: SoundEvent) {
+  soundLog.push(event)
+  if (soundLog.length > 50) soundLog.shift()
+}

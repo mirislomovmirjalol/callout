@@ -40,7 +40,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
       <div
         role="radiogroup"
         aria-labelledby={labelId}
-        className="grid rounded-[10px] bg-muted p-0.5"
+        className="grid rounded-control bg-muted p-0.5"
         style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
       >
         {options.map((option, index) => {
@@ -55,7 +55,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
               onClick={() => onChange(option.value)}
               onKeyDown={(e) => onKeyDown(e, index)}
               className={cn(
-                'min-w-0 cursor-pointer truncate rounded-[8px] px-2 py-1.5 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                'min-w-0 cursor-pointer truncate rounded-sm px-2 py-1.5 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                 active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
               )}
             >

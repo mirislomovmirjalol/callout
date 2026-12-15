@@ -79,6 +79,7 @@ export const ERROR_MESSAGES: Record<LobbyErrorCode, string> = {
   channel_full: 'That channel is full. A channel holds up to 10 people.',
   already_joined: 'This connection is already in a space. Reload the page and try again.',
   too_many_channels: 'This space already has 12 channels.',
+  slow_down: 'You are sending too fast. Wait a moment.',
   mic_denied: 'Microphone access is blocked. Allow it in your browser’s site settings, then try again.',
   mic_missing: 'No microphone was found. Plug one in and try again.',
   mic_failed: 'The microphone could not be started. Another app may be using it.',
@@ -107,7 +108,7 @@ export function newView(info: PeerInfo): PeerView {
 }
 
 export function sameInfo(a: PeerInfo, b: PeerInfo): boolean {
-  return a.name === b.name && a.muted === b.muted && a.deafened === b.deafened && a.ptt === b.ptt && a.away === b.away
+  return a.name === b.name && a.muted === b.muted && a.deafened === b.deafened && a.ptt === b.ptt && a.away === b.away && a.color === b.color
 }
 
 export function toChannelViews(channels: ChannelInfo[]): ChannelView[] {

@@ -1,9 +1,8 @@
 import { AnimatePresence, m, type MotionValue } from 'motion/react'
 import { ChevronDown, HeadphoneOff, MicOff, Star, VolumeX } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
-import { Avatar } from '@/components/Avatar'
+import { PersonTrack } from '@/components/PersonTrack'
 import { Ticker } from '@/components/Ticker'
-import { Wave } from '@/components/Wave'
 import { snap } from '@/lib/motion'
 import { ROUTE_LABEL, type LinkType } from '@/lib/stats'
 import { useRenderProbe } from '@/lib/ui-store'
@@ -19,7 +18,7 @@ const toneText = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad' } as const
 export function DelayChip({ ms }: { ms: number | null }) {
   if (ms === null) {
     return (
-      <span className="w-[4.25rem] shrink-0 text-right text-xs text-muted-foreground/70 tabular-nums" aria-label="Delay not measured yet">
+      <span className="w-[4.25rem] shrink-0 text-right text-xs text-muted-foreground tabular-nums" aria-label="Delay not measured yet">
         –
       </span>
     )
@@ -53,7 +52,7 @@ const routeHint: Record<LinkType, string> = {
 /** How the voice reaches this person: LAN, Direct or Relay. Empty (but still taking its space) until connected. */
 export function RouteChip({ route }: { route: LinkType | null }) {
   return (
-    <span className={cn('w-10 shrink-0 text-right text-xs tabular-nums', route ? routeTone[route] : 'text-muted-foreground/70')} title={route ? routeHint[route] : undefined}>
+    <span className={cn('w-10 shrink-0 text-right text-xs tabular-nums', route ? routeTone[route] : 'text-muted-foreground')} title={route ? routeHint[route] : undefined}>
       {route ? ROUTE_LABEL[route] : ''}
     </span>
   )
@@ -61,6 +60,7 @@ export function RouteChip({ route }: { route: LinkType | null }) {
 
 interface RosterRowProps {
   name: string
+  color: number
   you?: boolean
   muted: boolean
   deafened: boolean
@@ -83,6 +83,7 @@ interface RosterRowProps {
 
 export function RosterRow({
   name,
+  color,
   you,
   muted,
   deafened,
@@ -113,12 +114,7 @@ export function RosterRow({
   if (localMuted) notes.push('Muted for you')
 
   return (
-    <div
-      className={cn(
-        'rounded-xl transition-[background-color,box-shadow] duration-200 ease-out',
-        live ? 'bg-card shadow-(--lift-shadow)' : open ? 'bg-card/60' : 'bg-transparent',
-      )}
-    >
+    <div className={cn('rounded-row border transition-colors duration-200', open ? 'bg-raised' : 'bg-surface')}>
       <button
         type="button"
         aria-expanded={open}
@@ -127,80 +123,50 @@ export function RosterRow({
           setOpen((v) => !v)
           setSeen(true)
         }}
-        className="group flex min-h-[3.75rem] w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="group flex min-h-[4.25rem] w-full cursor-pointer items-stretch rounded-row text-left"
       >
-        <span className="relative shrink-0">
-          <Avatar name={name} live={live} dim={away && !live} />
+        <PersonTrack color={color} live={live} level={level} className="flex flex-1 items-center rounded-l-row py-2.5 pl-4">
+          <span className="flex min-w-0 flex-col items-start">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={cn('display truncate text-[1.75rem]', away && !live && 'opacity-60')}>{name}</span>
+              {priority && <Star className="size-4 shrink-0 fill-current" aria-label="Priority" role="img" />}
+              {localMuted && <VolumeX className="size-4 shrink-0" aria-hidden="true" />}
+              {you && transmitting && !silenced && (
+                <span role="img" aria-label="Your mic is open" className="size-2 shrink-0 rounded-full bg-current" />
+              )}
+            </span>
+            {notes.length > 0 && <span className="-mt-0.5 truncate text-xs opacity-80">{notes.join(' · ')}</span>}
+          </span>
+          {live && <span className="sr-only">, talking</span>}
+        </PersonTrack>
+        <span className="flex shrink-0 items-center gap-2.5 pr-3 pl-2">
           <AnimatePresence initial={false}>
-            {you && transmitting && (
+            {silenced && (
               <m.span
-                role="img"
-                aria-label="Your mic is open"
-                initial={{ opacity: 0, scale: 0.4 }}
+                key={deafened ? 'deaf' : 'mute'}
+                initial={{ opacity: 0, scale: 0.6 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.4 }}
+                exit={{ opacity: 0, scale: 0.6 }}
                 transition={snap}
-                className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-foreground ring-2 ring-background"
-              />
+                className="inline-flex items-center gap-1 rounded-sm bg-bad px-1.5 py-0.5 text-[11px] font-bold text-background"
+              >
+                <SilencedIcon className="size-3.5" aria-hidden="true" />
+                {deafened ? 'Deaf' : 'Muted'}
+              </m.span>
             )}
           </AnimatePresence>
+          {delayMs !== undefined && route !== undefined && <RouteChip route={route} />}
+          {delayMs !== undefined && <DelayChip ms={delayMs} />}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out max-sm:hidden', open && 'rotate-180')}
+          />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-medium tracking-[-0.01em]">{name}</span>
-            {priority && <Star className="size-3.5 shrink-0 fill-current" aria-label="Priority" role="img" />}
-            {localMuted && <VolumeX className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-            <AnimatePresence initial={false}>
-              {silenced && (
-                <m.span
-                  key={deafened ? 'deaf' : 'mute'}
-                  initial={{ opacity: 0, scale: 0.5 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.5 }}
-                  transition={snap}
-                  className="inline-flex shrink-0 text-destructive"
-                >
-                  <SilencedIcon className="size-3.5" aria-label={deafened ? 'Deafened' : 'Muted'} role="img" />
-                </m.span>
-              )}
-            </AnimatePresence>
-          </span>
-          {notes.length > 0 && <span className="mt-px block truncate text-xs text-muted-foreground">{notes.join(' · ')}</span>}
-        </span>
-        <AnimatePresence initial={false}>
-          {live && (
-            <m.span
-              key="wave"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="shrink-0"
-            >
-              <Wave level={level} />
-            </m.span>
-          )}
-        </AnimatePresence>
-        {delayMs !== undefined && route !== undefined && <RouteChip route={route} />}
-        {delayMs !== undefined && <DelayChip ms={delayMs} />}
-        <ChevronDown
-          aria-hidden="true"
-          className={cn(
-            'size-3.5 shrink-0 text-muted-foreground/70 transition-[transform,opacity] duration-200 ease-out max-sm:hidden [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-visible:opacity-100',
-            open && 'rotate-180 [@media(hover:hover)]:opacity-100',
-          )}
-        />
       </button>
 
-      <div
-        id={panelId}
-        className={cn(
-          'grid transition-[grid-template-rows] duration-200 ease-out',
-          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
-        )}
-      >
+      <div id={panelId} className={cn('grid transition-[grid-template-rows] duration-200 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
         <div className="overflow-hidden" inert={!open}>
-          <div className="grid gap-3.5 px-2.5 pb-4 pl-[3.75rem]">{seen && children}</div>
+          <div className="grid gap-3.5 px-4 pt-1 pb-4">{seen && children}</div>
         </div>
       </div>
     </div>
