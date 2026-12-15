@@ -1,8 +1,8 @@
 import { toast } from 'sonner'
 import { AudioEngine, canChooseOutput, type MicConfig, type TransmitMode } from './audio'
-import { Mesh, type PeerRuntime } from './mesh'
-import type { ChannelInfo, ErrorCode, PeerInfo, ServerMessage, SignalData } from './protocol'
-import { Signaling, type SocketStatus } from './signaling'
+import { Mesh } from './mesh'
+import type { ChannelInfo, ServerMessage, SignalData } from './protocol'
+import { Signaling } from './signaling'
 import {
   getVolume,
   isLocalMuted,
@@ -15,91 +15,29 @@ import {
 } from './settings'
 import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { playCue } from './sounds'
-import { createStore } from './store'
+import {
+  DEFAULT_CHANNEL,
+  ERROR_MESSAGES,
+  initialState,
+  levelStore,
+  mergePeers,
+  micErrorCode,
+  newView,
+  othersIn,
+  relocateSelf,
+  sessionStore,
+  toChannelViews,
+  type LobbyError,
+  type PeerView,
+} from './session-state'
 
-// ---- state -----------------------------------------------------------------------
+export { levelStore, sessionStore } from './session-state'
+export type { ChannelView, LobbyErrorCode, PeerView, SessionState } from './session-state'
 
-export interface PeerView extends PeerInfo, PeerRuntime {}
-
-export interface ChannelView {
-  id: string
-  name: string
-  /** Everyone in the channel, including me when I am in it. */
-  members: PeerInfo[]
-}
-
-export type LobbyErrorCode = ErrorCode | 'mic_denied' | 'mic_missing' | 'mic_failed'
-
-export interface LobbyError {
-  code: LobbyErrorCode
-  message: string
-}
-
-export interface SessionState {
-  phase: 'lobby' | 'joining' | 'room'
-  space: string
-  /** Id of the channel I am in. */
-  channel: string
-  channels: ChannelView[]
-  selfId: string | null
-  name: string
-  locked: boolean
-  /** The user's own mute switch. Deafening additionally silences the mic without changing this. */
-  muted: boolean
-  deafened: boolean
-  away: boolean
-  socket: SocketStatus
-  /** Round-trip to the signaling server in ms. */
-  serverPing: number | null
-  localSpeaking: boolean
-  /** The gate is open right now (voice, push-to-talk or open mic). */
-  transmitting: boolean
-  /** People in MY channel, excluding me, with live connection runtime. */
-  peers: PeerView[]
-  lobbyError: LobbyError | null
-}
-
-const DEFAULT_CHANNEL = 'lobby'
 const AFK_CHANNEL = 'afk'
 const DUCK_GAIN = 0.3
 const DUCK_IN_MS = 80
 const DUCK_OUT_MS = 300
-
-const initialState: SessionState = {
-  phase: 'lobby',
-  space: '',
-  channel: DEFAULT_CHANNEL,
-  channels: [],
-  selfId: null,
-  name: '',
-  locked: false,
-  muted: false,
-  deafened: false,
-  away: false,
-  socket: 'closed',
-  serverPing: null,
-  localSpeaking: false,
-  transmitting: false,
-  peers: [],
-  lobbyError: null,
-}
-
-export const sessionStore = createStore<SessionState>(initialState)
-
-/** Fast-changing mic level lives apart so only the meters re-render. */
-export const levelStore = createStore({ level: -120, open: false })
-
-const ERROR_MESSAGES: Record<LobbyErrorCode, string> = {
-  bad_request: 'That space name or nickname was not accepted. Check both and try again.',
-  bad_password: 'Wrong space password.',
-  space_full: 'This space is full. A space holds up to 40 people.',
-  channel_full: 'That channel is full. A channel holds up to 10 people.',
-  already_joined: 'This connection is already in a space. Reload the page and try again.',
-  too_many_channels: 'This space already has 12 channels.',
-  mic_denied: 'Microphone access is blocked. Allow it in your browser’s site settings, then try again.',
-  mic_missing: 'No microphone was found. Plug one in and try again.',
-  mic_failed: 'The microphone could not be started. Another app may be using it.',
-}
 
 // ---- module-level runtime (not React state) -------------------------------------
 
@@ -144,30 +82,6 @@ function cue(kind: Parameters<typeof playCue>[0]) {
   } catch {
     // a missing or suspended audio context must never break the session
   }
-}
-
-function newView(info: PeerInfo): PeerView {
-  return {
-    ...info,
-    connectionState: 'new',
-    speaking: false,
-    level: 0,
-    ping: null,
-    type: null,
-    packetsReceived: 0,
-    packetsLost: 0,
-    jitter: null,
-    delayMs: null,
-    jitterBufferMs: null,
-    frameMs: null,
-    bitrateKbps: null,
-    outputMs: null,
-    playout: null,
-  }
-}
-
-function sameInfo(a: PeerInfo, b: PeerInfo): boolean {
-  return a.name === b.name && a.muted === b.muted && a.deafened === b.deafened && a.ptt === b.ptt && a.away === b.away
 }
 
 function patchPeer(id: string, patch: Partial<PeerView>) {
@@ -414,23 +328,6 @@ export function setAway(away: boolean) {
 
 // ---- server messages ---------------------------------------------------------------------
 
-function toChannelViews(channels: ChannelInfo[]): ChannelView[] {
-  return channels.map((c) => ({ id: c.id, name: c.name, members: c.peers }))
-}
-
-/** Keep existing links' runtime; brand-new people start blank. */
-function mergePeers(previous: PeerView[], infos: PeerInfo[]): PeerView[] {
-  return infos.map((info) => {
-    const old = previous.find((p) => p.id === info.id)
-    if (!old) return newView(info)
-    return sameInfo(old, info) ? old : { ...old, ...info }
-  })
-}
-
-function othersIn(channels: ChannelInfo[], channelId: string, selfId: string | null): PeerInfo[] {
-  return (channels.find((c) => c.id === channelId)?.peers ?? []).filter((p) => p.id !== selfId)
-}
-
 /** AFK is a channel with side effects: entering sets away and mutes; leaving undoes both. */
 function applyChannelRules(previous: string, next: string) {
   if (next === AFK_CHANNEL && previous !== AFK_CHANNEL) {
@@ -509,16 +406,6 @@ function onServerMessage(message: ServerMessage) {
   }
 }
 
-/** Show me in the target channel right away instead of waiting for the next snapshot. */
-function relocateSelf(channels: ChannelView[], selfId: string | null, target: string): ChannelView[] {
-  const me = channels.flatMap((c) => c.members).find((m) => m.id === selfId)
-  if (!me) return channels
-  return channels.map((c) => {
-    const rest = c.members.filter((m) => m.id !== selfId)
-    return { ...c, members: c.id === target ? [...rest, me] : rest }
-  })
-}
-
 function onSpaceSnapshot(channels: ChannelInfo[]) {
   const state = sessionStore.get()
   const mine = channels.find((c) => c.id === state.channel)
@@ -555,14 +442,6 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
     for (const peer of others) mesh?.connectTo(peer.id)
   }
   applyGains()
-}
-
-function micErrorCode(err: unknown): LobbyErrorCode {
-  if (err instanceof DOMException) {
-    if (err.name === 'NotAllowedError' || err.name === 'SecurityError') return 'mic_denied'
-    if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') return 'mic_missing'
-  }
-  return 'mic_failed'
 }
 
 // ---- live settings -------------------------------------------------------------------------
