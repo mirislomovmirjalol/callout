@@ -1,3 +1,4 @@
+import { useMyColor } from '@/lib/me'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
@@ -12,10 +13,44 @@ import { updateSettings, useSetting } from '@/lib/settings'
 import { clearTravel, captureCard, flyOut, peekTravel } from '@/lib/travel'
 
 /** A stable colour for the circle before the server hands one out. */
-const MY_COLOR = 1
+
+/** Touch and pen: holding a card opens its remove tray. The click that ends the hold is swallowed. */
+function longPress(fire: () => void) {
+  let timer = 0
+  let fired = false
+  const stop = () => window.clearTimeout(timer)
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse') return
+      fired = false
+      stop()
+      timer = window.setTimeout(() => {
+        fired = true
+        fire()
+      }, 520)
+    },
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
+    onPointerMove: (e: React.PointerEvent) => {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) stop()
+    },
+    onContextMenu: (e: React.MouseEvent) => {
+      if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') e.preventDefault()
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (fired) {
+        fired = false
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    },
+  }
+}
 
 export function Home() {
   const nickname = useSetting('nickname')
+  const myColor = useMyColor()
   const recent = useRecent()
   const [hint, setHint] = useState(false)
   const root = useRef<HTMLElement>(null)
@@ -57,7 +92,7 @@ export function Home() {
       <div className="col">
         <div className="top">
           <label className="me">
-            <PersonCircle name={nickname} color={MY_COLOR} size={28} />
+            <PersonCircle name={nickname} color={myColor} size={28} />
             <input
               ref={field}
               id="me-name"
@@ -99,7 +134,7 @@ export function Home() {
 
         <div className="rgrid">
           {recent.map((r) => (
-            <div key={r.space} className="cardwrap">
+            <div key={r.space} className="cardwrap" {...longPress(() => tray.open('removeroom', { space: r.space }))}>
               <HomeCard space={r.space} sub={timeAgo(r.at)} onClick={(e) => open(r.space, e.currentTarget)} />
               <button type="button" className="drop" aria-label={`Remove ${spaceTitle(r.space)} from the list`} onClick={() => removeRecent(r.space)}>
                 <Icon name="x" size={16} stroke={2} />

@@ -1,6 +1,7 @@
 import { forwardRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
-import { colorVar, roomLook, spaceTitle } from '@/lib/identity'
+import { colorVar, spaceTitle, type RoomLook } from '@/lib/identity'
+import { useRoomLook } from '@/lib/recent'
 import { cn } from '@/lib/utils'
 
 export interface ChannelPill {
@@ -17,8 +18,9 @@ interface CardProps {
   style?: CSSProperties
 }
 
-const look = (space: string) => {
-  const l = roomLook(space)
+function useLook(space: string, override?: RoomLook) {
+  const saved = useRoomLook(space)
+  const l = override ?? saved
   return { l, style: { '--c': colorVar(l.color) } as CSSProperties }
 }
 
@@ -27,7 +29,7 @@ export const HomeCard = forwardRef<HTMLButtonElement, CardProps & { sub: string;
   { space, sub, onClick, className, style, children },
   ref,
 ) {
-  const { l, style: s } = look(space)
+  const { l, style: s } = useLook(space)
   return (
     <button
       ref={ref}
@@ -78,14 +80,16 @@ interface HeaderProps extends CardProps {
   sub?: string
   /** Narrow preview in a tray. */
   preview?: boolean
+  /** Overrides the saved look: the New room preview. */
+  look?: RoomLook
 }
 
 /** The room's header card: glyph, name, channel pills (the narrow form is one pill that opens the list), invite. */
 export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomHeader(
-  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, children, sub, preview, className, style },
+  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, children, sub, preview, look, className, style },
   ref,
 ) {
-  const { l, style: s } = look(space)
+  const { l, style: s } = useLook(space, look)
   const active = channels?.find((c) => c.active)
   return (
     <div

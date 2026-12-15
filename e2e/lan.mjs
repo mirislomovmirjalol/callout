@@ -200,7 +200,7 @@ async function once(variant, scenario) {
   const b = await newPlayer(variant, scenario, 'Boris', space);
   const out = { variant, scenario };
   try {
-    const join = (p) => p.page.getByRole('button', { name: /join/i }).first();
+    const join = (p) => p.page.getByRole('button', { name: /^join$/i }).first();
     await join(a).click();
     // Let Anna be fully in the room first: Boris (second) is the offerer, and his click time is the clock start.
     const deadline = Date.now() + TIMEOUT_MS;

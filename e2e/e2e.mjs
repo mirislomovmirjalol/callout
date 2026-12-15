@@ -54,6 +54,8 @@ async function main() {
     await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded' });
     await page.getByPlaceholder(/name/i).first().fill('Starter');
     await page.getByRole('button', { name: /new room/i }).first().click();
+    await page.getByPlaceholder('Room name').fill('squad-' + Math.random().toString(36).slice(2, 6));
+    await page.getByRole('button', { name: /^continue$/i }).click();
     await page.getByRole('button', { name: /^create$/i }).click();
     await page.waitForFunction(() => /^\/r\/squad-/.test(location.pathname), null, { timeout: 10_000 });
     await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
@@ -101,7 +103,7 @@ async function main() {
         throw new Error(`[${name}] could not find a nickname input at ${url}. Is the frontend built and embedded (scripts/build.sh)?`);
       }
       await input.fill(name);
-      const join = page.getByRole('button', { name: /join/i }).first();
+      const join = page.getByRole('button', { name: /^join$/i }).first();
       try {
         await join.waitFor({ state: 'visible', timeout: 10_000 });
       } catch {

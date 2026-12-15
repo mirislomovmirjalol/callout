@@ -165,7 +165,7 @@ function HearYourself({ inSpace }: { inSpace: boolean }) {
           description={
             inSpace
               ? 'Through the call’s own chain, so you hear what is being sent right now.'
-              : 'Through noise suppression, voice focus and the gate you would use in a space.'
+              : 'Through noise suppression, voice focus and the gate you would use in a room.'
           }
         >
           <Button variant={state === 'monitoring' ? 'default' : 'outline'} onClick={toggle} disabled={state === 'opening'}>

@@ -113,7 +113,8 @@ body {
 .cardwrap .drop::before { content: ''; position: absolute; inset: -6px; }
 .cardwrap:hover .drop, .cardwrap:focus-within .drop { opacity: 1; }
 .cardwrap .drop:active { transform: scale(.96); }
-@media (hover: none) { .cardwrap .drop { opacity: .7; } }
+@media (hover: none) { .cardwrap .drop { display: none; } .cardwrap { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
+@media (max-width: 599px), (pointer: coarse) and (max-width: 899px) { .foot-links { display: none; } }
 
 .l-room .rg { position: absolute; left: 20px; top: 20px; }
 .l-room .rn { position: absolute; left: 60px; top: 19px; right: 120px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -495,3 +496,16 @@ button.row-in:active { background: var(--tile-p); }
 .ov-pill.note .alert { width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex: none; }
 @keyframes ovin { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes ovout { to { opacity: 0; } }
+
+/* New room, step 2: glyph and colour pickers */
+.gpick, .cpick { display: grid; gap: 8px; margin-bottom: 16px; }
+.gpick { grid-template-columns: repeat(8, 1fr); }
+.cpick { grid-template-columns: repeat(9, 1fr); margin-bottom: 20px; }
+.gp { aspect-ratio: 1; border-radius: 50%; background: var(--tile); display: grid; place-items: center; color: var(--text2); position: relative; transition: transform 120ms var(--ease), background-color 120ms, color 120ms; }
+.gp::before, .cp::before { content: ''; position: absolute; inset: -3px; }
+.gp:active { transform: scale(.94); }
+.gp[aria-checked=true] { background: var(--btn); color: var(--btn-t); }
+.cp { aspect-ratio: 1; border-radius: 50%; background: var(--c); position: relative; transition: transform 120ms var(--ease); }
+.cp:active { transform: scale(.92); }
+.cp[aria-checked=true]::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--text); }
+.cp[data-c=graphite] { box-shadow: var(--inner); }

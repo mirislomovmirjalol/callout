@@ -65,7 +65,9 @@ function group(messages: ChatMessage[], colorOf: (id: string) => number): Group[
   return out
 }
 
-const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+/** The reader's own locale decides 12 or 24 hour. */
+const timeFmt = new Intl.DateTimeFormat(navigator.languages?.[0] || undefined, { hour: 'numeric', minute: '2-digit' })
+const time = (at: number) => timeFmt.format(at)
 
 interface ChatBodyProps {
   /** Esc in the input hands focus back to the page. In the tray Esc is left to the tray, which closes. */

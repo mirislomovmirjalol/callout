@@ -3,8 +3,9 @@ import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { tray } from '@/components/tray/tray-store'
 import { enterSpace } from '@/lib/enter'
-import { colorVar, roomLook, spaceTitle } from '@/lib/identity'
+import { colorVar, spaceTitle } from '@/lib/identity'
 import { leaveSession } from '@/lib/join'
+import { useMyColor } from '@/lib/me'
 import { useRecent } from '@/lib/recent'
 import { navigate, useRoute } from '@/lib/router'
 import { sessionStore } from '@/lib/session-state'
@@ -13,13 +14,12 @@ import { RESIZE, Spring, reducedMotion } from '@/lib/spring'
 import { captureCard } from '@/lib/travel'
 import { useStore } from '@/lib/store'
 
-const ME_COLOR = 1
-
 /** Desktop only (CSS hides it below 900px): you, your rooms, new room, join with a link, settings. */
 export function Rail() {
   const route = useRoute()
   const recent = useRecent()
   const nickname = useSetting('nickname')
+  const myColor = useMyColor()
   const phase = useStore(sessionStore, (s) => s.phase)
   const active = route.page === 'room' ? route.space : null
   const rail = useRef<HTMLElement>(null)
@@ -73,11 +73,11 @@ export function Rail() {
           }
         }}
       >
-        <PersonCircle name={nickname} color={ME_COLOR} size={38} />
+        <PersonCircle name={nickname} color={myColor} size={38} />
       </button>
       <span className="rgap" />
       {recent.map((r) => {
-        const look = roomLook(r.space)
+        const look = { color: r.color, glyph: r.glyph }
         return (
           <button
             key={r.space}
@@ -103,10 +103,10 @@ export function Rail() {
           <b>New room</b>
         </span>
       </button>
-      <button type="button" className="rbtn rj" aria-label="Open a link" onClick={() => tray.open('join')}>
+      <button type="button" className="rbtn rj" aria-label="Join with a link" onClick={() => tray.open('join')}>
         <Icon name="link" size={20} />
         <span className="rtip" aria-hidden="true">
-          <b>Open a link</b>
+          <b>Join with a link</b>
         </span>
       </button>
       <span className="rspace" />
