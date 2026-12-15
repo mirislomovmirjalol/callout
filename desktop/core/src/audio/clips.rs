@@ -33,7 +33,25 @@ pub const CUES: [Cue; 11] = [
     Cue::Chat,
 ];
 
-pub const SOUND_IDS: [&str; 8] = ["airhorn", "rimshot", "sad-trombone", "ding", "buzzer", "crickets", "fanfare", "boing"];
+/// A soundboard clip: its protocol id and the name shown everywhere.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Sound {
+    pub id: String,
+    pub label: String,
+    /// Object colour name of its tile (blue, green, orange, red, violet, teal, pink, gold, graphite).
+    pub color: String,
+}
+
+/// The one list of soundboard clips (ids, names, order): shared/sounds/sounds.json, also read by the web app and the phone page.
+pub fn sounds() -> &'static [Sound] {
+    static LIST: OnceLock<Vec<Sound>> = OnceLock::new();
+    LIST.get_or_init(|| serde_json::from_str(include_str!("../../../../shared/sounds/sounds.json")).expect("shared/sounds/sounds.json"))
+}
+
+/// The name of a clip, for notices.
+pub fn sound_label(id: &str) -> String {
+    sounds().iter().find(|s| s.id == id).map_or_else(|| id.to_string(), |s| s.label.clone())
+}
 
 /// Clip index of a cue.
 pub fn cue_index(cue: Cue) -> usize {
@@ -42,7 +60,7 @@ pub fn cue_index(cue: Cue) -> usize {
 
 /// Clip index of a soundboard id, or None for an unknown one.
 pub fn sound_index(id: &str) -> Option<usize> {
-    SOUND_IDS.iter().position(|&s| s == id).map(|i| CUES.len() + i)
+    sounds().iter().position(|s| s.id == id).map(|i| CUES.len() + i)
 }
 
 struct Note {
@@ -135,22 +153,23 @@ pub fn sound_gain(v: f32) -> f32 {
 
 static BASE: OnceLock<Vec<Vec<f32>>> = OnceLock::new();
 
-const FILES: [&[u8]; 8] = [
-    include_bytes!("../../../../shared/sounds/airhorn.wav"),
-    include_bytes!("../../../../shared/sounds/rimshot.wav"),
-    include_bytes!("../../../../shared/sounds/sad-trombone.wav"),
-    include_bytes!("../../../../shared/sounds/ding.wav"),
-    include_bytes!("../../../../shared/sounds/buzzer.wav"),
-    include_bytes!("../../../../shared/sounds/crickets.wav"),
-    include_bytes!("../../../../shared/sounds/fanfare.wav"),
-    include_bytes!("../../../../shared/sounds/boing.wav"),
+const FILES: [(&str, &[u8]); 8] = [
+    ("airhorn", include_bytes!("../../../../shared/sounds/airhorn.wav")),
+    ("rimshot", include_bytes!("../../../../shared/sounds/rimshot.wav")),
+    ("sad-trombone", include_bytes!("../../../../shared/sounds/sad-trombone.wav")),
+    ("ding", include_bytes!("../../../../shared/sounds/ding.wav")),
+    ("buzzer", include_bytes!("../../../../shared/sounds/buzzer.wav")),
+    ("crickets", include_bytes!("../../../../shared/sounds/crickets.wav")),
+    ("fanfare", include_bytes!("../../../../shared/sounds/fanfare.wav")),
+    ("boing", include_bytes!("../../../../shared/sounds/boing.wav")),
 ];
 
-/// Every clip at 48 kHz: the cues first, then the soundboard in `SOUND_IDS` order.
+/// Every clip at 48 kHz: the cues first, then the soundboard in the order of the shared list.
 pub fn base_clips() -> &'static [Vec<f32>] {
     BASE.get_or_init(|| {
         let mut all: Vec<Vec<f32>> = CUES.iter().map(|&c| synth(c)).collect();
-        for bytes in FILES {
+        for sound in sounds() {
+            let bytes = FILES.iter().find(|(id, _)| *id == sound.id).map_or(&[][..], |(_, b)| b);
             let clip = match wav::parse_wav(bytes) {
                 Some(w) => super::resample::resample_clip(&w.samples, w.rate, 48_000),
                 None => Vec::new(),
@@ -179,10 +198,11 @@ mod tests {
     #[test]
     fn all_soundboard_clips_load() {
         let clips = base_clips();
-        assert_eq!(clips.len(), CUES.len() + SOUND_IDS.len());
-        for (i, id) in SOUND_IDS.iter().enumerate() {
-            assert!(clips[CUES.len() + i].len() > 4800, "{id}");
-            assert_eq!(sound_index(id), Some(CUES.len() + i));
+        assert_eq!(clips.len(), CUES.len() + sounds().len());
+        assert_eq!(sounds().len(), FILES.len());
+        for (i, s) in sounds().iter().enumerate() {
+            assert!(clips[CUES.len() + i].len() > 4800, "{}", s.id);
+            assert_eq!(sound_index(&s.id), Some(CUES.len() + i));
         }
         assert_eq!(sound_index("nope"), None);
     }

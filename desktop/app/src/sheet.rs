@@ -5,7 +5,6 @@
 
 use crate::{
     art,
-    engine::SOUNDS,
     motion::{self, OPEN, RESIZE, Spring},
     qr,
     root::RootView,
@@ -496,15 +495,29 @@ impl RootView {
     }
 
     fn pane_sounds(&mut self, pal: &Palette, cx: &mut Context<Self>) -> Pane {
-        const NAMES: [&str; 8] = ["Horn", "Drum roll", "Sad trombone", "Nice", "Nope", "Clock", "Cheer", "Ace"];
-        const ICONS: [&str; 8] = ["s-horn", "s-drum", "s-sad", "s-nice", "s-nope", "s-clock", "s-cheer", "s-ace"];
-        const COLORS: [usize; 8] = [2, 6, 4, 1, 3, 7, 5, 0];
+        // The icon of each clip; the ids, names, colours and order are the shared list.
+        fn glyph(id: &str) -> &'static str {
+            match id {
+                "airhorn" => "s-horn",
+                "rimshot" => "s-drum",
+                "sad-trombone" => "s-sad",
+                "ding" => "s-nice",
+                "buzzer" => "s-nope",
+                "crickets" => "s-clock",
+                "fanfare" => "s-cheer",
+                _ => "s-ace",
+            }
+        }
+        fn hue(name: &str) -> usize {
+            ["blue", "green", "orange", "red", "violet", "teal", "pink", "gold", "graphite"].iter().position(|c| *c == name).unwrap_or(0)
+        }
         let now = Instant::now();
         let mut grid = div().flex().flex_wrap().gap(px(8.));
-        for (i, s) in SOUNDS.iter().enumerate() {
-            let name = s.to_string();
+        for (i, s) in callout_core::audio::clips::sounds().iter().enumerate() {
+            let name = s.id.clone();
+            let (glyph, hue) = (glyph(&s.id), hue(&s.color));
             let ripple = self.ripple.filter(|(k, t)| *k == i && now.duration_since(*t).as_millis() < 520).map(|(_, t)| motion::progress(t, now, 520));
-            let color = pal.object(COLORS[i]);
+            let color = pal.object(hue);
             let tile = div()
                 .id(("sound", i))
                 .relative()
@@ -532,8 +545,8 @@ impl RootView {
                     let r = 6.0 + 150.0 * motion::ease_out(t);
                     d.child(div().absolute().left(px(91. - r)).top(px(26. - r)).size(px(2. * r)).rounded_full().bg(alpha(color, 0.22 * (1.0 - t))))
                 })
-                .child(div().size(px(28.)).flex_none().rounded_full().bg(color).flex().items_center().justify_center().child(icon(ICONS[i], 16., gpui::white())))
-                .child(div().flex_1().truncate().child(NAMES[i]))
+                .child(div().size(px(28.)).flex_none().rounded_full().bg(color).flex().items_center().justify_center().child(icon(glyph, 16., gpui::white())))
+                .child(div().flex_1().truncate().child(s.label.clone()))
                 .child(div().absolute().right(px(11.)).top(px(5.)).text_size(px(10.5)).line_height(px(12.)).font_weight(FontWeight::NORMAL).text_color(pal.text2).child(format!("{}", i + 1)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.hub.read(cx).send(Command::Sound(name.clone()));

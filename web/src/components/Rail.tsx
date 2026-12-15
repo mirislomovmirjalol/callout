@@ -110,6 +110,14 @@ export function Rail() {
         </span>
       </button>
       <span className="rspace" />
+      {phase === 'room' && (
+        <button type="button" className="rbtn rs" aria-label="Phone" onClick={() => tray.toggle('phone')}>
+          <Icon name="phone" size={20} />
+          <span className="rtip" aria-hidden="true">
+            <b>Phone</b>
+          </span>
+        </button>
+      )}
       <button type="button" className="rbtn rs" aria-label="Settings" onClick={() => tray.open('settings')}>
         <Icon name="sliders" size={22} />
         <span className="rtip" aria-hidden="true">

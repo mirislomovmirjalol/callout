@@ -1,8 +1,10 @@
 // Room tab: the room card, who is here and talking, tap a person for volume, and the big Mute and Deafen.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { command, deck, levels, setDeafened, setMuted } from './client'
 import { Filled, Glyph } from './icons'
-import { Circle, LiveCircle, Sheet, Slider, SwitchRow } from './ui'
+import { Circle, LiveCircle, Roll, Sheet, Slider, SwitchRow } from './ui'
+import { RESIZE, Spring } from './spring'
+import { usePresence } from '@/lib/presence'
 import { prettySpace, spaceColor, tick } from './util'
 import { useStore } from '@/lib/store'
 import type { DeckPerson } from '@/lib/deck-protocol'
@@ -97,10 +99,75 @@ function PersonSheet({ person, onClose }: { person: DeckPerson | null; onClose: 
   )
 }
 
+/** One person: arriving they rise and scale in on a spring, leaving they scale and fade out. */
+function Person({ p, slot, leaving, arrive, onOpen }: { p: DeckPerson; slot: number; leaving: boolean; arrive: boolean; onOpen: () => void }) {
+  const el = useRef<HTMLButtonElement>(null)
+  const arrived = useRef(arrive)
+  useLayoutEffect(() => {
+    const node = el.current
+    const first = arrived.current
+    arrived.current = false
+    if (!node || matchMedia('(prefers-reduced-motion: reduce)').matches || !(first || leaving)) return
+    // v runs 1 to 0 when somebody arrives and 0 to 1 when they leave.
+    const sp = new Spring(leaving ? 0 : 1, { ...RESIZE })
+    sp.on = (v) => {
+      node.style.opacity = String(1 - v)
+      node.style.transform = leaving ? `scale(${1 - 0.18 * v})` : `translateY(${18 * v}px) scale(${1 - 0.18 * v})`
+    }
+    sp.on(sp.x)
+    void sp.to(leaving ? 1 : 0).then(() => {
+      if (!leaving) {
+        node.style.opacity = ''
+        node.style.transform = ''
+      }
+    })
+    return () => sp.stop()
+  }, [leaving])
+  return (
+    <button ref={el} type="button" className={`person${leaving ? ' leaving' : ''}`} disabled={p.me || leaving} aria-hidden={leaving || undefined} onClick={onOpen} aria-label={p.me ? `${p.name} (you)` : `${p.name}, volume ${p.volume}%`}>
+      <LiveCircle
+        slot={slot}
+        color={p.color}
+        badge={
+          p.muted || p.deafened ? (
+            <span className="badge">
+              <Filled name={p.deafened ? 'headphonesoff' : 'micoff'} size={16} />
+            </span>
+          ) : undefined
+        }
+      />
+      <span className="nm">{p.me ? 'You' : p.name}</span>
+      <span className="sub">{p.deafened ? 'Deafened' : p.muted ? 'Muted' : p.away ? 'Away' : p.localMuted ? 'Muted for you' : ' '}</span>
+    </button>
+  )
+}
+
+/** Keyed by channel, so moving to another channel fades the whole group instead of making everyone arrive. */
+function People({ people, onOpen, swap }: { people: DeckPerson[]; onOpen: (id: string) => void; swap: boolean }) {
+  const present = usePresence(people, 260)
+  const known = useRef<Set<string> | null>(null)
+  const was = known.current
+  useEffect(() => {
+    known.current = new Set(people.map((p) => p.id))
+  }, [people])
+  const slots = useMemo(() => new Map(people.map((p, i) => [p.id, 2 + i])), [people])
+  return (
+    <div className={`people${swap ? ' swap' : ''}`}>
+      {present.map(({ item: p, leaving }) => (
+        <Person key={p.id} p={p} slot={slots.get(p.id) ?? 2} leaving={leaving} arrive={!!was && !was.has(p.id)} onOpen={() => onOpen(p.id)} />
+      ))}
+    </div>
+  )
+}
+
 export function RoomPanel() {
   const view = useStore(deck, (s) => s)
   const st = view.state
   const [openId, setOpenId] = useState<string | null>(null)
+  // The first channel the panel shows is not a switch; later ones fade in.
+  const firstChannel = useRef<string | null>(null)
+  if (st && firstChannel.current === null) firstChannel.current = st.channel
+  const swapped = !!st && st.channel !== firstChannel.current
   if (!st) return <div className="loading">Loading the room…</div>
 
   const mine = st.channels.find((c) => c.id === st.channel)
@@ -127,7 +194,9 @@ export function RoomPanel() {
           {st.channels.map((c) => (
             <button key={c.id} type="button" className="chip" aria-pressed={c.id === st.channel} onClick={() => c.id !== st.channel && command({ action: 'move', args: { channel: c.id } })}>
               {c.name}
-              <i>{c.people.length}</i>
+              <i>
+                <Roll value={c.people.length} />
+              </i>
             </button>
           ))}
         </div>
@@ -152,25 +221,7 @@ export function RoomPanel() {
         {people.length === 0 ? (
           <p className="empty">Nobody here yet.</p>
         ) : (
-          <div className="people">
-            {people.map((p, i) => (
-              <button key={p.id} type="button" className="person" disabled={p.me} onClick={() => { tick(); setOpenId(p.id) }} aria-label={p.me ? `${p.name} (you)` : `${p.name}, volume ${p.volume}%`}>
-                <LiveCircle
-                  slot={2 + i}
-                  color={p.color}
-                  badge={
-                    p.muted || p.deafened ? (
-                      <span className="badge">
-                        <Filled name={p.deafened ? 'headphonesoff' : 'micoff'} size={16} />
-                      </span>
-                    ) : undefined
-                  }
-                />
-                <span className="nm">{p.me ? 'You' : p.name}</span>
-                <span className="sub">{p.deafened ? 'Deafened' : p.muted ? 'Muted' : p.away ? 'Away' : p.localMuted ? 'Muted for you' : ' '}</span>
-              </button>
-            ))}
-          </div>
+          <People key={st.channel} people={people} swap={swapped} onOpen={(id) => { tick(); setOpenId(id) }} />
         )}
       </div>
       <PersonSheet person={open} onClose={() => setOpenId(null)} />

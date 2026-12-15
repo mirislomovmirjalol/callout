@@ -16,6 +16,7 @@ import {
   type Suppression,
 } from './settings'
 import { pttStore, startPttBridge, stopPttBridge } from './ptt'
+import { getMyColor } from './me'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
 import {
@@ -209,6 +210,7 @@ function sendJoin() {
     channel: hasWelcomed ? current : joinParams.channel,
     ptt: settingsStore.get().transmitMode === 'ptt',
     away,
+    color: getMyColor(),
   })
 }
 

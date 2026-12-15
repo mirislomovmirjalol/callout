@@ -158,6 +158,7 @@ body {
 @media (max-width: 640px) { .people { margin-top: 40px; } }
 .person { width: var(--ps); display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; cursor: pointer; border-radius: 16px; }
 .person:active .pc { transform: scale(.96); }
+.person.leaving { pointer-events: none; }
 .person .pc { transition: transform 120ms var(--ease); --rw: 2.5px; }
 .person .nm { margin-top: 14px; font-weight: 500; font-size: 16px; line-height: 20px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .person .sub { font-size: 14px; line-height: 18px; color: var(--text2); margin-top: 2px; white-space: nowrap; }
@@ -205,6 +206,9 @@ body {
 #scrim { position: absolute; inset: 0 -420px 0 -100px; background: var(--scrim); opacity: 0; pointer-events: none; z-index: 30; }
 .tray { position: absolute; left: 50%; bottom: var(--tb); width: 400px; margin-left: -200px; background: var(--tray); border-radius: 32px; z-index: 40; overflow: hidden; box-shadow: var(--tray-shadow), var(--inner); display: none; will-change: transform; max-width: calc(100% - 20px); }
 .tray.show { display: block; }
+/* Phone keyboard: the tray rides above it. `translate` is its own property, so it adds to the open/close transform and stays on the compositor. */
+.tray:not(.pop) { translate: 0 calc(var(--kb, 0px) * -1 + min(var(--kb, 0px), max(0px, env(safe-area-inset-bottom) - 10px))); transition: translate 260ms cubic-bezier(.32,.72,0,1); }
+@media (prefers-reduced-motion: reduce) { .tray:not(.pop) { transition: none; } }
 .tray:focus { outline: none; }
 .t-head { position: relative; height: 54px; }
 .t-title { height: 30px; position: absolute; left: 24px; top: 24px; right: 70px; font-size: 20px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -329,10 +333,12 @@ button.row:disabled { opacity: .5; pointer-events: none; }
 .th .sw { width: 64px; height: 44px; border-radius: 12px; position: relative; overflow: hidden; }
 .th .sw i { position: absolute; left: 8px; right: 8px; height: 6px; border-radius: 3px; }
 .th[aria-checked=true] { background: var(--tile-p); box-shadow: inset 0 0 0 2px var(--text); }
-.seg { display: grid; background: var(--tile); border-radius: 18px; padding: 3px; gap: 2px; }
-.seg button { height: 40px; border-radius: 15px; font-size: 14px; font-weight: 500; color: var(--text2); transition: background-color 160ms, color 160ms, transform 120ms var(--ease); min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seg button:active { transform: scale(.97); }
-.seg button[aria-checked=true] { background: var(--btn); color: var(--btn-t); }
+.seg { display: grid; background: var(--tile); border-radius: 18px; padding: 3px; gap: 2px; position: relative; }
+/* The chosen option is one pill that slides to the next, instead of each button repainting. */
+.seg::before { content: ''; position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px - (var(--n, 2) - 1) * 2px) / var(--n, 2)); border-radius: 15px; background: var(--btn); transform: translateX(calc(var(--i, 0) * (100% + 2px))); transition: transform 280ms var(--ease); will-change: transform; }
+.seg button { position: relative; height: 40px; border-radius: 15px; font-size: 14px; font-weight: 500; color: var(--text2); transition: background-color 160ms, color 160ms, transform 120ms var(--ease); min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg button:active { transform: scale(.96); }
+.seg button[aria-checked=true] { color: var(--btn-t); }
 .tilebox { border-radius: 18px; background: var(--tile); overflow: hidden; }
 .tilebox > * + * { border-top: 1px solid var(--hair); }
 .tilebox .line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 16px; font-size: 16px; font-weight: 500; }
@@ -379,7 +385,7 @@ button.row:disabled { opacity: .5; pointer-events: none; }
 #chat.always .close { display: none; }
 .tray .chat { height: auto; }
 .tray .chat .msgs-wrap { flex: none; }
-.tray .chat .msgs { height: auto; max-height: min(44vh, 380px); padding-left: 0; padding-right: 0; }
+.tray .chat .msgs { height: auto; max-height: max(120px, min(44vh, 380px, calc(var(--vvh, 100dvh) - 230px))); padding-left: 0; padding-right: 0; }
 .tray .chat .chat-form { padding: 8px 0 0; }
 .tray .chat .chat-note { margin-left: 0; margin-right: 0; }
 
@@ -509,3 +515,19 @@ button.row-in:active { background: var(--tile-p); }
 .cp:active { transform: scale(.92); }
 .cp[aria-checked=true]::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--text); }
 .cp[data-c=graphite] { box-shadow: var(--inner); }
+
+/* phone step: the code under the QR */
+.dk-wait { display: grid; place-items: center; cursor: default; }
+.dk-cap { text-align: center; font-weight: 500; font-size: 16px; line-height: 22px; margin: 16px 0 0; }
+.dk-sm { text-align: center; margin: 4px 0 0; }
+.dk-led { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
+
+/* ---------- motion: new chat lines, toggles ---------- */
+@keyframes item-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+.mg.new, .mt0.new { animation: item-in 260ms var(--ease) backwards; }
+.mg.new { transform-origin: 0 100%; }
+@media (prefers-reduced-motion: reduce) { .mg.new, .mt0.new { animation: none; } .seg::before { transition-duration: 1ms; } }
+/* The switch's knob stretches under the finger, then settles. */
+.switch::after { transform-origin: 0 50%; }
+.row:active > .switch::after { transform: scaleX(1.24); }
+.row:active[aria-pressed=true] > .switch::after, .row:active[aria-checked=true] > .switch::after { transform: translateX(18px) scaleX(1.24); transform-origin: 100% 50%; }

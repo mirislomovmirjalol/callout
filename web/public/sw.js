@@ -1,8 +1,10 @@
 // Callout service worker.
 //  - Navigations: always the network, never a cached index.html. Offline shows a small static page.
 //  - /assets/*: content-hashed by the build, so cache-first is safe and keeps reloads instant.
-//  - Everything else (worklets, /ws, /download, API, non-GET) goes straight to the network untouched.
-const ASSETS = 'callout-assets-v1'
+//  - /fonts/*, /icons/* (not the audio worklets: they must always match the app code): fixed names, so stale-while-revalidate (instant from cache, refreshed in the background).
+//  - Everything else (/ws, /download, API, non-GET) goes straight to the network untouched.
+const ASSETS = 'callout-assets-v2'
+const STATIC = /^\/(fonts|icons)\//
 
 self.addEventListener('install', () => self.skipWaiting())
 
@@ -33,6 +35,25 @@ self.addEventListener('fetch', (event) => {
       fetch(request, { cache: 'no-store' }).catch(
         () => new Response(OFFLINE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
       ),
+    )
+    return
+  }
+
+  if (STATIC.test(url.pathname)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(ASSETS)
+        const hit = await cache.match(request)
+        const fresh = fetch(request).then((response) => {
+          if (response.ok && response.type === 'basic') cache.put(request, response.clone()).catch(() => undefined)
+          return response
+        })
+        if (hit) {
+          fresh.catch(() => undefined)
+          return hit
+        }
+        return fresh
+      })(),
     )
     return
   }

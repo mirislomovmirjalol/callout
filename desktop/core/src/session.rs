@@ -1133,7 +1133,7 @@ impl Core {
         self.mix.send(MixCmd::Play { clip, gain: clips::sound_gain(self.settings.sound_volume) });
         if from != me {
             let color = self.color_of(&from);
-            self.notice(NoticeKind::Sound, &name, color, format!("{name} played {sound}"));
+            self.notice(NoticeKind::Sound, &name, color, format!("{name} played {}", clips::sound_label(&sound)));
         }
     }
 

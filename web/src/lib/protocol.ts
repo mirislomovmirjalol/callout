@@ -85,6 +85,8 @@ export type ClientMessage =
       channel?: string
       ptt?: boolean
       away?: boolean
+      /** The colour this device keeps, used when nobody in the space has it. */
+      color?: number
     }
   | { t: 'move'; channel: string }
   | { t: 'create_channel'; name: string }

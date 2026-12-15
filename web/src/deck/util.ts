@@ -14,14 +14,8 @@ export function prettySpace(space: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : 'Room'
 }
 
-/** A light tick where the platform has one (Android). iOS Safari has no vibration API; the press scale carries it. */
-export function tick(ms = 8) {
-  try {
-    navigator.vibrate?.(ms)
-  } catch {
-    // not available
-  }
-}
+/** A light tap on press (Android vibrates, iOS 18+ plays its switch haptic). Settings have a switch for it. */
+export { tap as tick } from '@/lib/haptics'
 
 export function ago(at: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - at) / 1000))

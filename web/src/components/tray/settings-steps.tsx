@@ -1,14 +1,39 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
-import { AppearanceSection, MicSection, NoiseSection, OutputSection, OverlaySection, PttSection, ShortcutsSection, SoundsSection, VoiceSection } from '@/components/settings-sections'
 import { Row } from '@/components/tray/ui'
 import type { StepDef } from '@/components/tray/step-types'
-import { tray, type StepName } from '@/components/tray/tray-store'
+import { tray, trayState, type StepName } from '@/components/tray/tray-store'
 import { isOverlaySupported } from '@/overlay/controller'
 import { useSetting } from '@/lib/settings'
 
+type Sections = typeof import('@/components/settings-sections')
+const sections = () => import('@/components/settings-sections')
+/** The settings pages are a chunk of their own: nothing of them loads until a tray step needs one (or the browser is idle). */
+export const warmSettings = () => void sections()
+function page(name: keyof Sections): ComponentType {
+  const Page = lazy(() => sections().then((m) => ({ default: m[name] as ComponentType })))
+  return function SettingsPage() {
+    return (
+      <Suspense fallback={null}>
+        <Page />
+      </Suspense>
+    )
+  }
+}
+const MicSection = page('MicSection')
+const OutputSection = page('OutputSection')
+const VoiceSection = page('VoiceSection')
+const NoiseSection = page('NoiseSection')
+const PttSection = page('PttSection')
+const SoundsSection = page('SoundsSection')
+const OverlaySection = page('OverlaySection')
+const ShortcutsSection = page('ShortcutsSection')
+const AppearanceSection = page('AppearanceSection')
+
 const VoiceLabSection = lazy(() => import('@/components/VoiceLab').then((m) => ({ default: m.VoiceLabSection })))
 const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({ default: m.MicDoctorBody })))
+const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
+const ClubCheck = lazy(() => import('@/components/ClubCheck').then((m) => ({ default: m.ClubCheck })))
 
 const MODE: Record<string, string> = { voice: 'Voice', ptt: 'Push to talk', open: 'Open mic' }
 const NOISE: Record<string, string> = { off: 'Off', browser: 'Browser', rnnoise: 'AI', gtcrn: 'Max' }
@@ -27,6 +52,7 @@ function SettingsList() {
       <Row icon="flask" label="Voice lab" onClick={() => tray.go('settings.lab')} />
       <Row icon="bell" label="Sounds" onClick={() => tray.go('settings.sounds')} />
       {isOverlaySupported() && <Row icon="monitor" label="Overlay" onClick={() => tray.go('settings.overlay')} />}
+      <Row icon="phone" label="Phone" onClick={() => tray.go('phone')} />
       <Row icon="keyboard" label="Shortcuts" onClick={() => tray.go('settings.keys')} />
       <Row icon={theme === 'light' ? 'sun' : 'moonl'} label="Appearance" value={THEME[theme]} onClick={() => tray.go('settings.look')} />
     </div>
@@ -51,11 +77,35 @@ function DoctorBody() {
   )
 }
 
+function PhoneBody() {
+  return (
+    <Suspense fallback={null}>
+      <PairPanel />
+    </Suspense>
+  )
+}
+
+function ClubBody() {
+  const done = () => {
+    setClubCheckDone()
+    if (trayState.get().depth > 1) tray.back()
+    else tray.close()
+  }
+  return (
+    <Suspense fallback={null}>
+      <p className="note" style={{ margin: '-4px 4px 14px' }}>Listens to the room, then to you, and places the gate between them.</p>
+      <ClubCheck onFinish={done} onSkip={done} />
+    </Suspense>
+  )
+}
+
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
 
-export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | `settings.${string}`>, StepDef> = {
+export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'clubcheck' | 'phone' | `settings.${string}`>, StepDef> = {
   settings: def('Settings', SettingsList),
   doctor: def('Check microphone', DoctorBody),
+  clubcheck: def('Club check', ClubBody),
+  phone: def('Phone', PhoneBody),
   'settings.mic': def('Microphone', MicSection),
   'settings.out': def('Headphones', OutputSection),
   'settings.voice': def('Talk with', VoiceSection),

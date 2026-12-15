@@ -1,5 +1,5 @@
 // Alerts tab: what happened in the room, newest first. Joins, leaves, messages and mutes, plus the PC's own notices.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { type TimelineItem } from './client'
 import { useAlerts } from './alerts'
 import { Filled, Glyph } from './icons'
@@ -24,6 +24,8 @@ function Dot({ item }: { item: TimelineItem }) {
 
 export function AlertsPanel() {
   const items = useAlerts()
+  // Only alerts that arrive after the panel first showed animate in.
+  const baseline = useRef(Date.now())
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 15000)
@@ -38,7 +40,7 @@ export function AlertsPanel() {
         ) : (
           <div className="tl">
             {items.map((it) => (
-              <div key={it.id} className="ev">
+              <div key={it.id} className={it.at > baseline.current ? 'ev new' : 'ev'}>
                 <Dot item={it} />
                 <span className="t">{it.text}</span>
                 <time className="num">{ago(it.at, now)}</time>

@@ -1,3 +1,4 @@
+import { select } from '@/lib/haptics'
 import type { ReactNode } from 'react'
 
 /** A settings page body: an optional quiet intro, then groups. The tray header carries the title. */
@@ -46,7 +47,10 @@ export function ToggleRow({
   onChange: (checked: boolean) => void
 }) {
   return (
-    <button id={id} type="button" className="row-in tg" aria-pressed={checked} aria-describedby={`${id}-desc`} onClick={() => onChange(!checked)}>
+    <button id={id} type="button" className="row-in tg" aria-pressed={checked} aria-describedby={`${id}-desc`} onClick={() => {
+        select()
+        onChange(!checked)
+      }}>
       <span className="tx">
         <b>{title}</b>
         <small id={`${id}-desc`}>{description}</small>

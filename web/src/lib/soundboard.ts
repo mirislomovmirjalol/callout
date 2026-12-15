@@ -1,5 +1,6 @@
 // The soundboard: eight short clips. The server only relays the clip's id; each browser plays its own copy
 // through the engine's AudioContext, so deafen, the output device and the volume apply here.
+import list from '@shared/sounds/sounds.json'
 import airhorn from '@shared/sounds/airhorn.wav?url'
 import boing from '@shared/sounds/boing.wav?url'
 import buzzer from '@shared/sounds/buzzer.wav?url'
@@ -9,18 +10,21 @@ import fanfare from '@shared/sounds/fanfare.wav?url'
 import rimshot from '@shared/sounds/rimshot.wav?url'
 import sadTrombone from '@shared/sounds/sad-trombone.wav?url'
 
-export const SOUNDS = [
-  { id: 'airhorn', label: 'Airhorn', url: airhorn },
-  { id: 'rimshot', label: 'Rimshot', url: rimshot },
-  { id: 'sad-trombone', label: 'Sad trombone', url: sadTrombone },
-  { id: 'ding', label: 'Ding', url: ding },
-  { id: 'buzzer', label: 'Buzzer', url: buzzer },
-  { id: 'crickets', label: 'Crickets', url: crickets },
-  { id: 'fanfare', label: 'Fanfare', url: fanfare },
-  { id: 'boing', label: 'Boing', url: boing },
-] as const
+const URLS: Record<string, string> = {
+  airhorn,
+  rimshot,
+  'sad-trombone': sadTrombone,
+  ding,
+  buzzer,
+  crickets,
+  fanfare,
+  boing,
+}
 
-export type SoundId = (typeof SOUNDS)[number]['id']
+/** The one list of clips: shared/sounds/sounds.json (ids, names and order), also read by the phone page and the desktop app. */
+export const SOUNDS = list.map(({ id, label, color }) => ({ id: id as SoundId, label, color, url: URLS[id] }))
+
+export type SoundId = 'airhorn' | 'rimshot' | 'sad-trombone' | 'ding' | 'buzzer' | 'crickets' | 'fanfare' | 'boing'
 
 export const soundLabel = (id: string) => SOUNDS.find((s) => s.id === id)?.label
 

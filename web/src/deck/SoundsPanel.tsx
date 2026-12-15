@@ -33,7 +33,7 @@ function Tile({ id, label, i }: { id: string; label: string; i: number }) {
     dot.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 0.3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.23,1,.32,1)' }).onfinish = () => dot.remove()
   }
   return (
-    <button ref={ref} type="button" className="stile" onClick={play}>
+    <button ref={ref} type="button" className="stile" style={{ ['--i' as string]: i } as CSSProperties} onClick={play}>
       <span className="sdot" style={{ background: color, ['--obj' as string]: color } as CSSProperties}>
         <Filled name={ICON[id] ?? 'sounds'} size={24} />
       </span>

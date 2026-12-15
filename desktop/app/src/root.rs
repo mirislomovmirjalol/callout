@@ -3,7 +3,6 @@
 
 use crate::{
     art,
-    engine::SOUNDS,
     fx::Fx,
     hub::Hub,
     input::{InputEvent, TextInput},
@@ -363,8 +362,8 @@ impl RootView {
             k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() && k != "0" => {
                 let n = (k.as_bytes()[0] - b'1') as usize;
                 if self.sheet.current() == Some(&Step::Sounds) {
-                    if let Some(s) = SOUNDS.get(n) {
-                        self.hub.read(cx).send(Command::Sound(s.to_string()));
+                    if let Some(s) = callout_core::audio::clips::sounds().get(n) {
+                        self.hub.read(cx).send(Command::Sound(s.id.clone()));
                         self.ripple = Some((n, Instant::now()));
                     }
                 } else if in_room && !self.sheet.is_open() {

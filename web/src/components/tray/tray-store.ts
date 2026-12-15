@@ -1,3 +1,4 @@
+import { tap } from '@/lib/haptics'
 import { createStore } from '@/lib/store'
 
 /** Every action opens the one tray; its next step changes the content and the height. */
@@ -14,6 +15,8 @@ export type StepName =
   | 'newchannel'
   | 'chat'
   | 'doctor'
+  | 'clubcheck'
+  | 'phone'
   | 'settings'
   | 'settings.mic'
   | 'settings.out'
@@ -55,7 +58,11 @@ export function registerTray(c: Controller | null) {
 }
 
 export const tray = {
-  open: (name: StepName, params?: StepParams, opts?: OpenOptions) => controller?.open(name, params, opts),
+  open: (name: StepName, params?: StepParams, opts?: OpenOptions) => {
+    // Here, in the tap itself: the tray loads its steps a moment later, when the gesture is over.
+    tap()
+    controller?.open(name, params, opts)
+  },
   go: (name: StepName, params?: StepParams) => controller?.go(name, params),
   back: () => controller?.back(),
   close: (opts?: CloseOptions) => controller?.close(opts),
@@ -63,7 +70,7 @@ export const tray = {
   toggle(name: StepName, params?: StepParams, opts?: OpenOptions) {
     const s = trayState.get()
     if (s.open && s.name === name) controller?.close()
-    else controller?.open(name, params, opts)
+    else tray.open(name, params, opts)
   },
   isOpen: () => trayState.get().open,
 }

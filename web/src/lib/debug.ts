@@ -53,7 +53,7 @@ declare global {
         state(): ReturnType<typeof deckStore.get>
         /** My own mute and deafen, as the PC session has them. */
         me(): { muted: boolean; deafened: boolean; volume: number }
-        /** Show the pairing tray (src/deck/PairTray.tsx). */
+        /** Open the Phone step of the tray. */
         tray(): Promise<void>
       }
     }
@@ -91,6 +91,6 @@ window.__callout = {
     close: disconnectPhones,
     state: () => deckStore.get(),
     me: () => ({ muted: sessionStore.get().muted, deafened: sessionStore.get().deafened, volume: settingsStore.get().outputVolume }),
-    tray: () => import('../deck/PairTray').then((m) => m.openPairTray()),
+    tray: () => import('../components/tray/tray-store').then((m) => m.tray.open('phone')),
   },
 }

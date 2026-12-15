@@ -103,7 +103,7 @@ try {
 
   // ---- soundboard
   await anna.page.getByRole('button', { name: 'Soundboard' }).click();
-  await anna.page.getByRole('button', { name: 'Airhorn' }).click();
+  await anna.page.getByRole('button', { name: 'Horn' }).click();
   const horn = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'airhorn'));
   check('a soundboard clip arrives for someone in the channel', horn && horn.name === 'Anna' && horn.played === true, JSON.stringify(horn));
   check('it does not reach another channel', !(await soundsOf(cleo)).some((s) => s.sound === 'airhorn'));
@@ -115,7 +115,7 @@ try {
   await bea.page.getByRole('button', { name: 'Mute their sounds' }).click();
   await sleep(300);
   await anna.page.getByRole('button', { name: 'Soundboard' }).click();
-  await anna.page.getByRole('button', { name: 'Ding' }).click();
+  await anna.page.getByRole('button', { name: 'Nice' }).click();
   const ding = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'ding'));
   check('muted sounds are skipped for that listener', ding && ding.played === false, JSON.stringify(ding));
   await anna.page.keyboard.press('Escape');
