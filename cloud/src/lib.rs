@@ -49,17 +49,27 @@ async fn ws_entry(req: Request, env: Env) -> Result<Response> {
     }
     let url = req.url()?;
     let space = url.query_pairs().find(|(k, _)| k == "space").map(|(_, v)| v.trim().to_lowercase());
-    let deck = url.query_pairs().find(|(k, _)| k == "deck").map(|(_, v)| v.to_string()).filter(|t| !t.is_empty());
-    if deck.as_deref().is_some_and(|t| t.len() > 64) {
-        return Response::error("bad deck token", 400);
+    let param = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.to_string()).filter(|t| !t.is_empty());
+    let (pair, deck) = (param("pair"), param("deck"));
+    if pair.iter().chain(deck.iter()).any(|t| t.len() > 64) {
+        return Response::error("bad deck credential", 400);
     }
     match space {
-        // A phone: the token stays in the query, the object checks it.
-        Some(space) if deck.is_some() && core::valid_space(&space) && deck.as_deref().is_some_and(|t| t.len() <= 64) => {
+        // A phone: the code or token stays in the query, the object checks it.
+        Some(space) if (pair.is_some() || deck.is_some()) && core::valid_space(&space) => {
             let stub = env.durable_object("SPACE")?.get_by_name(&space)?;
             let mut u = url.clone();
             u.set_query(None);
-            u.query_pairs_mut().append_pair("space", &space).append_pair("deck", deck.as_deref().unwrap());
+            {
+                let mut q = u.query_pairs_mut();
+                q.append_pair("space", &space);
+                if let Some(p) = &pair {
+                    q.append_pair("pair", p);
+                }
+                if let Some(d) = &deck {
+                    q.append_pair("deck", d);
+                }
+            }
             let mut init = RequestInit::new();
             let headers = Headers::new();
             headers.set("Upgrade", "websocket")?;

@@ -29,6 +29,9 @@ struct Attachment {
 struct Phone {
     id: String,
     owner: String,
+    /// The token this phone paired with; it dies when the PC revokes it.
+    #[serde(default)]
+    token: String,
     #[serde(default)]
     bucket: Bucket,
 }
@@ -41,17 +44,32 @@ pub struct Space {
     chat: RefCell<Option<Chat>>,
     /// Rate limit for `deck_levels` per PC. Lost on hibernation, which only resets the budget.
     levels: RefCell<HashMap<String, Bucket>>,
+    /// Every pairing attempt in this space is charged here. Lost on hibernation, which only refills it.
+    pair_guard: RefCell<Bucket>,
 }
 
-/// 128 bits from the platform CSPRNG, as a base64url token.
-fn new_deck_token() -> String {
+/// Random bytes from the platform CSPRNG.
+fn random_bytes<const N: usize>() -> [u8; N] {
     let crypto = js_sys::Reflect::get(&js_sys::global(), &"crypto".into()).expect("crypto");
-    let arr = js_sys::Uint8Array::new_with_length(16);
+    let arr = js_sys::Uint8Array::new_with_length(N as u32);
     let f: js_sys::Function = js_sys::Reflect::get(&crypto, &"getRandomValues".into()).expect("getRandomValues").into();
     f.call1(&crypto, &arr).expect("getRandomValues call");
-    let mut b = [0u8; 16];
+    let mut b = [0u8; N];
     arr.copy_to(&mut b);
-    deck::token_from_bytes(&b)
+    b
+}
+
+/// 128 bits as a base64url token.
+fn new_deck_token() -> String {
+    deck::token_from_bytes(&random_bytes::<16>())
+}
+
+fn new_deck_code() -> String {
+    loop {
+        if let Some(code) = deck::code_from_bytes(&random_bytes::<24>()) {
+            return code;
+        }
+    }
 }
 
 fn now_ms() -> u64 {
@@ -71,7 +89,7 @@ impl DurableObject for Space {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()) }
+        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), pair_guard: RefCell::new(Bucket::default()) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -81,12 +99,14 @@ impl DurableObject for Space {
         let url = req.url()?;
         let query = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.to_string());
         let route = query("space").unwrap_or_default();
+        let pair_code = query("pair").filter(|t| !t.is_empty());
         let deck_token = query("deck").filter(|t| !t.is_empty());
         let pair = WebSocketPair::new()?;
         self.state.accept_web_socket(&pair.server);
-        match deck_token {
-            Some(token) => self.pair_phone(&pair.server, route, &token)?,
-            None => pair.server.serialize_attachment(Attachment { route, ..Default::default() })?,
+        if pair_code.is_some() || deck_token.is_some() {
+            self.pair_phone(&pair.server, route, pair_code.as_deref(), deck_token.as_deref())?;
+        } else {
+            pair.server.serialize_attachment(Attachment { route, ..Default::default() })?;
         }
         Response::from_websocket(pair.client)
     }
@@ -195,36 +215,65 @@ impl Space {
     }
 
     /// Say goodbye to every phone of `owner` and close them. They are not announced as left.
-    fn kick_phones(&self, owner: &str) {
+    fn kick_phones(&self, owner: &str, reason: &str) {
         for (ws, _) in self.phone_sockets(owner) {
-            let _ = ws.send_with_str(deck::BYE_MSG);
-            let _ = ws.serialize_attachment(Attachment::default());
-            let _ = ws.close(Some(1000), Some("bye"));
+            self.send_away(&ws, reason);
         }
     }
 
-    /// A phone opened the socket with `?deck=<token>`: pair it with the PC that issued the token.
-    fn pair_phone(&self, ws: &WebSocket, route: String, token: &str) -> Result<()> {
+    fn send_away(&self, ws: &WebSocket, reason: &str) {
+        let _ = ws.send_with_str(&deck::bye_msg(reason));
+        let _ = ws.serialize_attachment(Attachment::default());
+        let _ = ws.close(Some(1000), Some("bye"));
+    }
+
+    /// A phone opened the socket with `?pair=<code>` (first time) or `?deck=<token>` (again).
+    fn pair_phone(&self, ws: &WebSocket, route: String, code: Option<&str>, token: Option<&str>) -> Result<()> {
         let (sockets, members) = self.load_members();
-        let model = Model::new(None, Chat::default(), members);
-        let owner = model.deck_owner(token);
-        let phones = owner.map(|o| self.phone_sockets(o.id()).len()).unwrap_or(0);
-        if let Err(code) = deck::pair_check(owner, phones) {
-            ws.serialize_attachment(Attachment { route, ..Default::default() })?;
-            let _ = ws.send_with_str(&error_msg(code));
-            let _ = ws.close(Some(1000), Some(code.as_str()));
-            return Ok(());
+        let mut model = Model::new(None, Chat::default(), members);
+        let now = now_ms();
+        let paired = match (code, token) {
+            (Some(code), _) => model.deck_pair(code, &new_deck_token(), now, &mut self.pair_guard.borrow_mut()).map(|(o, t)| (o, t, true)),
+            (None, Some(token)) => model.deck_resume(token).map(|o| (o, token.to_string(), false)),
+            (None, None) => Err(Code::DeckInvalid),
+        };
+        let (owner_id, token, fresh) = match paired {
+            Ok(p) => p,
+            Err(code) => {
+                ws.serialize_attachment(Attachment { route, ..Default::default() })?;
+                let _ = ws.send_with_str(&error_msg(code));
+                let _ = ws.close(Some(1000), Some(code.as_str()));
+                return Ok(());
+            }
+        };
+        let owner_ws = sockets.iter().find(|(_, mid)| *mid == owner_id).map(|(w, _)| w);
+        if fresh {
+            // The code is burned and a token added: keep that with the PC's socket.
+            if let (Some(pc), Some(m)) = (owner_ws, model.members.iter().find(|m| m.id() == owner_id)) {
+                let r = pc.deserialize_attachment::<Attachment>().ok().flatten().map(|a| a.route).unwrap_or_default();
+                pc.serialize_attachment(Attachment { route: r, member: Some(m.clone()), phone: None })?;
+            }
         }
-        let owner_id = owner.map(|o| o.id().to_string()).unwrap_or_default();
+        // The same phone again: the newest socket wins.
+        for (old, p) in self.phone_sockets(&owner_id) {
+            if p.token == token {
+                self.send_away(&old, "replaced");
+                if let Some(pc) = owner_ws {
+                    let left = self.phone_sockets(&owner_id).len();
+                    let _ = pc.send_with_str(&deck::left_msg(&p.id, left));
+                }
+            }
+        }
         let id = random_id();
         ws.serialize_attachment(Attachment {
             route: route.clone(),
             member: None,
-            phone: Some(Phone { id: id.clone(), owner: owner_id.clone(), bucket: Bucket::default() }),
+            phone: Some(Phone { id: id.clone(), owner: owner_id.clone(), token: token.clone(), bucket: Bucket::default() }),
         })?;
-        let _ = ws.send_with_str(&deck::hello_msg(&id, &route));
-        if let Some((pc, _)) = sockets.iter().find(|(_, mid)| *mid == owner_id) {
-            let _ = pc.send_with_str(&deck::joined_msg(&id, phones + 1));
+        let _ = ws.send_with_str(&deck::hello_msg(&id, &route, fresh.then_some(token.as_str())));
+        if let Some(pc) = owner_ws {
+            let count = self.phone_sockets(&owner_id).len();
+            let _ = pc.send_with_str(&deck::joined_msg(&id, count));
         }
         Ok(())
     }
@@ -238,12 +287,10 @@ impl Space {
             }
             "deck_cmd" => {
                 let (sockets, members) = self.load_members();
-                let live = members.iter().any(|m| m.id() == phone.owner && m.deck.is_some());
+                let live = Model::new(None, Chat::default(), members).token_valid(&phone.owner, &phone.token);
                 let owner = sockets.iter().find(|(_, id)| *id == phone.owner).filter(|_| live);
                 let Some((pc, _)) = owner else {
-                    let _ = ws.send_with_str(deck::BYE_MSG);
-                    let _ = ws.serialize_attachment(Attachment::default());
-                    let _ = ws.close(Some(1000), Some("bye"));
+                    self.send_away(ws, "disconnected");
                     return Ok(());
                 };
                 match deck::cmd_out(&phone.id, &phone.owner, msg.action.as_deref().unwrap_or(""), msg.args.as_deref(), &mut phone.bucket, now_ms()) {
@@ -278,7 +325,7 @@ impl Space {
             }
         };
         match t {
-            "deck_open" => match model.deck_open(id, &new_deck_token()) {
+            "deck_open" => match model.deck_open(id, &new_deck_code(), now_ms()) {
                 Ok((_, out)) => {
                     save(&model);
                     let _ = ws.send_with_str(&out.text);
@@ -290,7 +337,7 @@ impl Space {
             "deck_close" => match model.deck_close(id) {
                 Ok(()) => {
                     save(&model);
-                    self.kick_phones(id);
+                    self.kick_phones(id, "disconnected");
                 }
                 Err(code) => {
                     let _ = ws.send_with_str(&error_msg(code));
@@ -404,7 +451,7 @@ impl Space {
             return Ok(());
         };
         // The PC is gone: its token dies with it.
-        self.kick_phones(me.id());
+        self.kick_phones(me.id(), "pc_left");
         self.levels.borrow_mut().remove(me.id());
         let (sockets, members) = self.load_members();
         // The closing socket may still be listed.
