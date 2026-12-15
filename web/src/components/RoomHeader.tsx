@@ -1,4 +1,4 @@
-import { Check, Copy, Keyboard, MessageSquare, QrCode } from 'lucide-react'
+import { Check, Copy, Keyboard, MessageSquare, QrCode, Smartphone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useUnread } from '@/lib/chat'
@@ -89,6 +89,15 @@ export function RoomHeader({ onShare, onShortcuts, onChat }: RoomHeaderProps) {
           className="hidden size-11 cursor-pointer place-items-center rounded-control text-muted-foreground hover:bg-raised hover:text-foreground sm:[@media(hover:hover)]:grid"
         >
           <Keyboard className="size-[18px]" />
+        </button>
+        <button
+          type="button"
+          onClick={() => void import('@/deck/PairTray').then((m) => m.openPairTray())}
+          aria-label="Phone deck"
+          title="Phone deck: control this PC from your iPhone"
+          className="hidden size-11 cursor-pointer place-items-center rounded-control text-muted-foreground hover:bg-raised hover:text-foreground sm:grid"
+        >
+          <Smartphone className="size-[18px]" />
         </button>
         <Button onClick={copy} className="h-11 px-3 sm:min-w-[8.5rem] sm:px-4" aria-live="polite" aria-label={copied ? 'Copied' : 'Copy invite'}>
           {copied ? <Check /> : <Copy />}

@@ -22,6 +22,9 @@ type inMsg struct {
 	Away     *bool           `json:"away,omitempty"`
 	Text     string          `json:"text,omitempty"`
 	Sound    string          `json:"sound,omitempty"`
+	Action   string          `json:"action,omitempty"` // deck_cmd
+	Args     json.RawMessage `json:"args,omitempty"`   // deck_cmd
+	Tokens   []string        `json:"tokens,omitempty"` // deck_restore
 }
 
 type peerInfo struct {
@@ -59,6 +62,9 @@ var (
 	errJoined      = errors.New("already_joined")
 	errTooMany     = errors.New("too_many_channels")
 	errSlowDown    = errors.New("slow_down")
+	errDeckExpired = errors.New("deck_expired") // phone: pairing code unknown, used or too old
+	errDeckInvalid = errors.New("deck_invalid") // phone: token unknown, revoked or its PC is gone
+	errDeckFull    = errors.New("deck_full")    // phone: this PC already has two phones
 )
 
 func mustJSON(v any) []byte {

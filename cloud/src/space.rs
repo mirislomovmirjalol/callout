@@ -5,10 +5,12 @@
 //! kept in storage while the space has members.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use worker::*;
 
-use crate::core::{self, error_msg, Chat, In, Member, Meta, Out, Space as Model, Target};
+use crate::core::deck;
+use crate::core::{self, error_msg, Bucket, Chat, Code, In, Member, Meta, Out, Space as Model, Target};
 use crate::ice::ice_servers;
 
 /// Stored with each hibernatable socket. `member` is set once it has joined.
@@ -17,6 +19,21 @@ struct Attachment {
     /// The space the URL routed this socket to.
     route: String,
     member: Option<Member>,
+    /// Set instead of `member` on a phone deck socket.
+    #[serde(default)]
+    phone: Option<Phone>,
+}
+
+/// A paired phone: not a room member. `owner` is the PC's member id.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
+struct Phone {
+    id: String,
+    owner: String,
+    /// The token this phone paired with; it dies when the PC revokes it.
+    #[serde(default)]
+    token: String,
+    #[serde(default)]
+    bucket: Bucket,
 }
 
 #[durable_object]
@@ -25,6 +42,34 @@ pub struct Space {
     env: Env,
     meta: RefCell<Option<Meta>>,
     chat: RefCell<Option<Chat>>,
+    /// Rate limit for `deck_levels` per PC. Lost on hibernation, which only resets the budget.
+    levels: RefCell<HashMap<String, Bucket>>,
+    /// Every pairing attempt in this space is charged here. Lost on hibernation, which only refills it.
+    pair_guard: RefCell<Bucket>,
+}
+
+/// Random bytes from the platform CSPRNG.
+fn random_bytes<const N: usize>() -> [u8; N] {
+    let crypto = js_sys::Reflect::get(&js_sys::global(), &"crypto".into()).expect("crypto");
+    let arr = js_sys::Uint8Array::new_with_length(N as u32);
+    let f: js_sys::Function = js_sys::Reflect::get(&crypto, &"getRandomValues".into()).expect("getRandomValues").into();
+    f.call1(&crypto, &arr).expect("getRandomValues call");
+    let mut b = [0u8; N];
+    arr.copy_to(&mut b);
+    b
+}
+
+/// 128 bits as a base64url token.
+fn new_deck_token() -> String {
+    deck::token_from_bytes(&random_bytes::<16>())
+}
+
+fn new_deck_code() -> String {
+    loop {
+        if let Some(code) = deck::code_from_bytes(&random_bytes::<24>()) {
+            return code;
+        }
+    }
 }
 
 fn now_ms() -> u64 {
@@ -44,22 +89,25 @@ impl DurableObject for Space {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None) }
+        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), pair_guard: RefCell::new(Bucket::default()) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
         if req.headers().get("Upgrade")?.as_deref() != Some("websocket") {
             return Response::error("expected a websocket", 426);
         }
-        let route = req
-            .url()?
-            .query_pairs()
-            .find(|(k, _)| k == "space")
-            .map(|(_, v)| v.to_string())
-            .unwrap_or_default();
+        let url = req.url()?;
+        let query = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.to_string());
+        let route = query("space").unwrap_or_default();
+        let pair_code = query("pair").filter(|t| !t.is_empty());
+        let deck_token = query("deck").filter(|t| !t.is_empty());
         let pair = WebSocketPair::new()?;
         self.state.accept_web_socket(&pair.server);
-        pair.server.serialize_attachment(Attachment { route, member: None })?;
+        if pair_code.is_some() || deck_token.is_some() {
+            self.pair_phone(&pair.server, route, pair_code.as_deref(), deck_token.as_deref())?;
+        } else {
+            pair.server.serialize_attachment(Attachment { route, ..Default::default() })?;
+        }
         Response::from_websocket(pair.client)
     }
 
@@ -75,6 +123,12 @@ impl DurableObject for Space {
         let Ok(msg) = serde_json::from_slice::<In>(&bytes) else { return Ok(()) };
         let me = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
         let my_id = me.member.as_ref().map(|m| m.id().to_string());
+        if me.phone.is_some() {
+            return self.phone_message(&ws, me, &msg);
+        }
+        if msg.t.as_deref().is_some_and(|t| t.starts_with("deck_")) {
+            return self.deck_member_message(&ws, &me, my_id.as_deref(), &msg, &bytes);
+        }
 
         let (sockets, members) = self.load_members();
         let (meta, chat) = if members.is_empty() { (None, Chat::default()) } else { self.load_state().await };
@@ -100,7 +154,7 @@ impl DurableObject for Space {
                     model.join(&id, &msg, &ice, now_ms()).map(|outs| {
                         let joined = model.members.iter().find(|m| m.id() == id).cloned();
                         if let Some(m) = joined {
-                            let _ = ws.serialize_attachment(Attachment { route: route.clone(), member: Some(m) });
+                            let _ = ws.serialize_attachment(Attachment { route: route.clone(), member: Some(m), phone: None });
                         }
                         outs
                     })
@@ -115,7 +169,7 @@ impl DurableObject for Space {
                 // Keep the actor's attachment in sync (state, channel, order).
                 if let Some(id) = &my_id {
                     if let Some(m) = model.members.iter().find(|m| m.id() == id) {
-                        let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()) });
+                        let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()), phone: None });
                     }
                 }
                 if model.meta_dirty {
@@ -148,6 +202,179 @@ impl DurableObject for Space {
 }
 
 impl Space {
+    /// Phone sockets paired to the member `owner`.
+    fn phone_sockets(&self, owner: &str) -> Vec<(WebSocket, Phone)> {
+        self.state
+            .get_websockets()
+            .into_iter()
+            .filter_map(|ws| {
+                let p = ws.deserialize_attachment::<Attachment>().ok().flatten()?.phone?;
+                (p.owner == owner).then_some((ws, p))
+            })
+            .collect()
+    }
+
+    /// Say goodbye to every phone of `owner` and close them. They are not announced as left.
+    fn kick_phones(&self, owner: &str, reason: &str) {
+        for (ws, _) in self.phone_sockets(owner) {
+            self.send_away(&ws, reason);
+        }
+    }
+
+    fn send_away(&self, ws: &WebSocket, reason: &str) {
+        let _ = ws.send_with_str(&deck::bye_msg(reason));
+        let _ = ws.serialize_attachment(Attachment::default());
+        let _ = ws.close(Some(1000), Some("bye"));
+    }
+
+    /// A phone opened the socket with `?pair=<code>` (first time) or `?deck=<token>` (again).
+    fn pair_phone(&self, ws: &WebSocket, route: String, code: Option<&str>, token: Option<&str>) -> Result<()> {
+        let (sockets, members) = self.load_members();
+        let mut model = Model::new(None, Chat::default(), members);
+        let now = now_ms();
+        let live: Vec<String> = self
+            .state
+            .get_websockets()
+            .into_iter()
+            .filter_map(|w| w.deserialize_attachment::<Attachment>().ok().flatten()?.phone.map(|p| p.token))
+            .collect();
+        let paired = match (code, token) {
+            (Some(code), _) => model.deck_pair(code, &new_deck_token(), now, &mut self.pair_guard.borrow_mut(), &live).map(|(o, t)| (o, t, true)),
+            (None, Some(token)) => model.deck_resume(token).map(|o| (o, token.to_string(), false)),
+            (None, None) => Err(Code::DeckInvalid),
+        };
+        let (owner_id, token, fresh) = match paired {
+            Ok(p) => p,
+            Err(code) => {
+                ws.serialize_attachment(Attachment { route, ..Default::default() })?;
+                let _ = ws.send_with_str(&error_msg(code));
+                let _ = ws.close(Some(1000), Some(code.as_str()));
+                return Ok(());
+            }
+        };
+        let owner_ws = sockets.iter().find(|(_, mid)| *mid == owner_id).map(|(w, _)| w);
+        if fresh {
+            // The code is burned and a token added: keep that with the PC's socket.
+            if let (Some(pc), Some(m)) = (owner_ws, model.members.iter().find(|m| m.id() == owner_id)) {
+                let r = pc.deserialize_attachment::<Attachment>().ok().flatten().map(|a| a.route).unwrap_or_default();
+                pc.serialize_attachment(Attachment { route: r, member: Some(m.clone()), phone: None })?;
+            }
+        }
+        // The same phone again: the newest socket wins.
+        for (old, p) in self.phone_sockets(&owner_id) {
+            if p.token == token {
+                self.send_away(&old, "replaced");
+                if let Some(pc) = owner_ws {
+                    let left = self.phone_sockets(&owner_id).len();
+                    let _ = pc.send_with_str(&deck::left_msg(&p.id, left));
+                }
+            }
+        }
+        let id = random_id();
+        ws.serialize_attachment(Attachment {
+            route: route.clone(),
+            member: None,
+            phone: Some(Phone { id: id.clone(), owner: owner_id.clone(), token: token.clone(), bucket: Bucket::default() }),
+        })?;
+        let _ = ws.send_with_str(&deck::hello_msg(&id, &route, fresh.then_some(token.as_str())));
+        if let Some(pc) = owner_ws {
+            let count = self.phone_sockets(&owner_id).len();
+            let _ = pc.send_with_str(&deck::joined_msg(&id, count, fresh.then_some(token.as_str())));
+        }
+        Ok(())
+    }
+
+    /// A message from a paired phone: ping, or a command for its PC.
+    fn phone_message(&self, ws: &WebSocket, me: Attachment, msg: &In) -> Result<()> {
+        let Some(mut phone) = me.phone.clone() else { return Ok(()) };
+        match msg.t.as_deref().unwrap_or("") {
+            "ping" => {
+                let _ = ws.send_with_str(r#"{"t":"pong"}"#);
+            }
+            "deck_cmd" => {
+                let (sockets, members) = self.load_members();
+                let live = Model::new(None, Chat::default(), members).token_valid(&phone.owner, &phone.token);
+                let owner = sockets.iter().find(|(_, id)| *id == phone.owner).filter(|_| live);
+                let Some((pc, _)) = owner else {
+                    self.send_away(ws, "disconnected");
+                    return Ok(());
+                };
+                match deck::cmd_out(&phone.id, &phone.owner, msg.action.as_deref().unwrap_or(""), msg.args.as_deref(), &mut phone.bucket, now_ms()) {
+                    Ok(out) => {
+                        let _ = pc.send_with_str(&out.text);
+                    }
+                    Err(code) => {
+                        let _ = ws.send_with_str(&error_msg(code));
+                    }
+                }
+                let _ = ws.serialize_attachment(Attachment { phone: Some(phone), ..me });
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// `deck_open`, `deck_close` and the relayed `deck_state`/`deck_levels`/`deck_chat` from a PC.
+    fn deck_member_message(&self, ws: &WebSocket, me: &Attachment, my_id: Option<&str>, msg: &In, raw: &[u8]) -> Result<()> {
+        let t = msg.t.as_deref().unwrap_or("");
+        let Some(id) = my_id else {
+            if matches!(t, "deck_open" | "deck_close" | "deck_restore") {
+                let _ = ws.send_with_str(&error_msg(Code::BadRequest));
+            }
+            return Ok(());
+        };
+        let (_, members) = self.load_members();
+        let mut model = Model::new(None, Chat::default(), members);
+        let save = |model: &Model| {
+            if let Some(m) = model.members.iter().find(|m| m.id() == id) {
+                let _ = ws.serialize_attachment(Attachment { route: me.route.clone(), member: Some(m.clone()), phone: None });
+            }
+        };
+        match t {
+            "deck_open" => match model.deck_open(id, &new_deck_code(), now_ms()) {
+                Ok((_, out)) => {
+                    save(&model);
+                    let _ = ws.send_with_str(&out.text);
+                }
+                Err(code) => {
+                    let _ = ws.send_with_str(&error_msg(code));
+                }
+            },
+            "deck_restore" => match model.deck_restore(id, msg.tokens.as_deref().unwrap_or(&[]), now_ms()) {
+                Ok(()) => save(&model),
+                Err(code) => {
+                    let _ = ws.send_with_str(&error_msg(code));
+                }
+            },
+            "deck_close" => match model.deck_close(id) {
+                Ok(()) => {
+                    save(&model);
+                    self.kick_phones(id, "disconnected");
+                }
+                Err(code) => {
+                    let _ = ws.send_with_str(&error_msg(code));
+                }
+            },
+            t if deck::is_relay(t) && model.deck_open_for(id) => {
+                if t == "deck_levels" {
+                    let mut levels = self.levels.borrow_mut();
+                    let b = levels.entry(id.to_string()).or_default();
+                    if !b.take(now_ms() as f64, deck::LEVELS_BURST, deck::LEVELS_EVERY_MS) {
+                        return Ok(());
+                    }
+                }
+                let text = String::from_utf8_lossy(raw).into_owned();
+                for (phone_ws, p) in self.phone_sockets(id) {
+                    if msg.to.as_deref().is_none_or(|to| to.is_empty() || to == p.id) {
+                        let _ = phone_ws.send_with_str(&text);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Every joined socket with its member record.
     fn load_members(&self) -> (Vec<(WebSocket, String)>, Vec<Member>) {
         let mut sockets = Vec::new();
@@ -219,9 +446,25 @@ impl Space {
     }
 
     async fn on_gone(&self, ws: &WebSocket) -> Result<()> {
-        let Ok(Some(Attachment { member: Some(me), .. })) = ws.deserialize_attachment::<Attachment>() else {
+        let att = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
+        if let Some(phone) = att.phone {
+            // A phone left: tell its PC (if it is still here and still has the deck open).
+            let _ = ws.serialize_attachment(Attachment::default());
+            let (sockets, members) = self.load_members();
+            if let Some((owner_ws, _)) = sockets.iter().find(|(_, id)| *id == phone.owner) {
+                if members.iter().any(|m| m.id() == phone.owner && m.deck.is_some()) {
+                    let count = self.phone_sockets(&phone.owner).iter().filter(|(_, p)| p.id != phone.id).count();
+                    let _ = owner_ws.send_with_str(&deck::left_msg(&phone.id, count));
+                }
+            }
+            return Ok(());
+        }
+        let Some(me) = att.member else {
             return Ok(());
         };
+        // The PC is gone: its token dies with it.
+        self.kick_phones(me.id(), "pc_left");
+        self.levels.borrow_mut().remove(me.id());
         let (sockets, members) = self.load_members();
         // The closing socket may still be listed.
         let sockets: Vec<_> = sockets.into_iter().filter(|(_, id)| id != me.id()).collect();

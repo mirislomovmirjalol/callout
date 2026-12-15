@@ -36,6 +36,12 @@ pub enum Code {
     AlreadyJoined,
     TooManyChannels,
     SlowDown,
+    /// Phone: the pairing code is unknown, used, expired or from another space.
+    DeckExpired,
+    /// Phone: the deck token is unknown, revoked, or its PC is gone.
+    DeckInvalid,
+    /// Phone: this PC already has two phones.
+    DeckFull,
 }
 
 impl Code {
@@ -48,6 +54,9 @@ impl Code {
             Code::AlreadyJoined => "already_joined",
             Code::TooManyChannels => "too_many_channels",
             Code::SlowDown => "slow_down",
+            Code::DeckExpired => "deck_expired",
+            Code::DeckInvalid => "deck_invalid",
+            Code::DeckFull => "deck_full",
         }
     }
 }
@@ -84,6 +93,14 @@ pub struct In {
     pub text: Option<String>,
     #[serde(default)]
     pub sound: Option<String>,
+    /// `deck_cmd`: what the phone wants.
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default)]
+    pub args: Option<Box<RawValue>>,
+    /// `deck_restore`: the tokens a reconnected PC gives back.
+    #[serde(default)]
+    pub tokens: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -147,6 +164,9 @@ pub struct Member {
     pub chat_bucket: Bucket,
     #[serde(default)]
     pub sound_bucket: Bucket,
+    /// Phone deck credentials, set once the PC asked for a pairing code (see `deck.rs`).
+    #[serde(default)]
+    pub deck: Option<deck::DeckAuth>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -322,6 +342,7 @@ impl Space {
             seq,
             chat_bucket: Bucket::default(),
             sound_bucket: Bucket::default(),
+            deck: None,
         });
         let channels = self.snapshot();
         let welcome = serde_json::json!({
@@ -602,6 +623,8 @@ pub fn channel_slug(name: &str) -> String {
     }
     s.trim_matches('-').to_string()
 }
+
+pub mod deck;
 
 #[cfg(test)]
 mod tests;

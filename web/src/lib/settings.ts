@@ -41,6 +41,8 @@ export interface Settings {
   localMutes: Record<string, boolean>
   /** Nicknames whose soundboard clips I do not hear. */
   soundMutes: Record<string, boolean>
+  /** Master volume for everyone's voice, percent 0..100. Multiplies the per-person volumes. */
+  outputVolume: number
   /** Soundboard volume, 0..1. */
   soundVolume: number
   /** Nicknames whose voice ducks everyone else while they speak. */
@@ -71,6 +73,7 @@ const defaults: Settings = {
   volumes: {},
   localMutes: {},
   soundMutes: {},
+  outputVolume: 100,
   soundVolume: 0.5,
   priority: {},
   pttHelperPort: 47115,
@@ -123,6 +126,9 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   }
   if (typeof raw.cueVolume === 'number' && Number.isFinite(raw.cueVolume)) {
     out.cueVolume = Math.min(1, Math.max(0, raw.cueVolume))
+  }
+  if (typeof raw.outputVolume === 'number' && Number.isFinite(raw.outputVolume)) {
+    out.outputVolume = Math.min(100, Math.max(0, Math.round(raw.outputVolume)))
   }
   if (typeof raw.soundVolume === 'number' && Number.isFinite(raw.soundVolume)) {
     out.soundVolume = Math.min(1, Math.max(0, raw.soundVolume))
