@@ -2,7 +2,7 @@
 
 ## What it is
 
-Callout is a tiny voice chat for your CS2 squad (up to 10 people). Open a link in your browser, type a nickname, press Join, and talk. Nothing to install for players.
+Callout is a tiny voice chat for your CS2 squad (up to 10 people in a channel, 40 in a space). Open a link in your browser, type a nickname, press Join, and talk. Nothing to install for players.
 
 ## How it works
 
@@ -12,7 +12,9 @@ Voice goes directly from browser to browser. The host's Mac or PC only introduce
 
 ```sh
 brew install go node pnpm cloudflared
-./scripts/start.sh
+git clone https://github.com/mirislomovmirjalol/callout.git
+cd callout
+make start
 ```
 
 The first run builds everything. When it finishes it prints a box with a link like `https://something.trycloudflare.com/r/squad`. Send that link to your friends. Any room name works: `/r/<name>`.
@@ -80,27 +82,41 @@ Set `TURN_URLS` (comma-separated), `TURN_USERNAME` and `TURN_CREDENTIAL` in `.en
 3. In `.env` set `TUNNEL_TOKEN` (the tunnel's token), `PUBLIC_URL` (for example `https://callout.example.com`) and `PUBLIC_HOST` (`callout.example.com`).
 4. Run `./scripts/start.sh`.
 
-## Running the e2e test
-
-It opens 3 headless Chromium browsers with a fake microphone, joins them to a random room and checks that everyone sees the others, connected, with audio packets arriving.
-
-```sh
-./scripts/start.sh --tunnel=false     # in one terminal
-cd e2e
-pnpm install
-npx playwright install chromium       # once
-pnpm test                             # BASE_URL=http://127.0.0.1:8080 by default
-```
-
-It prints a table of ping, type and packets per participant, saves screenshots to `e2e/screenshots/`, and exits 0 on pass or 1 on fail.
-
 ## Hotkeys
 
 - `M` mute
 - `D` deafen
+- `` ` `` hold to talk (in push-to-talk mode)
+- `1` to `9` jump to a channel
+- `?` show all shortcuts
+
+These work while the Callout tab is focused. To use push-to-talk inside a game, run the [Windows helper](ptt-helper/README.md), which you can download in Settings.
 
 ## Limitations
 
-- Push-to-talk does not work while the game is focused (a browser limit), so Callout uses voice activation.
-- Maximum 10 people per room.
+- Push-to-talk inside a game needs the Windows helper, because browsers cannot see keys pressed in other windows. Voice activation works without it.
+- Maximum 10 people per channel and 40 per space.
 - Quick-tunnel links change every time you restart Callout. Use a permanent link (above) to avoid that.
+
+## Development
+
+You need Go, Node and pnpm. `cloudflared` is only for the public link.
+
+| Command | What it does |
+|---|---|
+| `make start` | Run Callout with a public link. Builds on the first run only. |
+| `make build` | Rebuild after you change code |
+| `make dev` | Web app with hot reload plus a local server; open the link Vite prints |
+| `make check` | Lint, type-check and unit tests |
+| `make e2e` | Voice and channel tests in headless browsers with a fake microphone |
+
+```
+server/       Go signaling server, embeds the built web app
+web/          React app: UI, audio processing and WebRTC
+ptt-helper/   Windows push-to-talk helper (Go)
+e2e/          Playwright tests
+scripts/      What the make commands run
+docs/         How it works
+```
+
+New to the code? Read [docs/architecture.md](docs/architecture.md) first, then [docs/protocol.md](docs/protocol.md).
