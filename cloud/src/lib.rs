@@ -54,6 +54,20 @@ fn origin_allowed(req: &Request) -> bool {
         && origin.port_or_known_default() == req.url().ok().and_then(|u| u.port_or_known_default())
 }
 
+/// The signed-in user id behind this socket request, if the cookie is a live session and the page is ours.
+async fn verified_user(req: &Request, env: &Env) -> Option<String> {
+    let cookie = req.headers().get("Cookie").ok().flatten()?;
+    if let Ok(Some(origin)) = req.headers().get("Origin") {
+        let own = req.url().ok()?.origin().ascii_serialization();
+        let extra = env.var("ALLOWED_ORIGINS").map(|v| v.to_string()).unwrap_or_default();
+        if !authcore::origin_ok(Some(&origin), &own, &extra) {
+            return None;
+        }
+    }
+    let db = env.d1("DB").ok()?;
+    api::session::lookup(&db, &cookie, util::now_ms()).await.ok().flatten().map(|(s, _, _)| s.user_id)
+}
+
 async fn ws_entry(req: Request, env: Env) -> Result<Response> {
     if req.headers().get("Upgrade")?.as_deref().map(str::to_lowercase).as_deref() != Some("websocket") {
         return Response::error("expected a websocket", 426);
@@ -98,6 +112,11 @@ async fn ws_entry(req: Request, env: Env) -> Result<Response> {
             let mut init = RequestInit::new();
             let headers = Headers::new();
             headers.set("Upgrade", "websocket")?;
+            // Identity comes only from a verified session cookie, and only for a same-origin page (a cookie is
+            // never honoured for a foreign Origin). The header is built here, never copied from the client.
+            if let Some(uid) = verified_user(&req, &env).await {
+                headers.set("x-callout-uid", &uid)?;
+            }
             init.with_headers(headers);
             let inner = Request::new_with_init(u.as_str(), &init)?;
             stub.fetch_with_request(inner).await

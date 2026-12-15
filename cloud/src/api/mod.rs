@@ -3,6 +3,7 @@
 mod auth;
 mod devices;
 mod qr;
+pub mod squads;
 pub mod session;
 
 use serde::de::DeserializeOwned;
@@ -155,6 +156,17 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
         (Method::Get, ["qr", "info"]) => qr::info(ctx).await,
         (Method::Post, ["qr", "approve"]) => qr::approve(ctx).await,
         (Method::Post, ["qr", "deny"]) => qr::deny(ctx).await,
+        (Method::Post, ["squads"]) => squads::create(ctx).await,
+        (Method::Get, ["squads"]) => squads::list(ctx).await,
+        (Method::Get, ["squads", "invite"]) => squads::preview(ctx).await,
+        (Method::Post, ["squads", "join"]) => squads::join(ctx).await,
+        (Method::Get, ["squads", id]) => squads::get(ctx, id).await,
+        (Method::Patch, ["squads", id]) => squads::patch(ctx, id).await,
+        (Method::Delete, ["squads", id]) => squads::delete(ctx, id).await,
+        (Method::Post, ["squads", id, "invite"]) => squads::reset_invite(ctx, id).await,
+        (Method::Post, ["squads", id, "leave"]) => squads::leave(ctx, id).await,
+        (Method::Post, ["squads", id, "kick"]) => squads::kick(ctx, id).await,
+        (Method::Post, ["squads", id, "transfer"]) => squads::transfer(ctx, id).await,
         #[cfg(feature = "test-provider")]
         (Method::Post, ["auth", "test"]) => auth::test_login(ctx).await,
         #[cfg(feature = "test-provider")]

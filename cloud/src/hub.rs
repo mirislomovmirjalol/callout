@@ -42,6 +42,7 @@ pub async fn notify_login(env: &Env, id: &str, status: &str) {
     let _ = call(env, &format!("login-{id}"), &format!("https://hub.internal/login/notify?s={status}"), Method::Post, None).await;
 }
 
+pub async fn room_event(_env: &Env, _user: &str, _squad: Option<(&str, &str)>) {}
 pub async fn set_invisible(_env: &Env, _user: &str, _on: bool) {}
 pub async fn close_device(_env: &Env, _user: &str, _device: &str) {}
 

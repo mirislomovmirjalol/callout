@@ -42,6 +42,10 @@ pub enum Code {
     DeckInvalid,
     /// Phone: this PC already has two phones.
     DeckFull,
+    /// Squad rooms: the socket is not a signed-in member of the squad.
+    NotMember,
+    /// Squad rooms: a host-only action from somebody who is not the host (or a bad target).
+    Forbidden,
 }
 
 impl Code {
@@ -57,6 +61,8 @@ impl Code {
             Code::DeckExpired => "deck_expired",
             Code::DeckInvalid => "deck_invalid",
             Code::DeckFull => "deck_full",
+            Code::NotMember => "not_member",
+            Code::Forbidden => "forbidden",
         }
     }
 }
@@ -101,6 +107,9 @@ pub struct In {
     /// `deck_restore`: the tokens a reconnected PC gives back.
     #[serde(default)]
     pub tokens: Option<Vec<String>>,
+    /// Squad rooms, `lock`: host only.
+    #[serde(default)]
+    pub locked: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -113,6 +122,12 @@ pub struct Peer {
     pub away: bool,
     /// Teammate colour index: the lowest one free in the space when they joined.
     pub color: u32,
+    /// The signed-in account behind this peer, set only by the server from a verified session. Guests have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
+    /// The squad's host (squad rooms only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub host: bool,
 }
 
 /// Token bucket: up to `burst` messages at once, refilled at one per `every_ms`.
@@ -167,6 +182,15 @@ pub struct Member {
     /// Phone deck credentials, set once the PC asked for a pairing code (see `deck.rs`).
     #[serde(default)]
     pub deck: Option<deck::DeckAuth>,
+    /// Verified account of this connection and its squad role. Never taken from a client message.
+    #[serde(default)]
+    pub acct: Option<Acct>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Acct {
+    pub uid: String,
+    pub host: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -221,11 +245,13 @@ pub struct Space {
     pub meta_dirty: bool,
     /// Set when `chat` changed and must be written to storage.
     pub chat_dirty: bool,
+    /// Set by the Durable Object before `join` for a signed-in connection.
+    pub join_account: Option<Acct>,
 }
 
 impl Space {
     pub fn new(meta: Option<Meta>, chat: Chat, members: Vec<Member>) -> Space {
-        Space { meta, members, chat, meta_dirty: false, chat_dirty: false }
+        Space { meta, members, chat, meta_dirty: false, chat_dirty: false, join_account: None }
     }
 
     /// The lowest colour index nobody in the space has.
@@ -337,12 +363,15 @@ impl Space {
                 ptt: m.ptt.unwrap_or(false),
                 away: m.away.unwrap_or(false),
                 color,
+                uid: self.join_account.as_ref().map(|a| a.uid.clone()),
+                host: self.join_account.as_ref().is_some_and(|a| a.host),
             },
             channel: ch.clone(),
             seq,
             chat_bucket: Bucket::default(),
             sound_bucket: Bucket::default(),
             deck: None,
+            acct: self.join_account.clone(),
         });
         let channels = self.snapshot();
         let welcome = serde_json::json!({

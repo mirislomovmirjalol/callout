@@ -45,12 +45,13 @@ impl Denied {
     }
 }
 
-/// Joining the squad (becoming a member). A locked squad is invite-only.
-pub fn can_join(locked: bool, is_member: bool, has_invite: bool, member_count: usize) -> Result<(), Denied> {
+/// Becoming a member through an invite link. A locked squad takes nobody new, invite or not; members of it are
+/// never affected (they simply stay members).
+pub fn can_join(locked: bool, is_member: bool, member_count: usize) -> Result<(), Denied> {
     if is_member {
         return Ok(());
     }
-    if locked && !has_invite {
+    if locked {
         return Err(Denied::Locked);
     }
     if member_count >= MAX_SQUAD_MEMBERS {
@@ -118,12 +119,11 @@ mod tests {
 
     #[test]
     fn joining_rules() {
-        assert_eq!(can_join(false, false, false, 3), Ok(()));
-        assert_eq!(can_join(true, false, false, 3), Err(Denied::Locked));
-        assert_eq!(can_join(true, false, true, 3), Ok(()));
-        assert_eq!(can_join(true, true, false, 3), Ok(())); // members always get back in
-        assert_eq!(can_join(false, false, false, MAX_SQUAD_MEMBERS), Err(Denied::Full));
-        assert_eq!(can_join(false, true, false, MAX_SQUAD_MEMBERS), Ok(()));
+        assert_eq!(can_join(false, false, 3), Ok(()));
+        assert_eq!(can_join(true, false, 3), Err(Denied::Locked));
+        assert_eq!(can_join(true, true, 3), Ok(())); // members are never shut out
+        assert_eq!(can_join(false, false, MAX_SQUAD_MEMBERS), Err(Denied::Full));
+        assert_eq!(can_join(false, true, MAX_SQUAD_MEMBERS), Ok(()));
     }
 
     #[test]

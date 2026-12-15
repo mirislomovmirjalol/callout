@@ -241,12 +241,115 @@ try {
     check('PC gets the new user session', cl.status === 200 && (await pc.get('/api/me')).json.user.name === 'Newbie');
   }
 
-  await runLater(ana);
+  await squadsAndRooms();
 } finally {
   server.stop();
 }
 
-async function runLater() {}
+
+async function squadsAndRooms() {
+  const person = async (id, name) => { const c = mk(id, IPHONE); const r = await signUp(c, id, name); c.uid = r.json.user; return c; };
+  const [host, bob, carol] = [await person('sq-host', 'Hosty'), await person('sq-bob', 'Bob'), await person('sq-carol', 'Carol')];
+  const peersOf = (m) => (m?.channels || []).flatMap((c) => c.peers);
+  const enter = async (c, room, name) => {
+    const w = ws(BASE, `/ws?space=${room}`, c.wsHeaders());
+    await w.opened;
+    w.send({ t: 'join', space: room, name });
+    const first = await w.wait((m) => m.t === 'welcome' || m.t === 'error');
+    return { w, first };
+  };
+
+  // create, invite, join
+  const created = await host.post('/api/squads', { name: '  Night Raid ' });
+  const sq = created.json;
+  check('create a squad: host role, room name, invite code', created.status === 200 && sq.role === 'host' && sq.room === `sq-${sq.id}` && sq.name === 'Night Raid' && sq.invite?.length === 16);
+  const prev = await mk('anon').get(`/api/squads/invite?code=${sq.invite}`);
+  check('invite preview shows the squad name and size', prev.json?.name === 'Night Raid' && prev.json.members === 1);
+  check('an unsigned person cannot join', (await mk('anon').post('/api/squads/join', { code: sq.invite })).status === 401);
+  check('a wrong invite is refused', (await bob.post('/api/squads/join', { code: 'zzzzzzzzzzzzzzzz' })).status === 404);
+  const j = await bob.post('/api/squads/join', { code: sq.invite });
+  check('invite link joins as guest', j.status === 200 && j.json.role === 'guest');
+  const detail = (await host.get(`/api/squads/${sq.id}`)).json;
+  check('members list has host and guest', detail.members.length === 2 && detail.members.find((m) => m.uid === bob.uid)?.role === 'guest' && detail.members.find((m) => m.uid === host.uid)?.role === 'host');
+  check('a non-member cannot read the squad', (await carol.get(`/api/squads/${sq.id}`)).status === 404);
+  check('my squads', (await bob.get('/api/squads')).json.squads[0]?.id === sq.id);
+
+  // the room admits members only, and carries the verified identity
+  const anon = ws(BASE, `/ws?space=${sq.room}`, { Origin: BASE });
+  await anon.opened; anon.send({ t: 'join', space: sq.room, name: 'Sneak' });
+  check('a guest with just a name cannot enter a squad room', (await anon.wait((m) => m.t === 'error'))?.code === 'not_member');
+  const nm = await enter(carol, sq.room, 'Carol');
+  check('a signed-in non-member cannot enter either', nm.first?.code === 'not_member');
+  const h = await enter(host, sq.room, 'Hosty');
+  check('host enters the squad room', h.first.t === 'welcome');
+  const hsq = await h.w.wait((m) => m.t === 'squad');
+  check('host is told its role and the squad', hsq?.role === 'host' && hsq.name === 'Night Raid' && hsq.locked === false);
+  const b = await enter(bob, sq.room, 'Bob');
+  const bsq = await b.w.wait((m) => m.t === 'squad');
+  check('guest enters, role guest', b.first.t === 'welcome' && bsq?.role === 'guest');
+  const peers = peersOf(b.first);
+  check('peers carry the verified account id; the host is marked', peers.find((p) => p.name === 'Hosty')?.uid === host.uid && peers.find((p) => p.name === 'Hosty')?.host === true && peers.find((p) => p.name === 'Bob')?.uid === bob.uid && !peers.find((p) => p.name === 'Bob')?.host, JSON.stringify(peers));
+  const bobPeer = peers.find((p) => p.name === 'Bob');
+
+  // a guest is refused host actions
+  b.w.send({ t: 'kick', to: peersOf(b.first).find((p) => p.name === 'Hosty').id });
+  check('a guest cannot remove the host', (await b.w.wait((m) => m.t === 'error'))?.code === 'forbidden');
+  b.w.send({ t: 'lock', locked: true });
+  check('a guest cannot lock the room', (await b.w.wait((m) => m.t === 'error' && m !== null, 2000)) !== null);
+  check('the room is still unlocked', (await host.get(`/api/squads/${sq.id}`)).json.locked === false);
+  check('a guest cannot use the API for host actions', (await bob.patch(`/api/squads/${sq.id}`, { locked: true })).status === 403 && (await bob.post(`/api/squads/${sq.id}/kick`, { uid: host.uid })).status === 403 && (await bob.post(`/api/squads/${sq.id}/invite`)).status === 403 && (await bob.del(`/api/squads/${sq.id}`)).status === 403);
+
+  // host locks: new people are refused, members stay
+  h.w.send({ t: 'lock', locked: true });
+  const lk = await b.w.wait((m) => m.t === 'squad' && m.locked === true);
+  check('host locks the room and members are told', !!lk && (await host.get(`/api/squads/${sq.id}`)).json.locked === true);
+  check('a locked squad refuses new people even with the invite', (await carol.post('/api/squads/join', { code: sq.invite })).json?.error === 'squad_locked');
+  h.w.send({ t: 'lock', locked: false });
+  await b.w.wait((m) => m.t === 'squad' && m.locked === false);
+
+  // host removes a guest, from inside the room
+  h.w.send({ t: 'kick', to: bobPeer.id });
+  const kicked = await b.w.wait((m) => m.t === 'kicked');
+  check('host removes a guest in the room: the guest is sent out', !!kicked);
+  await sleep(300);
+  check('the guest is no longer a member', (await bob.get(`/api/squads/${sq.id}`)).status === 404);
+  const re = await enter(bob, sq.room, 'Bob');
+  check('and cannot come back into the room', re.first?.code === 'not_member');
+  const gone = await h.w.wait((m) => m.t === 'space' && !peersOf(m).some((p) => p.name === 'Bob'));
+  check('the host sees the guest leave', !!gone);
+  h.w.send({ t: 'kick', to: peersOf(h.first).find((p) => p.name === 'Hosty').id });
+  check('the host cannot remove themselves', (await h.w.wait((m) => m.t === 'error'))?.code === 'bad_request');
+
+  // reset invite, rename, rejoin, API removal, transfer
+  const ri = await host.post(`/api/squads/${sq.id}/invite`);
+  check('reset invite: the old link stops working, the new one works', ri.json.invite !== sq.invite && (await carol.post('/api/squads/join', { code: sq.invite })).status === 404 && (await bob.post('/api/squads/join', { code: ri.json.invite })).status === 200);
+  check('rename (host only)', (await host.patch(`/api/squads/${sq.id}`, { name: 'Day Raid' })).status === 200 && (await bob.get(`/api/squads/${sq.id}`)).json.name === 'Day Raid');
+  const b2 = await enter(bob, sq.room, 'Bob');
+  check('rejoined member enters again', b2.first.t === 'welcome');
+  check('host removes a member by API: their open socket is closed', (await host.post(`/api/squads/${sq.id}/kick`, { uid: bob.uid })).status === 200 && !!(await b2.w.wait((m) => m.t === 'kicked')));
+  await bob.post('/api/squads/join', { code: ri.json.invite });
+  check('host cannot leave while others are in', (await host.post(`/api/squads/${sq.id}/leave`)).status === 403);
+  check('transfer host to a member', (await host.post(`/api/squads/${sq.id}/transfer`, { uid: bob.uid })).status === 200 && (await bob.get(`/api/squads/${sq.id}`)).json.role === 'host');
+  check('old host is a guest and cannot manage', (await host.patch(`/api/squads/${sq.id}`, { name: 'x' })).status === 403);
+  const hostPeer = await host.post(`/api/squads/${sq.id}/leave`);
+  check('a guest leaves', hostPeer.status === 200 && (await host.get(`/api/squads/${sq.id}`)).status === 404);
+  check('only the host deletes', (await carol.del(`/api/squads/${sq.id}`)).status === 404 && (await bob.del(`/api/squads/${sq.id}`)).status === 200);
+  check('a deleted squad is gone', (await bob.get('/api/squads')).json.squads.length === 0);
+  h.w.close(); b.w.close(); b2.w.close(); nm.w.close(); re.w.close(); anon.close();
+
+  // identity on ordinary rooms
+  const room = `plain-${run}`;
+  const g = ws(BASE, `/ws?space=${room}`, { Origin: BASE, 'x-callout-uid': host.uid });
+  await g.opened; g.send({ t: 'join', space: room, name: 'Guesty', uid: host.uid, host: true });
+  const gw = await g.wait((m) => m.t === 'welcome');
+  check('a guest cannot claim an account (header and message fields are ignored)', !peersOf(gw).some((p) => p.uid || p.host), JSON.stringify(peersOf(gw)));
+  const s1 = await enter(host, room, 'Real');
+  const seen = await g.wait((m) => m.t === 'space' && peersOf(m).some((p) => p.name === 'Real'));
+  check('a signed-in connection carries its verified id to the others', peersOf(seen).find((p) => p.name === 'Real')?.uid === host.uid);
+  const evil = ws(BASE, `/ws?space=${room}`, { Origin: 'https://evil.example', Cookie: host.cookie });
+  check('a socket from a foreign page is refused outright', await evil.opened.then(() => false, () => true));
+  g.close(); s1.w.close();
+}
 
 console.log(failures() ? `\n${failures()} FAILED` : '\nall passed');
 process.exit(failures() ? 1 : 0);
