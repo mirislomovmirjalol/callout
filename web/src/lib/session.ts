@@ -38,8 +38,6 @@ export interface LobbyError {
 export interface SessionState {
   phase: 'lobby' | 'joining' | 'room'
   space: string
-  /** @deprecated Same value as `space`; kept so pre-v2 UI code keeps compiling. */
-  room: string
   /** Id of the channel I am in. */
   channel: string
   channels: ChannelView[]
@@ -70,7 +68,6 @@ const DUCK_OUT_MS = 300
 const initialState: SessionState = {
   phase: 'lobby',
   space: '',
-  room: '',
   channel: DEFAULT_CHANNEL,
   channels: [],
   selfId: null,
@@ -249,7 +246,7 @@ function backToLobby(error: LobbyError | null) {
   const wasInRoom = sessionStore.get().phase === 'room'
   joinToken += 1
   cleanup()
-  sessionStore.set((s) => ({ ...initialState, space: s.space, room: s.space, name: s.name, lobbyError: error }))
+  sessionStore.set((s) => ({ ...initialState, space: s.space, name: s.name, lobbyError: error }))
   if (error && wasInRoom) cue('disconnect')
 }
 
@@ -278,7 +275,7 @@ export async function joinSpace(space: string, name: string, password: string, c
   const audio = new AudioEngine()
   engine = audio
   joinParams = { space, name, password, channel }
-  sessionStore.set({ ...initialState, phase: 'joining', space, room: space, name, channel })
+  sessionStore.set({ ...initialState, phase: 'joining', space, name, channel })
 
   const settings = settingsStore.get()
   const config = micConfigFrom(settings)
@@ -351,9 +348,6 @@ export async function joinSpace(space: string, name: string, password: string, c
     sendJoin()
   }
 }
-
-/** Old name of joinSpace. */
-export const joinRoom = joinSpace
 
 export function leaveRoom() {
   const { phase } = sessionStore.get()
@@ -464,7 +458,6 @@ function onServerMessage(message: ServerMessage) {
       sessionStore.patch({
         phase: 'room',
         space: message.space,
-        room: message.space,
         channel: message.channel,
         channels: toChannelViews(message.channels),
         selfId: message.id,

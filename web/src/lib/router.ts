@@ -1,11 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
 export const SPACE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
-/** @deprecated old name from when spaces were called rooms. */
-export const ROOM_RE = SPACE_RE
 
-/** `space` is the name in `/r/<space>`; `room` is the same value under its old name. */
-export type Route = { page: 'home' } | { page: 'room'; space: string; room: string }
+/** `space` is the name in `/r/<space>`. */
+export type Route = { page: 'home' } | { page: 'room'; space: string }
 
 const listeners = new Set<() => void>()
 let current = location.pathname
@@ -45,11 +43,6 @@ export function randomSpaceName(): string {
   return 'squad-' + Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')
 }
 
-// Old names, kept so existing callers keep working.
-export const sanitizeRoom = sanitizeSpace
-export const finalizeRoom = finalizeSpace
-export const randomRoomName = randomSpaceName
-
 function safeDecode(segment: string): string {
   try {
     return decodeURIComponent(segment)
@@ -62,7 +55,7 @@ function parse(pathname: string): Route {
   const match = /^\/r\/([^/]+)\/?$/.exec(pathname)
   if (match) {
     const space = finalizeSpace(safeDecode(match[1]))
-    if (SPACE_RE.test(space)) return { page: 'room', space, room: space }
+    if (SPACE_RE.test(space)) return { page: 'room', space }
   }
   return { page: 'home' }
 }
