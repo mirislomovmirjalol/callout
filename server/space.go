@@ -11,6 +11,8 @@ const (
 	maxPeersPerSpace   = 40
 	maxChannels        = 12
 	maxNameLen         = 24
+	maxChatLen         = 500
+	maxChatHistory     = 50
 
 	defaultChannel = "lobby"
 )
@@ -28,6 +30,8 @@ type Space struct {
 	password string
 	clients  map[string]*Client
 	channels []*Channel // display order: defaults first, then custom in creation order
+	chat     []chatMsg  // the last maxChatHistory messages, oldest first
+	chatSeq  uint64
 }
 
 type Channel struct {
@@ -60,6 +64,19 @@ func (s *Space) channelByName(name string) *Channel {
 		}
 	}
 	return nil
+}
+
+// freeColor returns the lowest color index nobody in the space has.
+func (s *Space) freeColor() int {
+	used := make(map[int]bool, len(s.clients))
+	for _, c := range s.clients {
+		used[c.info.Color] = true
+	}
+	for i := 0; ; i++ {
+		if !used[i] {
+			return i
+		}
+	}
 }
 
 func (s *Space) snapshot() []channelInfo {

@@ -1,0 +1,145 @@
+// Real mouth-to-ear delay, measured instead of estimated.
+//
+//   BASE_URL=http://127.0.0.1:8107 pnpm test:latency
+//
+// Two separate browsers join one channel. Speech is fed in where the microphone would be; the far side
+// records what comes out of the call. Both ends log the loudness envelope with the same wall clock, and the
+// shift that lines the two envelopes up is the delay. It covers: capture stream, suppressor, gate, Opus,
+// network, jitter buffer and WebAudio. It does not cover the sound card at either end (add ~10 ms each).
+//
+// Env:
+//   SETTINGS='{"suppression":"rnnoise"}'  app settings to start from (merged into localStorage)
+//   RUNS=3  SECONDS=12  SPEECH=/path/to/speech.wav (default: macOS `say`, else a synthetic voice)
+//   SETTLE_MS=4000  how long to wait after connecting before measuring
+//   LABEL=name  JSON=1  print one JSON line at the end
+import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { envelopeDelay, median } from './lib/envelope.mjs';
+
+const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
+const RUNS = Number(process.env.RUNS || 3);
+const SECONDS = Number(process.env.SECONDS || 12);
+const SETTINGS = JSON.parse(process.env.SETTINGS || '{}');
+
+function speech() {
+  if (process.env.SPEECH) return readFileSync(process.env.SPEECH).toString('base64');
+  if (process.platform !== 'darwin') return '';
+  const dir = mkdtempSync(path.join(tmpdir(), 'callout-'));
+  try {
+    const file = path.join(dir, 's.wav');
+    execFileSync('say', ['-r', '190', '-o', file, '--data-format=LEI16@48000',
+      'Two long, one B. Flash out. He is low, push him now. Smoke mid, I am rotating. Drop me a rifle please. Nice shot. Last one, short.']);
+    return readFileSync(file).toString('base64');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Logs {wall clock ms, sample index} and one RMS value per 48 samples (1 ms). */
+const METER = `registerProcessor('meter', class extends AudioWorkletProcessor {
+  constructor() { super(); this.n = 0; this.sum = 0; this.k = 0; this.env = []; this.clock = []; }
+  process([input], [output]) {
+    const x = input[0];
+    this.clock.push([Date.now(), this.n]);
+    for (let i = 0; i < 128; i++) {
+      const v = x ? x[i] : 0;
+      if (output[0]) output[0][i] = v;
+      this.sum += v * v;
+      if (++this.k === 48) { this.env.push(Math.sqrt(this.sum / 48)); this.sum = 0; this.k = 0; }
+    }
+    this.n += 128;
+    if (this.env.length >= 250) { this.port.postMessage({ env: this.env, clock: this.clock }); this.env = []; this.clock = []; }
+    return true;
+  }
+})`;
+
+function instrument({ meter, wav, settings, name }) {
+  localStorage.setItem('callout.settings.v2', JSON.stringify({ nickname: name, cues: false, micAuto: false, ...settings }));
+  localStorage.setItem('callout.intro.v1', '1');
+  localStorage.setItem('callout.onboarded.v1', '1');
+  const log = (window.__meter = { in: { env: [], clock: [] }, out: { env: [], clock: [] } });
+  const url = URL.createObjectURL(new Blob([meter], { type: 'text/javascript' }));
+  const tap = async (ctx, side) => {
+    await ctx.audioWorklet.addModule(url);
+    const node = new AudioWorkletNode(ctx, 'meter');
+    node.port.onmessage = ({ data }) => { log[side].env.push(...data.env); log[side].clock.push(...data.clock); };
+    return node;
+  };
+  let stub = null;
+  // The lobby preview and the call both open the mic; they share one stub.
+  navigator.mediaDevices.getUserMedia = async () => {
+    stub ??= (async () => {
+      const ctx = new AudioContext({ sampleRate: 48000 });
+      const dest = ctx.createMediaStreamDestination();
+      if (wav) {
+        const bytes = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
+        const src = new AudioBufferSourceNode(ctx, { buffer: await ctx.decodeAudioData(bytes.buffer), loop: true });
+        const node = await tap(ctx, 'in');
+        src.connect(node).connect(dest);
+        src.start();
+      }
+      return dest.stream;
+    })();
+    return (await stub).clone();
+  };
+  const Native = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends Native {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('track', async ({ track }) => {
+        const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
+        const node = await tap(ctx, 'out');
+        ctx.createMediaStreamSource(new MediaStream([track])).connect(node).connect(ctx.destination);
+      });
+    }
+  };
+}
+
+async function join(browser, space, name, wav) {
+  const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1000, height: 700 } });
+  await ctx.addInitScript(instrument, { meter: METER, wav, settings: SETTINGS, name });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`[${name}] ${e.message}`));
+  await page.goto(`${BASE_URL}/r/${space}`, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /join/i }).first().click();
+  return page;
+}
+
+async function run(wav) {
+  const space = `lat-${randomBytes(3).toString('hex')}`;
+  const args = ['--autoplay-policy=no-user-gesture-required'];
+  const browsers = await Promise.all([0, 1].map(() => chromium.launch({ headless: true, args })));
+  try {
+    const listener = await join(browsers[0], space, 'Listener', '');
+    const talker = await join(browsers[1], space, 'Talker', wav);
+    await listener.waitForFunction(() => window.__callout?.peers()[0]?.connectionState === 'connected', null, { timeout: 30_000 });
+    // Let the jitter buffer settle first: this is about steady state, not the first second.
+    await listener.waitForTimeout(Number(process.env.SETTLE_MS || 4000));
+    for (const p of [listener, talker]) await p.evaluate(() => { for (const s of ['in', 'out']) window.__meter[s] = window.__meter[s] = Object.assign(window.__meter[s], { env: [], clock: [] }); });
+    await listener.waitForTimeout(SECONDS * 1000);
+    const mic = await talker.evaluate(() => window.__meter.in);
+    const ear = await listener.evaluate(() => window.__meter.out);
+    const peer = (await listener.evaluate(() => window.__callout.peers()))[0];
+    return { ...envelopeDelay(mic, ear), jitterBufferMs: peer.jitterBufferMs, appEstimate: peer.delayMs };
+  } finally {
+    await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+  }
+}
+
+const wav = speech();
+const rows = [];
+for (let i = 0; i < RUNS; i++) rows.push(await run(wav));
+console.table(rows);
+const delay = median(rows.map((r) => r.delayMs));
+const label = process.env.LABEL || JSON.stringify(SETTINGS);
+console.log(`${label}: mic to ear ${delay} ms (median of ${RUNS})`);
+if (process.env.JSON) console.log(JSON.stringify({ label, delay, rows }));
+if (!rows.every((r) => r.match > 0.6)) {
+  console.error('FAIL: the received audio does not line up with what was said.');
+  process.exit(1);
+}
+process.exit(0);

@@ -20,6 +20,8 @@ type inMsg struct {
 	Deafened bool            `json:"deafened,omitempty"`
 	Ptt      *bool           `json:"ptt,omitempty"`
 	Away     *bool           `json:"away,omitempty"`
+	Text     string          `json:"text,omitempty"`
+	Sound    string          `json:"sound,omitempty"`
 }
 
 type peerInfo struct {
@@ -29,12 +31,23 @@ type peerInfo struct {
 	Deafened bool   `json:"deafened"`
 	Ptt      bool   `json:"ptt"`
 	Away     bool   `json:"away"`
+	Color    int    `json:"color"` // teammate color index, lowest one free in the space
 }
 
 type channelInfo struct {
 	ID    string     `json:"id"`
 	Name  string     `json:"name"`
 	Peers []peerInfo `json:"peers"`
+}
+
+// chatMsg is one text message. Chat is per space, so everyone sees it in every channel.
+type chatMsg struct {
+	T    string `json:"t"`
+	ID   uint64 `json:"id"` // grows by one per message in a space
+	From string `json:"from"`
+	Name string `json:"name"`
+	Text string `json:"text"`
+	At   int64  `json:"at"` // unix ms, server clock
 }
 
 // Error codes sent to the client as {"t":"error","code":...}.
@@ -45,6 +58,7 @@ var (
 	errChannelFull = errors.New("channel_full")
 	errJoined      = errors.New("already_joined")
 	errTooMany     = errors.New("too_many_channels")
+	errSlowDown    = errors.New("slow_down")
 )
 
 func mustJSON(v any) []byte {

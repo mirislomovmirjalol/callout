@@ -74,6 +74,10 @@ func (h *Hub) handle(ctx context.Context, c *Client, m inMsg) {
 		h.relay(c, m)
 	case "state":
 		h.setState(c, m)
+	case "chat":
+		err = h.sendChat(c, m.Text)
+	case "sound":
+		err = h.playSound(c, m.Sound)
 	case "ping":
 		c.enqueue([]byte(`{"t":"pong"}`))
 	}
@@ -129,7 +133,7 @@ func (h *Hub) join(ctx context.Context, c *Client, m inMsg) error {
 		h.spaces[spaceName] = s
 	}
 	c.space, c.channel = s, ch
-	c.info = peerInfo{ID: c.id, Name: name, Muted: m.Muted, Deafened: m.Deafened}
+	c.info = peerInfo{ID: c.id, Name: name, Muted: m.Muted, Deafened: m.Deafened, Color: s.freeColor()}
 	if m.Ptt != nil {
 		c.info.Ptt = *m.Ptt
 	}
@@ -148,6 +152,7 @@ func (h *Hub) join(ctx context.Context, c *Client, m inMsg) error {
 		"locked":     s.password != "",
 		"channels":   channels,
 		"iceServers": ice,
+		"chat":       append([]chatMsg{}, s.chat...),
 	}))
 	snap := mustJSON(map[string]any{"t": "space", "channels": channels})
 	for id, p := range s.clients {

@@ -26,6 +26,8 @@ type Client struct {
 	space   *Space
 	channel *Channel
 	info    peerInfo
+	chat    bucket
+	sounds  bucket
 }
 
 func (c *Client) enqueue(b []byte) {

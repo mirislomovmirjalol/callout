@@ -17,3 +17,4 @@ node_modules/
 /snapshots/
 /e2e/screenshots/
 .DS_Store
+/desktop/target/
