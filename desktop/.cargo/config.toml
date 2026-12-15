@@ -1,0 +1,4 @@
+# libwebrtc's prebuilt Windows library uses the static C runtime, so our code must too;
+# otherwise link.exe fails with LNK2038 (MT_StaticRelease vs MD_DynamicRelease).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
