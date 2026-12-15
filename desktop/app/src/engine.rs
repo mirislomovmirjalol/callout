@@ -70,8 +70,6 @@ pub fn start_real() -> anyhow::Result<EngineApi> {
 
 // ---- demo ----------------------------------------------------------------------------------
 
-pub const SOUNDS: [&str; 8] = ["airhorn", "rimshot", "sad-trombone", "ding", "buzzer", "crickets", "fanfare", "boing"];
-
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -364,7 +362,7 @@ impl Backend for Demo {
             }
             Command::Sound(name) => {
                 let who = i.state.settings.nickname.clone();
-                Self::notice(&mut i, NoticeKind::Sound, &who, Some(3), &format!("played {name}"));
+                Self::notice(&mut i, NoticeKind::Sound, &who, Some(3), &format!("played {}", callout_core::audio::clips::sound_label(&name)));
                 self.publish(&i);
             }
             Command::ToggleMute => {

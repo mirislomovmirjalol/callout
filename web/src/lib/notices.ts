@@ -27,7 +27,7 @@ export function useNotices(): Notice[] {
   return useStore(noticeStore, (s) => s.list)
 }
 
-/** Who a notice is about: "Malika joined", "Malika: hi", "You played Airhorn". */
+/** Who a notice is about: "Malika joined", "Malika: hi", "You played Horn". */
 export function noticeWho(n: Notice): string | null {
   if (n.kind === 'join') return n.text.replace(/ joined$/, '')
   if (n.kind === 'leave') return n.text.replace(/ left$/, '')

@@ -103,7 +103,7 @@ try {
 
   // ---- soundboard
   await anna.page.getByRole('button', { name: 'Soundboard' }).click();
-  await anna.page.getByRole('button', { name: 'Airhorn' }).click();
+  await anna.page.getByRole('button', { name: 'Horn' }).click();
   const horn = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'airhorn'));
   check('a soundboard clip arrives for someone in the channel', horn && horn.name === 'Anna' && horn.played === true, JSON.stringify(horn));
   check('it does not reach another channel', !(await soundsOf(cleo)).some((s) => s.sound === 'airhorn'));

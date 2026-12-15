@@ -1,0 +1,10 @@
+[
+  {"id": "ding", "label": "Nice"},
+  {"id": "airhorn", "label": "Horn"},
+  {"id": "rimshot", "label": "Drum roll"},
+  {"id": "boing", "label": "Ace"},
+  {"id": "sad-trombone", "label": "Sad trombone"},
+  {"id": "crickets", "label": "Clock"},
+  {"id": "fanfare", "label": "Cheer"},
+  {"id": "buzzer", "label": "Nope"}
+]

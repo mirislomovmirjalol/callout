@@ -158,7 +158,7 @@ try {
   // ---- sounds
   await phone.getByRole('tab', { name: 'Sounds' }).click();
   await shot(phone, 'sounds-portrait');
-  await phone.getByRole('button', { name: 'Airhorn' }).click();
+  await phone.getByRole('button', { name: 'Horn' }).click();
   check('a sound from the phone plays in the room', await until(async () => (await bea.page.evaluate(() => window.__callout.sounds())).some((s) => s.sound === 'airhorn' && s.name === 'Anna')));
 
   // ---- audio: talk mode, noise, overall volume
