@@ -39,6 +39,10 @@ export interface Settings {
   volumes: Record<string, number>
   /** Nicknames muted for me only. */
   localMutes: Record<string, boolean>
+  /** Nicknames whose soundboard clips I do not hear. */
+  soundMutes: Record<string, boolean>
+  /** Soundboard volume, 0..1. */
+  soundVolume: number
   /** Nicknames whose voice ducks everyone else while they speak. */
   priority: Record<string, boolean>
   /** Port of the push-to-talk helper on 127.0.0.1. */
@@ -49,7 +53,7 @@ const KEY = 'callout.settings.v2'
 const KEY_V1 = 'callout.settings.v1'
 
 const defaults: Settings = {
-  theme: 'system',
+  theme: 'dark',
   nickname: '',
   micId: '',
   outputId: '',
@@ -66,6 +70,8 @@ const defaults: Settings = {
   cueVolume: 0.5,
   volumes: {},
   localMutes: {},
+  soundMutes: {},
+  soundVolume: 0.5,
   priority: {},
   pttHelperPort: 47115,
 }
@@ -89,7 +95,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto') => {
     if (typeof raw[k] === 'boolean') out[k] = raw[k]
   }
-  const record = <V,>(k: 'volumes' | 'localMutes' | 'priority', type: string): void => {
+  const record = <V,>(k: 'volumes' | 'localMutes' | 'soundMutes' | 'priority', type: string): void => {
     const value = raw[k]
     if (!isRecord(value)) return
     const clean: Record<string, V> = {}
@@ -107,6 +113,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   bool('micAuto')
   record<number>('volumes', 'number')
   record<boolean>('localMutes', 'boolean')
+  record<boolean>('soundMutes', 'boolean')
   record<boolean>('priority', 'boolean')
   if (raw.theme === 'system' || raw.theme === 'light' || raw.theme === 'dark') out.theme = raw.theme
   if (typeof raw.threshold === 'number' && Number.isFinite(raw.threshold)) out.threshold = raw.threshold
@@ -116,6 +123,9 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   }
   if (typeof raw.cueVolume === 'number' && Number.isFinite(raw.cueVolume)) {
     out.cueVolume = Math.min(1, Math.max(0, raw.cueVolume))
+  }
+  if (typeof raw.soundVolume === 'number' && Number.isFinite(raw.soundVolume)) {
+    out.soundVolume = Math.min(1, Math.max(0, raw.soundVolume))
   }
   if (typeof raw.pttHelperPort === 'number' && raw.pttHelperPort > 0 && raw.pttHelperPort < 65536) {
     out.pttHelperPort = Math.round(raw.pttHelperPort)
@@ -180,12 +190,16 @@ export function isLocalMuted(name: string): boolean {
   return settingsStore.get().localMutes[name] === true
 }
 
+export function isSoundMuted(name: string): boolean {
+  return settingsStore.get().soundMutes[name] === true
+}
+
 export function isPriority(name: string): boolean {
   return settingsStore.get().priority[name] === true
 }
 
 /** Store a per-nickname flag; `false` removes the entry so the blob stays small. */
-export function setFlag(field: 'localMutes' | 'priority', name: string, on: boolean) {
+export function setFlag(field: 'localMutes' | 'soundMutes' | 'priority', name: string, on: boolean) {
   const next = { ...settingsStore.get()[field] }
   if (on) next[name] = true
   else delete next[name]

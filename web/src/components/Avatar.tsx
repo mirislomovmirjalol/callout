@@ -1,5 +1,6 @@
 import { m } from 'motion/react'
 import { move } from '@/lib/motion'
+import { ON_PERSON, personColor } from '@/lib/person'
 import { cn } from '@/lib/utils'
 
 export function initials(name: string): string {
@@ -11,8 +12,8 @@ export function initials(name: string): string {
 
 interface AvatarProps {
   name: string
-  /** Speaking: inverts to ink and shows the halo ring. */
-  live?: boolean
+  /** Teammate colour index from the server. */
+  color: number
   dim?: boolean
   size?: 'sm' | 'md'
   /** Shared layout id: the avatar glides between places that render the same id (channel moves). */
@@ -20,29 +21,22 @@ interface AvatarProps {
   className?: string
 }
 
-export function Avatar({ name, live, dim, size = 'md', layoutId, className }: AvatarProps) {
+/** A disc in the person's colour with their initials in dark ink. */
+export function Avatar({ name, color, dim, size = 'md', layoutId, className }: AvatarProps) {
   return (
     <m.span
       aria-hidden="true"
       layoutId={layoutId}
       transition={move}
+      style={{ background: personColor(color), color: ON_PERSON }}
       className={cn(
-        'relative grid shrink-0 place-items-center rounded-full font-semibold transition-[background-color,color,opacity] duration-200 ease-out',
+        'relative grid shrink-0 place-items-center rounded-full font-bold transition-opacity duration-200 ease-out',
         size === 'md' ? 'size-9 text-[13px]' : 'size-[22px] text-[9px]',
-        live ? 'bg-foreground text-background' : 'bg-avatar text-avatar-foreground',
         dim && 'opacity-50',
         className,
       )}
     >
       {initials(name)}
-      {size === 'md' && (
-        <span
-          className={cn(
-            'absolute -inset-1 rounded-full border-[1.5px] border-foreground transition-[opacity,transform] duration-300 ease-out',
-            live ? 'scale-100 opacity-25' : 'scale-90 opacity-0',
-          )}
-        />
-      )}
     </m.span>
   )
 }

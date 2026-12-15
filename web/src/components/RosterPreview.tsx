@@ -1,26 +1,56 @@
-import { m, useReducedMotion } from 'motion/react'
+import { useMotionValue, useReducedMotion } from 'motion/react'
 import { MicOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Avatar } from '@/components/Avatar'
-import { move } from '@/lib/motion'
+import { PersonTrack } from '@/components/PersonTrack'
 import { cn } from '@/lib/utils'
 
 const PEOPLE = [
-  { name: 'Anna', delay: 34, route: 'LAN', muted: false },
-  { name: 'Dmitri', delay: 61, route: 'Direct', muted: false },
-  { name: 'Sasha', delay: 48, route: 'Direct', muted: true },
-  { name: 'You', delay: null, route: '', muted: false },
+  { name: 'Anna', delay: 34, route: 'LAN', muted: false, color: 0 },
+  { name: 'Dmitri', delay: 61, route: 'Direct', muted: false, color: 3 },
+  { name: 'Sasha', delay: 48, route: 'Direct', muted: true, color: 4 },
+  { name: 'You', delay: null, route: '', muted: false, color: 1 },
 ] as const
 
 // Who has the floor, in order. Index into PEOPLE; -1 is a beat of silence.
 const SCRIPT = [0, 0, -1, 1, 1, 1, -1, 3, 3, 0, 1, -1]
 
-const BARS = [0.5, 0.85, 0.6, 1, 0.7, 0.9, 0.55]
-
-/** A decorative, looping miniature of the room: whoever speaks lifts into a card. Pure CSS motion, paused offscreen. */
-export function RosterPreview({ className }: { className?: string }) {
+function DemoRow({ person, live, big }: { person: (typeof PEOPLE)[number]; live: boolean; big?: boolean }) {
   const reduced = useReducedMotion()
-  const [step, setStep] = useState(0)
+  const level = useMotionValue(0)
+
+  // A made-up voice: two slow waves and a quick one, ten times a second. Written to the MotionValue, not to state.
+  useEffect(() => {
+    if (!live) return level.set(0)
+    if (reduced) return level.set(0.6)
+    const tick = () => {
+      const t = performance.now() / 1000
+      level.set(0.5 + 0.25 * Math.sin(t * 9) + 0.15 * Math.sin(t * 17 + person.color) + 0.1 * Math.sin(t * 3))
+    }
+    tick()
+    const timer = window.setInterval(tick, 90)
+    return () => window.clearInterval(timer)
+  }, [live, reduced, level, person.color])
+
+  return (
+    <li className={cn('flex items-stretch rounded-row border bg-surface', big ? 'min-h-[4.25rem] lg:min-h-[6rem]' : 'min-h-[4.25rem]')}>
+      <PersonTrack color={person.color} live={live} level={level} className="flex flex-1 items-center rounded-l-row py-2.5 pl-4">
+        <span className="display text-[1.75rem] lg:text-[2.5rem]">{person.name}</span>
+        {person.muted && <MicOff className="ml-2 size-4 text-bad" aria-hidden="true" />}
+      </PersonTrack>
+      <span className="flex shrink-0 items-center gap-3 pr-4 pl-2 text-xs">
+        <span className="w-10 text-right text-muted-foreground">{person.route}</span>
+        <span className={cn('w-14 text-right font-medium tabular-nums', person.delay === null ? 'text-muted-foreground' : 'text-ok')}>
+          {person.delay === null ? '' : `${person.delay} ms`}
+        </span>
+      </span>
+    </li>
+  )
+}
+
+/** A looping miniature of the room. Whoever speaks floods their row with their colour. */
+export function RosterPreview({ className, big }: { className?: string; big?: boolean }) {
+  const reduced = useReducedMotion()
+  const [step, setStep] = useState(reduced ? 1 : 0)
 
   useEffect(() => {
     if (reduced) return
@@ -29,54 +59,21 @@ export function RosterPreview({ className }: { className?: string }) {
       if (!document.hidden) setStep((s) => (s + 1) % SCRIPT.length)
       timer = window.setTimeout(tick, 1500)
     }
-    timer = window.setTimeout(tick, 1100)
+    timer = window.setTimeout(tick, 900)
     return () => window.clearTimeout(timer)
   }, [reduced])
 
   const speaker = SCRIPT[step]
   return (
     <div aria-hidden="true" className={cn('select-none', className)}>
-      <div className="flex items-baseline justify-between px-3 pb-2.5 text-xs text-muted-foreground">
-        <span className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-ok" />
-          Connected · LAN · 4 in Team 1
-        </span>
-        <span>preview</span>
-      </div>
-      <ul className="flex flex-col gap-0.5 rounded-2xl border bg-card/40 p-1.5">
-        {PEOPLE.map((p, i) => {
-          const live = speaker === i && !p.muted
-          return (
-            <m.li
-              key={p.name}
-              layout="position"
-              transition={move}
-              className={cn(
-                'flex min-h-[3.5rem] items-center gap-3 rounded-xl px-2.5 py-2 transition-[background-color,box-shadow] duration-200 ease-out',
-                live ? 'bg-card shadow-(--lift-shadow)' : 'bg-transparent',
-              )}
-            >
-              <Avatar name={p.name} live={live} />
-              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[15px] font-medium tracking-[-0.01em]">
-                {p.name}
-                {p.muted && <MicOff className="size-3.5 text-destructive" />}
-              </span>
-              <span className={cn('flex h-4 items-center gap-[2px] transition-opacity duration-150', live ? 'opacity-100' : 'opacity-0')}>
-                {BARS.map((w, b) => (
-                  <i
-                    key={b}
-                    className="block w-[2.5px] origin-center rounded-full bg-foreground"
-                    style={{ height: `${5 + w * 11}px`, animation: `wobble ${380 + b * 60}ms ease-in-out ${b * 45}ms infinite alternate` }}
-                  />
-                ))}
-              </span>
-              <span className="w-10 text-right text-xs text-muted-foreground">{p.route}</span>
-              <span className={cn('w-14 text-right text-xs font-medium tabular-nums', p.delay === null ? 'text-muted-foreground/70' : 'text-ok')}>
-                {p.delay === null ? '' : `≈ ${p.delay} ms`}
-              </span>
-            </m.li>
-          )
-        })}
+      <p className="flex items-center gap-2 pb-3 text-xs text-muted-foreground">
+        <span className="size-1.5 rounded-full bg-ok" />
+        Connected · LAN · 4 in Team 1
+      </p>
+      <ul className="grid gap-1.5">
+        {PEOPLE.map((p, i) => (
+          <DemoRow key={p.name} person={p} live={speaker === i && !p.muted} big={big} />
+        ))}
       </ul>
     </div>
   )

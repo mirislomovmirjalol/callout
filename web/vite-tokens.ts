@@ -1,0 +1,113 @@
+// One source for colours: ../shared/tokens.json. This plugin turns it into the CSS variables (inlined in
+// index.html, so there is no flash), the theme script, the favicon and the web manifest.
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import type { Plugin } from 'vite'
+
+interface Palette {
+  background: string
+  surface: string
+  raised: string
+  border: string
+  text: string
+  muted: string
+  ok: string
+  warn: string
+  bad: string
+}
+
+interface Tokens {
+  people: string[]
+  onPerson: string
+  dark: Palette
+  light: Palette
+  radius: { control: number; row: number; panel: number }
+}
+
+const vars = (palette: Palette) =>
+  Object.entries(palette)
+    .map(([key, value]) => `--${key}:${value}`)
+    .join(';')
+
+/** Dark is the default; the theme script adds `.light` before first paint. */
+export function tokensCss(t: Tokens): string {
+  const people = t.people.map((c, i) => `--person-${i}:${c}`).join(';')
+  const radius = Object.entries(t.radius)
+    .map(([key, px]) => `--r-${key}:${px}px`)
+    .join(';')
+  return `:root{${people};--on-person:${t.onPerson};${radius};${vars(t.dark)};color-scheme:dark}:root.light{${vars(t.light)};color-scheme:light}`
+}
+
+const THEME_SCRIPT = `try{var t=JSON.parse(localStorage.getItem('callout.settings.v2')).theme;var d=document.documentElement;var l=t==='light'||(t==='system'&&matchMedia('(prefers-color-scheme: light)').matches);d.classList.add(l?'light':'dark');if(l)d.classList.remove('dark')}catch(e){document.documentElement.classList.add('dark')}`
+
+function favicon(t: Tokens): string {
+  const bars = t.people
+    .slice(0, 5)
+    .map((c, i) => {
+      const heights = [6, 13, 19, 11, 4]
+      const h = heights[i]
+      return `<path d="M${8 + i * 4.5} ${16 - h / 2}v${h}" stroke="${c}"/>`
+    })
+    .join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="${t.radius.panel * 0.64}" fill="${t.dark.background}"/><g fill="none" stroke-width="3" stroke-linecap="round">${bars}</g></svg>`
+}
+
+function manifest(t: Tokens): string {
+  return JSON.stringify(
+    {
+      name: 'Callout',
+      short_name: 'Callout',
+      description: 'Low-latency voice chat for your squad.',
+      id: '/',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      background_color: t.dark.background,
+      theme_color: t.dark.background,
+      icons: [
+        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
+    null,
+    2,
+  )
+}
+
+export function tokensPlugin(): Plugin {
+  const file = path.resolve(import.meta.dirname, '../shared/tokens.json')
+  const read = () => JSON.parse(readFileSync(file, 'utf8')) as Tokens
+  const generated = (t: Tokens): Record<string, { type: string; body: string }> => ({
+    '/favicon.svg': { type: 'image/svg+xml', body: favicon(t) },
+    '/manifest.webmanifest': { type: 'application/manifest+json', body: manifest(t) },
+  })
+  return {
+    name: 'callout-tokens',
+    transformIndexHtml() {
+      const t = read()
+      return [
+        { tag: 'meta', attrs: { name: 'theme-color', content: t.dark.background }, injectTo: 'head-prepend' },
+        { tag: 'style', children: tokensCss(t), injectTo: 'head-prepend' },
+        { tag: 'script', children: THEME_SCRIPT, injectTo: 'head-prepend' },
+      ]
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const hit = generated(read())[req.url?.split('?')[0] ?? '']
+        if (!hit) return next()
+        res.setHeader('Content-Type', hit.type)
+        res.end(hit.body)
+      })
+      server.watcher.add(file)
+      server.watcher.on('change', (changed) => {
+        if (changed === file) server.ws.send({ type: 'full-reload' })
+      })
+    },
+    generateBundle() {
+      for (const [url, { body }] of Object.entries(generated(read()))) {
+        this.emitFile({ type: 'asset', fileName: url.slice(1), source: body })
+      }
+    },
+  }
+}

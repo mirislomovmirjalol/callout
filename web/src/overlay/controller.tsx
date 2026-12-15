@@ -1,8 +1,7 @@
 import { createRoot, type Root } from 'react-dom/client'
-import { toast } from 'sonner'
-import { sessionStore } from '@/lib/session'
+import { pushNotice } from '@/lib/notices'
+import { sessionStore } from '@/lib/session-state'
 import { createStore, useStore } from '@/lib/store'
-import { Hud } from './Hud'
 
 /** The slice of the Document Picture-in-Picture API we use (not in TypeScript's DOM lib yet). */
 interface DocumentPictureInPicture {
@@ -25,8 +24,8 @@ export function isOverlaySupported(): boolean {
   return typeof window !== 'undefined' && pipApi() !== null
 }
 
-/** Square by default; the grid re-flows to any size the user drags it to. */
-export const DEFAULT_OVERLAY_SIZE = { width: 240, height: 240 } as const
+/** Small by default; the list still works down to 160 x 80. */
+export const DEFAULT_OVERLAY_SIZE = { width: 220, height: 120 } as const
 
 const overlayState = createStore({ open: false })
 
@@ -76,11 +75,13 @@ interface Live {
 
 let live: Live | null = null
 
-function mount(win: Window): Live {
+async function mount(win: Window): Promise<Live> {
+  const { Hud } = await import('./Hud')
   const doc = win.document
   doc.title = 'Callout overlay'
-  doc.documentElement.style.cssText = 'height:100%;background:#0c0c0b;color-scheme:dark'
-  doc.body.style.cssText = 'margin:0;height:100%;overflow:hidden;background:#0c0c0b'
+  doc.documentElement.className = 'dark'
+  doc.documentElement.style.cssText = 'height:100%;background:var(--background)'
+  doc.body.style.cssText = 'margin:0;height:100%;overflow:hidden;background:var(--background)'
   copyStyles(doc)
 
   const container = doc.createElement('div')
@@ -146,12 +147,12 @@ export async function openOverlay(size: { width: number; height: number } = DEFA
       win.close()
       return true
     }
-    live = mount(win)
+    live = await mount(win)
     overlayState.set({ open: true })
     return true
   } catch (err) {
     console.warn('[overlay] could not open', err)
-    toast.error('Could not open the overlay', { description: 'Click the button again. Chrome only allows it from a click.' })
+    pushNotice('error', 'Could not open the overlay. Click the button again.')
     return false
   }
 }

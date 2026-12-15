@@ -18,3 +18,7 @@ node_modules/
 /e2e/screenshots/
 .DS_Store
 /desktop/target/
+/desktop/target-*/
+/cloud/target/
+.claude/worktrees/
+/desktop/dist/

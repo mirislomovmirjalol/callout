@@ -70,14 +70,14 @@ export function NewChannel({ count, supported, onCreate, variant = 'row', classN
             if (!name.trim()) close()
           }}
           className={cn(
-            'h-9 min-w-0 flex-1 rounded-[10px] border border-input bg-transparent px-3 text-[16px] outline-none transition-[border-color] duration-150 placeholder:text-muted-foreground focus-visible:border-foreground sm:text-[13px]',
-            variant === 'chip' && 'rounded-full',
+            'h-9 min-w-0 flex-1 rounded-control border border-input bg-transparent px-3 text-[16px] transition-[border-color] duration-150 placeholder:text-muted-foreground focus-visible:border-foreground sm:text-[13px]',
+            
           )}
         />
         <button
           type="submit"
           disabled={!name.trim()}
-          className="h-9 shrink-0 cursor-pointer rounded-full bg-foreground px-3.5 text-[13px] font-medium text-background transition-opacity duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40"
+          className="h-9 shrink-0 cursor-pointer rounded-control bg-foreground px-3.5 text-[13px] font-medium text-background transition-opacity duration-150 disabled:opacity-40"
         >
           Create
         </button>
@@ -86,7 +86,7 @@ export function NewChannel({ count, supported, onCreate, variant = 'row', classN
   }
 
   const reason = !supported
-    ? 'Channels need the updated server'
+    ? 'Channels are not available'
     : full
       ? `A space holds up to ${MAX_CHANNELS} channels`
       : 'Create a channel and move into it'
@@ -99,10 +99,10 @@ export function NewChannel({ count, supported, onCreate, variant = 'row', classN
       onClick={() => setAdding(true)}
       title={reason}
       className={cn(
-        'inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-muted-foreground transition-[color,background-color,transform] duration-150 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:text-muted-foreground',
+        'inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-muted-foreground transition-[color,background-color,transform] duration-150 hover:text-foreground active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:text-muted-foreground',
         variant === 'chip'
-          ? 'h-9 shrink-0 rounded-full border border-dashed border-input px-3 hover:bg-accent'
-          : 'h-9 w-full rounded-lg px-2.5 hover:bg-accent/60',
+          ? 'h-9 shrink-0 rounded-control border border-dashed border-input px-3 hover:bg-raised'
+          : 'h-9 w-full rounded-control px-2.5 hover:bg-raised/70',
         className,
       )}
     >

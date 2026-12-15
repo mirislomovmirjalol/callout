@@ -6,7 +6,7 @@ export function Panel({ title, description, children }: { title: string; descrip
   return (
     <div className="grid content-start gap-5">
       <header className="grid gap-1.5">
-        <h2 className="text-[1.5rem] leading-none font-semibold tracking-[-0.03em]">{title}</h2>
+        <h2 className="display text-[1.75rem]">{title}</h2>
         {description && <p className="text-[14px] leading-snug text-muted-foreground">{description}</p>}
       </header>
       {children}
@@ -68,7 +68,7 @@ export function Note({ children, tone = 'muted' }: { children: ReactNode; tone?:
     <p
       className={
         tone === 'warn'
-          ? 'rounded-[10px] border border-warn/40 px-3.5 py-3 text-[13px] leading-snug text-foreground'
+          ? 'rounded-control border border-warn/40 px-3.5 py-3 text-[13px] leading-snug text-foreground'
           : 'px-1 text-[13px] leading-snug text-muted-foreground'
       }
     >

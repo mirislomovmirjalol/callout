@@ -41,7 +41,7 @@ export function InviteSheet({ open, onOpenChange, space, locked }: InviteSheetPr
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={`gap-5 sm:max-w-[26rem] ${sheetClass}`}>
         <DialogHeader className="text-left">
-          <DialogTitle className="text-[1.75rem] leading-none font-semibold tracking-[-0.035em]">invite</DialogTitle>
+          <DialogTitle className="display text-[2rem]">Invite</DialogTitle>
           <DialogDescription className="text-muted-foreground">
             Anyone with this link lands in <span className="font-medium text-foreground">{space}</span>.
             {locked && ' It has a password, so send that separately.'}
@@ -54,7 +54,7 @@ export function InviteSheet({ open, onOpenChange, space, locked }: InviteSheetPr
             value={link}
             aria-label="Invite link"
             onClick={(e) => e.currentTarget.select()}
-            className="h-11 min-w-0 flex-1 rounded-[10px] border border-input bg-transparent px-3.5 text-[13px] text-muted-foreground outline-none transition-[border-color] duration-150 focus-visible:border-foreground"
+            className="h-11 min-w-0 flex-1 rounded-control border border-input bg-transparent px-3.5 text-[13px] text-muted-foreground transition-[border-color] duration-150 focus-visible:border-foreground"
           />
           <Button onClick={copy} className="relative min-w-[6rem]" aria-live="polite">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -73,8 +73,8 @@ export function InviteSheet({ open, onOpenChange, space, locked }: InviteSheetPr
           </Button>
         </div>
 
-        <div className="grid justify-items-center gap-3 rounded-xl border bg-card px-4 py-5">
-          <QrTile text={link} label={`QR code for ${link}`} className="size-44 rounded-lg" />
+        <div className="grid justify-items-center gap-3 rounded-row border bg-surface px-4 py-5">
+          <QrTile text={link} label={`QR code for ${link}`} className="size-44 rounded-control" />
         </div>
 
         {canShare && (

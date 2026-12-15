@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node e2e.mjs && node channels.mjs",
+    "test": "node e2e.mjs && node channels.mjs && node chat.mjs",
     "test:basic": "node e2e.mjs",
     "test:channels": "node channels.mjs",
+    "test:chat": "node chat.mjs",
     "test:lan": "node lan.mjs",
     "install-browser": "playwright install chromium"
   },

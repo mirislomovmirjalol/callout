@@ -20,6 +20,7 @@ import { playCue } from '@/lib/sounds'
 import { MIC_GAIN_MAX_DB, updateSettings, useSetting, type Suppression, type ThemeChoice, type TransmitMode } from '@/lib/settings'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { overlayPrefs, setOverlayShowAll } from '@/overlay/prefs'
 
 export type SectionId = 'voice' | 'noise' | 'devices' | 'mictest' | 'sounds' | 'ptt' | 'appearance' | 'shortcuts'
 
@@ -347,6 +348,7 @@ export function DevicesSection() {
 export function SoundsSection() {
   const cues = useSetting('cues')
   const volume = useSetting('cueVolume')
+  const soundVolume = useSetting('soundVolume')
   return (
     <Panel title="Sounds" description="Short cues when people join, leave, move or change state.">
       <Group>
@@ -374,6 +376,23 @@ export function SoundsSection() {
             disabled={!cues}
             onValueChange={([next]) => updateSettings({ cueVolume: next / 100 })}
             onValueCommit={([next]) => playCue('join', next / 100)}
+          />
+        </div>
+        <div className="grid gap-3 px-4 py-3.5">
+          <div className="flex items-baseline justify-between">
+            <label htmlFor="soundboard-volume" className="text-[15px] font-medium">
+              Soundboard volume
+            </label>
+            <span className="text-xs text-muted-foreground tabular-nums">{Math.round(soundVolume * 100)}%</span>
+          </div>
+          <Slider
+            id="soundboard-volume"
+            aria-label="Soundboard volume"
+            min={0}
+            max={100}
+            step={5}
+            value={[Math.round(soundVolume * 100)]}
+            onValueChange={([next]) => updateSettings({ soundVolume: next / 100 })}
           />
         </div>
         <div className="flex items-center justify-between gap-3 px-4 py-3">
@@ -503,9 +522,19 @@ const THEMES: Array<{ value: ThemeChoice; label: string }> = [
 
 export function AppearanceSection() {
   const theme = useSetting('theme')
+  const showAll = useStore(overlayPrefs, (s) => s.showAll)
   return (
     <Panel title="Appearance">
       <Segmented label="Theme" value={theme} options={THEMES} onChange={(value) => updateSettings({ theme: value })} />
+      <Group title="Overlay">
+        <ToggleRow
+          id="overlay-all"
+          title="Show everyone"
+          description="The overlay lists only the people who are talking. Turn this on to list the whole channel."
+          checked={showAll}
+          onChange={setOverlayShowAll}
+        />
+      </Group>
     </Panel>
   )
 }

@@ -8,6 +8,8 @@ export interface PeerInfo {
   /** Uses push-to-talk (transmit mode), as opposed to voice activation or open mic. */
   ptt: boolean
   away: boolean
+  /** Index into the teammate colours; use it modulo the palette length. */
+  color: number
 }
 
 export interface ChannelInfo {
@@ -23,6 +25,7 @@ export type ErrorCode =
   | 'channel_full'
   | 'already_joined'
   | 'too_many_channels'
+  | 'slow_down'
 
 /**
  * Payload relayed between two browsers. `gen` identifies the RTCPeerConnection
@@ -34,6 +37,16 @@ export type SignalData =
   | { candidate: RTCIceCandidateInit; gen: number }
   | { restart: true; gen: number }
 
+export interface ChatMessage {
+  id: number
+  /** Sender's connection id. */
+  from: string
+  name: string
+  text: string
+  /** Unix ms. */
+  at: number
+}
+
 export type ServerMessage =
   | {
       t: 'welcome'
@@ -43,12 +56,16 @@ export type ServerMessage =
       locked: boolean
       channels: ChannelInfo[]
       iceServers: RTCIceServer[]
+      /** Up to 50 recent messages, oldest first. */
+      chat?: ChatMessage[]
     }
   /** Full snapshot of every channel; sent to everyone in the space on any change. */
   | { t: 'space'; channels: ChannelInfo[] }
   /** To the mover only, after a successful move or create_channel. */
   | { t: 'moved'; channel: string }
   | { t: 'signal'; from: string; data: SignalData }
+  | ({ t: 'chat' } & ChatMessage)
+  | { t: 'sound'; from: string; sound: string }
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' }
 
@@ -68,6 +85,8 @@ export type ClientMessage =
   | { t: 'create_channel'; name: string }
   | { t: 'signal'; to: string; data: SignalData }
   | { t: 'state'; muted: boolean; deafened: boolean; ptt?: boolean; away?: boolean }
+  | { t: 'chat'; text: string }
+  | { t: 'sound'; sound: string }
   | { t: 'ping' }
 
 export function parseServerMessage(raw: string): ServerMessage | null {

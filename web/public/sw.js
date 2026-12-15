@@ -16,10 +16,11 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// System colours on purpose: this page is static, so it cannot read the app's tokens.
 const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Callout</title>
-<style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#f4f3f0;color:#141414;font:16px/1.5 system-ui,sans-serif}
-@media(prefers-color-scheme:dark){body{background:#0f0f0e;color:#f4f3f0}}main{padding:24px;max-width:22rem}h1{margin:0 0 8px;font-size:2.25rem;letter-spacing:-.035em}p{margin:0;opacity:.65}</style>
-<main><h1>callout</h1><p>You are offline. Voice needs a connection, so reconnect and reload.</p></main>`
+<style>:root{color-scheme:dark light}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:Canvas;color:CanvasText;font:16px/1.5 system-ui,sans-serif}
+main{padding:24px;max-width:22rem}h1{margin:0 0 8px;font-size:2.25rem}p{margin:0;opacity:.65}</style>
+<main><h1>Callout</h1><p>You are offline. Voice needs a connection, so reconnect and reload.</p></main>`
 
 self.addEventListener('fetch', (event) => {
   const request = event.request

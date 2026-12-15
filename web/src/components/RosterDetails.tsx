@@ -1,9 +1,9 @@
-import { Moon, RotateCcw, Star, VolumeX } from 'lucide-react'
+import { Moon, RotateCcw, Star, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { DelayChip } from '@/components/RosterRow'
 import { Ticker } from '@/components/Ticker'
 import { Slider } from '@/components/ui/slider'
-import { sessionStore, setAway, setPriority, toggleLocalMute, type PeerView } from '@/lib/session'
+import { sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { ROUTE_LABEL } from '@/lib/stats'
 import { setVolume, useSetting } from '@/lib/settings'
 import { useStore } from '@/lib/store'
@@ -43,10 +43,10 @@ function ToggleChip({ pressed, onClick, disabled, title, children }: ToggleChipP
       disabled={disabled}
       title={title}
       className={cn(
-        'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45',
+        'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-control border px-3 text-[13px] font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45',
         pressed
           ? 'border-foreground bg-foreground text-background'
-          : 'border-input text-foreground hover:bg-accent',
+          : 'border-input text-foreground hover:bg-background',
       )}
     >
       {children}
@@ -67,6 +67,7 @@ interface RemoteDetailsProps {
   id: string
   name: string
   localMuted: boolean
+  soundMuted: boolean
   priority: boolean
 }
 
@@ -89,7 +90,7 @@ function usePeerStats(id: string): PeerStats | null {
 /** Pointer drags stick to 100 % when they come within this many percent; the keyboard keeps its 5 % steps. */
 const DETENT_PERCENT = 5
 
-export function RemoteDetails({ id, name, localMuted, priority }: RemoteDetailsProps) {
+export function RemoteDetails({ id, name, localMuted, soundMuted, priority }: RemoteDetailsProps) {
   const peer = usePeerStats(id)
   const volume = useSetting('volumes')[name] ?? 100
   const dragging = useRef(false)
@@ -159,6 +160,14 @@ export function RemoteDetails({ id, name, localMuted, priority }: RemoteDetailsP
         >
           <VolumeX className="size-3.5" />
           {localMuted ? 'Muted for me' : 'Mute for me'}
+        </ToggleChip>
+        <ToggleChip
+          pressed={soundMuted}
+          onClick={() => toggleSoundMute(name)}
+          title="Stop soundboard clips from this person for you only."
+        >
+          <Volume2 className="size-3.5" />
+          {soundMuted ? 'Their sounds are muted' : 'Mute their sounds'}
         </ToggleChip>
         <ToggleChip
           pressed={priority}

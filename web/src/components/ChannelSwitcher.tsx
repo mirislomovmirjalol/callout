@@ -20,9 +20,9 @@ export function ChannelSwitcher({ channels, current, canMove, onMove, onCreate }
   }, [current])
 
   return (
-    <nav aria-label="Channels" className="-mx-3 mb-2">
+    <nav aria-label="Channels" className="-mx-3 mb-3">
       <LayoutGroup id="channel-chips">
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 py-1 [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 py-1 ">
         {channels.map((channel, index) => {
           const active = channel.id === current
           const full = channel.members.length >= CHANNEL_CAPACITY && !active
@@ -36,14 +36,14 @@ export function ChannelSwitcher({ channels, current, canMove, onMove, onCreate }
               aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
               onClick={() => onMove(channel.id)}
               className={cn(
-                'relative isolate inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,border-color,transform] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/40 enabled:active:scale-[0.97]',
+                'relative isolate inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-3.5 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,border-color,transform] duration-150 ease-out enabled:active:scale-[0.97]',
                 active
                   ? 'cursor-default border-foreground text-background'
-                  : 'border-input text-foreground enabled:hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50',
+                  : 'border-input text-foreground enabled:hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50',
               )}
             >
               {active && (
-                <m.span layoutId="chip-active" transition={move} aria-hidden="true" className="absolute -inset-px -z-10 rounded-full bg-foreground" />
+                <m.span layoutId="chip-active" transition={move} aria-hidden="true" className="absolute -inset-px -z-10 rounded-control bg-foreground" />
               )}
               {channel.name}
               {channel.members.length > 0 && (

@@ -15,8 +15,8 @@ export function QrTile({ text, label, className }: { text: string; label: string
       shapeRendering="crispEdges"
       className={className}
     >
-      <rect x={-QUIET} y={-QUIET} width={full} height={full} fill="#ffffff" />
-      <path d={qr.path} fill="#141414" />
+      <rect x={-QUIET} y={-QUIET} width={full} height={full} fill="white" />
+      <path d={qr.path} fill="black" />
     </svg>
   )
 }

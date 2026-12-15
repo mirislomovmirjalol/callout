@@ -1,101 +1,16 @@
-import { ArrowRight, ArrowUpRight, Shuffle, Monitor, Moon, Sun, X } from 'lucide-react'
-import { AnimatePresence, m } from 'motion/react'
-import { useState, type FormEvent } from 'react'
-import { Avatar } from '@/components/Avatar'
-import { Intro } from '@/components/Intro'
+import { ArrowUpRight, X } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
+import { RosterPreview } from '@/components/RosterPreview'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RosterPreview } from '@/components/RosterPreview'
-import { updateSettings, useSetting, type ThemeChoice } from '@/lib/settings'
-import { finalizeSpace, navigate, randomSpaceName, sanitizeSpace } from '@/lib/router'
-import { enter, exit, move, riseIn } from '@/lib/motion'
-import { removeRecent, timeAgo, useRecent } from '@/lib/recent'
-
-const FACTS: Array<{ title: string; text: string }> = [
-  { title: 'Direct.', text: 'Voice goes browser to browser. No server sits in the middle adding delay.' },
-  { title: 'On your device.', text: 'Noise suppression runs locally, so it never waits on a round trip.' },
-  { title: 'Club-proof.', text: 'A 10 second check sets your gate above the people next to you, or switches you to push-to-talk.' },
-]
-
-const THEMES: Array<{ value: ThemeChoice; label: string; icon: typeof Sun }> = [
-  { value: 'system', label: 'System theme', icon: Monitor },
-  { value: 'light', label: 'Light theme', icon: Sun },
-  { value: 'dark', label: 'Dark theme', icon: Moon },
-]
-
-function ThemeToggle() {
-  const theme = useSetting('theme')
-  const index = Math.max(0, THEMES.findIndex((t) => t.value === theme))
-  const current = THEMES[index]
-  const next = THEMES[(index + 1) % THEMES.length]
-  const Icon = current.icon
-  return (
-    <button
-      type="button"
-      onClick={() => updateSettings({ theme: next.value })}
-      aria-label={`${current.label}. Switch to ${next.label.toLowerCase()}`}
-      title={current.label}
-      className="absolute top-4 right-4 grid size-10 cursor-pointer place-items-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 active:scale-[0.96] lg:top-8 lg:right-8"
-    >
-      <Icon className="size-[18px]" />
-    </button>
-  )
-}
-
-function RecentSpaces() {
-  const recent = useRecent()
-  if (recent.length === 0) return null
-  return (
-    <section aria-labelledby="recent-title" className="grid gap-2">
-      <h2 id="recent-title" className="label px-2.5">
-        Recent
-      </h2>
-      <ul className="flex flex-col gap-0.5">
-        <AnimatePresence initial={false}>
-        {recent.map((r) => (
-          <m.li
-            key={r.space}
-            layout="position"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0, transition: enter }}
-            exit={{ opacity: 0, x: -8, transition: exit }}
-            transition={move}
-            className="group relative rounded-xl transition-colors duration-150 hover:bg-card/70"
-          >
-            <a
-              href={`/r/${r.space}`}
-              onClick={(e) => {
-                e.preventDefault()
-                navigate(`/r/${r.space}`)
-              }}
-              className="flex min-h-[3.75rem] items-center gap-3 rounded-xl px-2.5 py-2.5 pr-12 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              <Avatar name={r.space} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium tracking-[-0.01em]">{r.space}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {r.name ? `as ${r.name} · ` : ''}
-                  {timeAgo(r.at)}
-                </span>
-              </span>
-              <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" aria-hidden="true" />
-            </a>
-            <button
-              type="button"
-              aria-label={`Remove ${r.space} from recent`}
-              onClick={() => removeRecent(r.space)}
-              className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 transition-[opacity,background-color,color] duration-150 outline-none group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 [@media(hover:none)]:opacity-60"
-            >
-              <X className="size-3.5" />
-            </button>
-          </m.li>
-        ))}
-        </AnimatePresence>
-      </ul>
-    </section>
-  )
-}
+import { startJoin } from '@/lib/join'
+import { addRecent, removeRecent, timeAgo, useRecent } from '@/lib/recent'
+import { navigate, randomSpaceName, sanitizeSpace } from '@/lib/router'
+import { updateSettings, useSetting } from '@/lib/settings'
+import { appLink } from '@/lib/app-link'
+import { personColor } from '@/lib/person'
 
 /** Accepts a pasted invite link as well as a plain name. */
 function nameFromInput(value: string): string {
@@ -103,92 +18,173 @@ function nameFromInput(value: string): string {
   return sanitizeSpace(match ? match[1] : value)
 }
 
-export function Home() {
-  const [space, setSpace] = useState(randomSpaceName)
-  const recent = useRecent()
-  const target = finalizeSpace(space)
-  const isKnown = recent.some((r) => r.space === target)
+/** A stable colour per space name, so the recent list is easy to scan. */
+const spaceColor = (space: string) => [...space].reduce((n, c) => n + c.charCodeAt(0), 0)
 
-  const submit = (event: FormEvent) => {
+function Wordmark() {
+  return <p className="display text-[1.75rem]">Callout</p>
+}
+
+export function Home() {
+  const nickname = useSetting('nickname')
+  const recent = useRecent()
+  const [target, setTarget] = useState('')
+  const [hint, setHint] = useState(false)
+  const nameField = useRef<HTMLInputElement>(null)
+
+  /** Runs inside the click: the call code creates the AudioContext right here, then the page follows. */
+  const enter = (space: string, as = nickname) => {
+    const name = as.trim()
+    if (!name) {
+      setHint(true)
+      nameField.current?.focus()
+      return
+    }
+    updateSettings({ nickname: name })
+    addRecent(space, name)
+    startJoin(space, name)
+    navigate(`/r/${space}`)
+  }
+
+  const submitLink = (event: FormEvent) => {
     event.preventDefault()
-    if (target) navigate(`/r/${target}`)
+    const space = nameFromInput(target).replace(/^-+/, '')
+    if (space) enter(space)
+    else document.getElementById('link')?.focus()
   }
 
   return (
-    <main className="relative mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-12 px-6 py-14 lg:max-w-[1040px] lg:grid lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:items-start lg:gap-20 lg:py-28">
-      <ThemeToggle />
-      <div className="grid content-start gap-10 lg:gap-12">
-        <m.div {...riseIn(0)}>
-          <h1 className="text-[2.5rem] leading-none font-semibold tracking-[-0.035em] lg:text-[3.5rem]">callout</h1>
-          <p className="mt-4 max-w-[22rem] text-[17px] leading-snug text-balance text-foreground">
-            Voice for your squad, built for the round you are in.
-          </p>
-          <p className="mt-2 max-w-[22rem] text-[15px] leading-snug text-muted-foreground">
-            Open a link and talk. No account, no download.
-          </p>
-        </m.div>
+    <main className="mx-auto grid min-h-dvh w-full max-w-[1120px] content-start gap-12 px-5 py-6 sm:px-8 lg:content-center lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-center lg:gap-20">
+      <div className="grid content-start gap-9 lg:py-10">
+        <header className="flex items-center justify-between lg:-mb-2">
+          <Wordmark />
+          <ThemeToggle className="-mr-2" />
+        </header>
 
-        <m.form {...riseIn(1)} onSubmit={submit} className="grid gap-2.5">
-          <Label htmlFor="space" className="label">
-            Space name
-          </Label>
-          <div className="relative">
-            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-muted-foreground">
-              /r/
-            </span>
+        <div className="grid gap-3">
+          <h1 className="display text-[3.5rem] text-balance sm:text-[4.5rem]">Talk to your squad</h1>
+          <p className="max-w-[24rem] text-[17px] leading-snug text-muted-foreground">
+            Voice goes straight from browser to browser. No account, no download.
+          </p>
+        </div>
+
+        <div className="grid gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="nickname" className="label">
+              Nickname
+            </Label>
             <Input
-              id="space"
-              value={space}
-              maxLength={80}
+              id="nickname"
+              ref={nameField}
+              value={nickname}
+              maxLength={24}
+              autoComplete="nickname"
+              placeholder="Your nickname"
+              aria-describedby={hint ? 'nickname-hint' : undefined}
+              aria-invalid={hint && nickname.trim() === ''}
+              onChange={(e) => {
+                updateSettings({ nickname: e.target.value })
+                if (e.target.value.trim()) setHint(false)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  enter(randomSpaceName())
+                }
+              }}
+            />
+            {hint && nickname.trim() === '' && (
+              <p id="nickname-hint" role="status" className="text-[13px] text-bad">
+                Type a nickname first, so the squad knows who is who.
+              </p>
+            )}
+          </div>
+          <Button size="lg" className="h-14 w-full text-base" onClick={() => enter(randomSpaceName())}>
+            Start a squad
+          </Button>
+        </div>
+
+        <form onSubmit={submitLink} className="grid gap-2">
+          <Label htmlFor="link" className="label">
+            Have a link or a name?
+          </Label>
+          <div className="flex gap-2">
+            <Input
+              id="link"
+              value={target}
+              maxLength={120}
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              aria-describedby="space-hint"
-              onChange={(e) => setSpace(nameFromInput(e.target.value))}
-              onFocus={(e) => e.currentTarget.select()}
-              className="pr-11 pl-10"
+              placeholder="squad-k4m or paste an invite link"
+              onChange={(e) => setTarget(e.target.value)}
             />
-            <button
-              type="button"
-              onClick={() => setSpace(randomSpaceName())}
-              aria-label="Suggest another name"
-              title="Suggest another name"
-              className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 active:scale-[0.94]"
-            >
-              <Shuffle className="size-4" />
-            </button>
+            <Button type="submit" variant="outline" className="h-11 px-5">
+              Join
+            </Button>
           </div>
-          <p id="space-hint" className="text-[13px] text-muted-foreground">
-            {isKnown
-              ? 'You have been here before. Straight back in.'
-              : 'A new name makes a space. An existing one lands you with whoever is in it. You can paste an invite link too.'}
-          </p>
-          <Button type="submit" size="lg" disabled={!target} className="group mt-3 w-full">
-            {isKnown ? 'Open space' : 'Create or join space'}
-            <ArrowRight className="transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
-          </Button>
-        </m.form>
+        </form>
 
-        <m.div {...riseIn(2)}>
-          <RecentSpaces />
-        </m.div>
+        {recent.length > 0 && (
+          <section aria-labelledby="recent-title" className="grid gap-2">
+            <h2 id="recent-title" className="label">
+              Recent
+            </h2>
+            <ul className="grid gap-1">
+              {recent.map((r) => (
+                <li key={r.space} className="group relative">
+                  <button
+                    type="button"
+                    onClick={() => enter(r.space, nickname.trim() ? nickname : r.name)}
+                    className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-row border bg-surface py-2 pr-12 pl-4 text-left transition-colors duration-150 hover:bg-raised"
+                  >
+                    <span aria-hidden="true" className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: personColor(spaceColor(r.space)) }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-medium">{r.space}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {r.name ? `as ${r.name} · ` : ''}
+                        {timeAgo(r.at)}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${r.space} from recent`}
+                    onClick={() => removeRecent(r.space)}
+                    className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-control text-muted-foreground opacity-0 transition-[opacity,background-color,color] duration-150 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-background hover:text-foreground [@media(hover:none)]:opacity-70"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
+          <a
+            href="/download"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/download')
+            }}
+            className="rounded-sm underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Get the desktop app
+          </a>
+          <a href={appLink(nameFromInput(target))} className="inline-flex items-center gap-0.5 rounded-sm underline-offset-4 hover:text-foreground hover:underline">
+            Open in app <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </a>
+        </p>
       </div>
 
-      <m.div {...riseIn(3)} className="grid gap-10 lg:pt-2">
-        <RosterPreview />
-        <section aria-label="Why it is fast">
-          <ul className="grid gap-3.5 border-t pt-6">
-            {FACTS.map((f) => (
-              <li key={f.title} className="text-[14px] leading-snug text-muted-foreground">
-                <span className="font-medium text-foreground">{f.title}</span> {f.text}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 text-xs text-muted-foreground">Up to 10 people per channel. Works in a narrow window next to the game.</p>
-        </section>
-      </m.div>
-      <Intro />
+      <div className="lg:py-10">
+        <RosterPreview big />
+        <p className="mt-6 max-w-[26rem] text-sm leading-snug text-muted-foreground">
+          Everyone gets a colour. When someone talks, you see who by the colour, without reading.
+        </p>
+      </div>
     </main>
   )
 }

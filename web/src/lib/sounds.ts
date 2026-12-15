@@ -16,6 +16,7 @@ export type CueKind =
   | 'ptt-on'
   | 'ptt-off'
   | 'disconnect'
+  | 'chat'
 
 interface Note {
   /** start offset in seconds */
@@ -56,6 +57,8 @@ const CUES: Record<CueKind, Note[]> = {
   // tiny, high, dry
   'ptt-on': [{ at: 0, from: 1175, dur: 0.045, gain: 0.7 }],
   'ptt-off': [{ at: 0, from: 880, dur: 0.05, gain: 0.55 }],
+  // one soft, high tick: quieter than a join so chat never startles
+  chat: [{ at: 0, from: 1046.5, dur: 0.06, gain: 0.5 }],
   // three falling notes, minor feel
   disconnect: [
     { at: 0, from: 466.2, dur: 0.06 },

@@ -332,7 +332,7 @@ function Compare({ inSpace }: { inSpace: boolean }) {
               <div
                 role="group"
                 aria-label="Play this recording through"
-                className="grid grid-cols-2 gap-0.5 rounded-[10px] bg-muted p-0.5 sm:grid-cols-4"
+                className="grid grid-cols-2 gap-0.5 rounded-control bg-muted p-0.5 sm:grid-cols-4"
               >
                 {LAB_KINDS.map(({ kind, label }) => {
                   const selected = kind === variant.kind
@@ -345,7 +345,7 @@ function Compare({ inSpace }: { inSpace: boolean }) {
                       disabled={unavailable}
                       onClick={() => pickKind(kind)}
                       className={cn(
-                        'relative grid min-w-0 cursor-pointer gap-0.5 rounded-[8px] px-2.5 py-2 text-left outline-none transition-[background-color,color,box-shadow] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50',
+                        'relative grid min-w-0 cursor-pointer gap-0.5 rounded-sm px-2.5 py-2 text-left outline-none transition-[background-color,color,box-shadow] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50',
                         selected ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                       )}
                     >

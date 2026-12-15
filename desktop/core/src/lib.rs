@@ -6,6 +6,18 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 
+pub mod audio;
+pub mod hotkeys;
+pub mod protocol;
+pub mod route;
+pub mod rtc;
+pub mod sdp;
+pub mod session;
+pub mod settings;
+pub mod signaling;
+
+pub use audio::headless::{HeadlessAudio, Meter};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
     #[default]
@@ -267,5 +279,25 @@ impl Engine {
     /// Resolves on every new snapshot. Works on any async executor.
     pub fn watch(&self) -> tokio::sync::watch::Receiver<Arc<State>> {
         self.state.clone()
+    }
+}
+
+/// How to start the engine. `Default` is the real thing: the user's settings file, real devices, global hotkeys.
+#[derive(Clone, Debug, Default)]
+pub struct EngineConfig {
+    /// Settings file to use instead of the one in the OS config folder.
+    pub settings_path: Option<std::path::PathBuf>,
+    /// Server to use when the settings name none, e.g. `http://localhost:8080`.
+    pub default_server: Option<String>,
+    /// Run without a sound card and without global hotkeys: timer threads stand in for the microphone and the
+    /// speakers (see [`HeadlessAudio`]). For tests and the probe.
+    pub headless: Option<HeadlessAudio>,
+}
+
+impl Engine {
+    /// Starts the engine on its own threads and returns at once. It stops, and saves the settings, when the last
+    /// clone of the handle is dropped.
+    pub fn start(config: EngineConfig) -> anyhow::Result<Engine> {
+        session::start(config)
     }
 }

@@ -1,4 +1,7 @@
+import { chatStore } from './chat'
+import type { ChatMessage } from './protocol'
 import { moveToChannel, sessionStore } from './session'
+import { soundLog, type SoundEvent } from './soundboard'
 import type { LinkType } from './stats'
 
 export interface DebugPeer {
@@ -34,6 +37,10 @@ declare global {
       channels(): DebugChannel[]
       /** Ask the server to move me; resolves visibly through channel(). */
       moveTo(id: string): void
+      /** Chat messages in memory, oldest first. */
+      chat(): ChatMessage[]
+      /** Soundboard clips received, newest last. */
+      sounds(): SoundEvent[]
     }
   }
 }
@@ -61,4 +68,6 @@ window.__callout = {
       members: c.members.map((m) => ({ id: m.id, name: m.name })),
     })),
   moveTo: (id) => moveToChannel(id),
+  chat: () => chatStore.get().messages,
+  sounds: () => soundLog.slice(),
 }
