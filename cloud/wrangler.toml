@@ -1,0 +1,28 @@
+name = "callout"
+main = "build/worker/shim.mjs"
+compatibility_date = "2025-11-01"
+
+[build]
+command = "worker-build --release"
+
+# The built web app (see README.md for how to build it into ./dist).
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# Everything else is served straight from the static assets, with no Worker invocation.
+run_worker_first = ["/ws", "/healthz", "/download/*"]
+
+[[durable_objects.bindings]]
+name = "SPACE"
+class_name = "Space"
+
+# SQLite-backed Durable Objects are the ones available on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Space"]
+
+[vars]
+# Optional static TURN relay (set TURN_CREDENTIAL with `wrangler secret put`):
+# TURN_URLS = "turn:turn.example.com:3478"
+# TURN_USERNAME = "user"

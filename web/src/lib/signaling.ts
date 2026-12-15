@@ -17,6 +17,7 @@ const BACKOFF_MAX_MS = 8_000
 /** WebSocket wrapper with app-level keepalive and exponential-backoff reconnect. */
 export class Signaling {
   private readonly handlers: SignalingHandlers
+  private readonly space: string
   private ws: WebSocket | null = null
   private attempt = 0
   private retryTimer: number | undefined
@@ -26,8 +27,10 @@ export class Signaling {
   private pingOutstandingSince: number | null = null
   private closedByUs = false
 
-  constructor(handlers: SignalingHandlers) {
+  /** `space` is sent as `?space=` so a server that shards by space (the Cloudflare Worker) can route the socket. */
+  constructor(handlers: SignalingHandlers, space = '') {
     this.handlers = handlers
+    this.space = space
   }
 
   connect() {
@@ -63,7 +66,7 @@ export class Signaling {
   private open(status: SocketStatus) {
     this.handlers.onStatus(status)
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-    const ws = new WebSocket(`${scheme}://${location.host}/ws`)
+    const ws = new WebSocket(`${scheme}://${location.host}/ws${this.space ? `?space=${encodeURIComponent(this.space)}` : ''}`)
     this.ws = ws
     ws.onopen = () => {
       this.pingOutstandingSince = null

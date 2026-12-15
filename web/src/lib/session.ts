@@ -221,7 +221,7 @@ export async function joinSpace(space: string, name: string, password: string, c
       if (was === 'open' && socket === 'reconnecting' && sessionStore.get().phase === 'room') cue('disconnect')
     },
     onLatency: (serverPing) => sessionStore.patch({ serverPing }),
-  })
+  }, joinParams.space)
   signaling.connect()
 
   try {
