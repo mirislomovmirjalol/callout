@@ -8,7 +8,7 @@ use std::cell::RefCell;
 
 use worker::*;
 
-use crate::core::{self, error_msg, In, Member, Meta, Out, Space as Model, Target};
+use crate::core::{self, error_msg, Chat, In, Member, Meta, Out, Space as Model, Target};
 use crate::ice::ice_servers;
 
 /// Stored with each hibernatable socket. `member` is set once it has joined.
@@ -24,6 +24,7 @@ pub struct Space {
     state: State,
     env: Env,
     meta: RefCell<Option<Meta>>,
+    chat: RefCell<Option<Chat>>,
 }
 
 fn now_ms() -> u64 {
@@ -43,7 +44,7 @@ impl DurableObject for Space {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Space { state, env, meta: RefCell::new(None) }
+        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -76,8 +77,8 @@ impl DurableObject for Space {
         let my_id = me.member.as_ref().map(|m| m.id().to_string());
 
         let (sockets, members) = self.load_members();
-        let meta = if members.is_empty() { None } else { self.load_meta().await };
-        let mut model = Model::new(meta, members);
+        let (meta, chat) = if members.is_empty() { (None, Chat::default()) } else { self.load_state().await };
+        let mut model = Model::new(meta, chat, members);
 
         let result = match (msg.t.as_deref().unwrap_or(""), &my_id) {
             ("ping", _) => {
@@ -123,6 +124,10 @@ impl DurableObject for Space {
                         *self.meta.borrow_mut() = Some(meta.clone());
                     }
                 }
+                if model.chat_dirty {
+                    self.state.storage().put("chat", &model.chat).await?;
+                    *self.chat.borrow_mut() = Some(model.chat.clone());
+                }
                 self.deliver(&model, &sockets, &ws, outs);
             }
             Err(code) => {
@@ -156,6 +161,20 @@ impl Space {
         (sockets, members)
     }
 
+    async fn load_state(&self) -> (Option<Meta>, Chat) {
+        let meta = self.load_meta().await;
+        let cached = self.chat.borrow().clone();
+        let chat = match cached {
+            Some(c) => c,
+            None => {
+                let c = self.state.storage().get::<Chat>("chat").await.ok().flatten().unwrap_or_default();
+                *self.chat.borrow_mut() = Some(c.clone());
+                c
+            }
+        };
+        (meta, chat)
+    }
+
     async fn load_meta(&self) -> Option<Meta> {
         if let Some(m) = self.meta.borrow().as_ref() {
             return Some(m.clone());
@@ -183,6 +202,11 @@ impl Space {
                         send_to(m.id(), &out.text);
                     }
                 }
+                Target::Channel(ch) => {
+                    for m in model.members.iter().filter(|m| &m.channel == ch) {
+                        send_to(m.id(), &out.text);
+                    }
+                }
                 Target::AllBut(skip) => {
                     for m in &model.members {
                         if m.id() != skip {
@@ -202,13 +226,14 @@ impl Space {
         // The closing socket may still be listed.
         let sockets: Vec<_> = sockets.into_iter().filter(|(_, id)| id != me.id()).collect();
         let meta = self.load_meta().await;
-        let mut model = Model::new(meta, members);
+        let mut model = Model::new(meta, Chat::default(), members);
         let outs = model.leave(me.id());
         // Mark the socket as gone so a late listing cannot resurrect it.
         let _ = ws.serialize_attachment(Attachment::default());
         if model.members.is_empty() {
             self.state.storage().delete_all().await?;
             *self.meta.borrow_mut() = None;
+            *self.chat.borrow_mut() = None;
             console_log!("space empty, state cleared");
         } else {
             for o in outs {

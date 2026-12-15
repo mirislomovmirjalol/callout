@@ -17,7 +17,7 @@ WebRTC signal relay, and serves the web app.
 - A `join` whose space differs from `?space=` gets `bad_request`.
 - No Cloudflare Realtime TURN yet (see `src/ice.rs`). The Go server's `CF_TURN_*` variables are ignored.
 - `/download/callout-ptt.exe` is served only if the file is in the build (`cloud/dist/download/`).
-- The Go server has no chat, soundboard or colours, so neither does this.
+- Chat, soundboard, colours and rate limits follow `server/chat.go`. Chat history (last 50) and the id counter are stored in Durable Object storage (one write per chat message); rate-limit buckets live in the socket attachments.
 
 ## Build and run
 

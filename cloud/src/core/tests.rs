@@ -38,6 +38,11 @@ impl Sim {
         self.space.handle(id, &Self::parse(v), 1_000 + self.next as u64)
     }
 
+    /// Like `send`, at an explicit clock (ms).
+    fn send_at(&mut self, id: &str, v: Value, now: u64) -> Result<Vec<Out>, Code> {
+        self.space.handle(id, &Self::parse(v), now)
+    }
+
     fn view(&self) -> Value {
         self.space.snapshot()
     }
@@ -319,4 +324,127 @@ fn name_and_slug_helpers() {
 fn invalid_json_shapes_are_ignored() {
     assert!(serde_json::from_str::<In>(r#"{"t":"join","muted":"yes"}"#).is_err());
     assert!(serde_json::from_str::<In>(r#"{"t":"state","muted":null}"#).is_ok());
+}
+
+// ---- chat, soundboard, colours (server/chat_test.go) ---------------------------------
+
+#[test]
+fn chat_reaches_every_channel_and_is_replayed() {
+    let mut s = Sim::new();
+    let a = s.join("Anna");
+    let b = s.try_join(json!({ "name": "Boris", "channel": "team-1" })).unwrap().0;
+    let outs = s.send(&a, json!({"t":"chat","text":"  rush\nB \u{202e} "})).unwrap();
+    assert_eq!(outs.len(), 1);
+    assert_eq!(outs[0].to, Target::All); // everyone, the sender and other channels included
+    let m = &texts(&outs, "chat")[0];
+    assert_eq!((m["text"].as_str(), m["name"].as_str(), m["from"].as_str()), (Some("rush B"), Some("Anna"), Some(a.as_str())));
+    assert_eq!(m["id"], 1);
+    assert!(m["at"].is_u64());
+    let _ = b;
+    let (_, outs) = s.try_join(json!({ "name": "Late" })).unwrap();
+    let h = &texts(&outs, "welcome")[0]["chat"];
+    assert_eq!(h.as_array().unwrap().len(), 1);
+    assert_eq!(h[0]["text"], "rush B");
+}
+
+#[test]
+fn empty_welcome_chat_is_an_empty_list() {
+    let (_, outs) = Sim::new().try_join(json!({})).unwrap();
+    assert_eq!(texts(&outs, "welcome")[0]["chat"], json!([]));
+}
+
+#[test]
+fn chat_history_keeps_the_last_50() {
+    let mut s = Sim::new();
+    let a = s.join("A");
+    for i in 0..60u64 {
+        // One message every 2 s stays well inside the rate limit.
+        s.send_at(&a, json!({"t":"chat","text":format!("m{i}")}), 10_000 + i * 2_000).unwrap();
+    }
+    assert!(s.space.chat_dirty);
+    assert_eq!(s.space.chat.msgs.len(), MAX_CHAT_HISTORY);
+    assert_eq!(s.space.chat.msgs[0].text, "m10");
+    assert_eq!(s.space.chat.msgs[0].id, 11);
+    assert_eq!(s.space.chat.seq, 60);
+    // History goes with the space.
+    s.space.leave(&a);
+    let (_, outs) = s.try_join(json!({})).unwrap();
+    assert_eq!(texts(&outs, "welcome")[0]["chat"], json!([]));
+    assert_eq!(s.space.chat.seq, 0);
+}
+
+#[test]
+fn chat_limits() {
+    let mut s = Sim::new();
+    let a = s.join("Anna");
+    let outs = s.send_at(&a, json!({"t":"chat","text":"ж".repeat(900)}), 5_000).unwrap();
+    assert_eq!(texts(&outs, "chat")[0]["text"].as_str().unwrap().chars().count(), MAX_CHAT_LEN);
+    // Burst of 6 (one used), then slow_down.
+    let mut codes = vec![];
+    for _ in 0..8 {
+        codes.push(s.send_at(&a, json!({"t":"chat","text":"spam"}), 5_000).err());
+    }
+    assert!(codes.contains(&Some(Code::SlowDown)));
+    assert_eq!(codes.iter().filter(|c| c.is_none()).count(), 5);
+    // One a second afterwards.
+    assert!(s.send_at(&a, json!({"t":"chat","text":"ok"}), 6_000).is_ok());
+    // Blank messages are dropped silently, even before joining; text before joining is refused.
+    assert!(s.send("", json!({"t":"chat","text":"  \n "})).unwrap().is_empty());
+    assert_eq!(s.send("", json!({"t":"chat","text":"hi"})).unwrap_err(), Code::BadRequest);
+}
+
+#[test]
+fn sound_stays_in_channel() {
+    let mut s = Sim::new();
+    let a = s.join("Anna");
+    s.join("Boris");
+    s.try_join(json!({ "name": "Cem", "channel": "team-1" })).unwrap();
+    let outs = s.send(&a, json!({"t":"sound","sound":"airhorn"})).unwrap();
+    assert_eq!(outs[0].to, Target::Channel("lobby".into())); // sender included
+    let m = &texts(&outs, "sound")[0];
+    assert_eq!((m["sound"].as_str(), m["from"].as_str()), (Some("airhorn"), Some(a.as_str())));
+    for bad in ["../etc", "", "UP", &"a".repeat(25)] {
+        assert_eq!(s.send(&a, json!({"t":"sound","sound":bad})).unwrap_err(), Code::BadRequest, "{bad}");
+    }
+    assert_eq!(s.send("", json!({"t":"sound","sound":"ding"})).unwrap_err(), Code::BadRequest);
+    // Burst of 3 per 2 s.
+    let mut s = Sim::new();
+    let a = s.join("A");
+    for _ in 0..3 {
+        s.send_at(&a, json!({"t":"sound","sound":"ding"}), 9_000).unwrap();
+    }
+    assert_eq!(s.send_at(&a, json!({"t":"sound","sound":"ding"}), 9_000).unwrap_err(), Code::SlowDown);
+    assert!(s.send_at(&a, json!({"t":"sound","sound":"ding"}), 11_000).is_ok());
+}
+
+#[test]
+fn bucket_refills() {
+    let mut b = Bucket::default();
+    for _ in 0..3 {
+        assert!(b.take(1_000.0, 3.0, 1000.0), "burst refused");
+    }
+    assert!(!b.take(1_000.0, 3.0, 1000.0), "burst not limited");
+    assert!(b.take(2_000.0, 3.0, 1000.0), "bucket did not refill");
+}
+
+#[test]
+fn colors_are_reused_when_free() {
+    let mut s = Sim::new();
+    let color = |s: &Sim, id: &str| s.space.members.iter().find(|m| m.id() == id).unwrap().peer.color;
+    let a = s.join("Anna");
+    let b = s.join("Boris");
+    assert_eq!((color(&s, &a), color(&s, &b)), (0, 1));
+    assert_eq!(s.view()[0]["peers"][1]["color"], 1);
+    s.space.leave(&a);
+    let c = s.join("Cem");
+    assert_eq!(color(&s, &c), 0); // free colour reused
+    assert_eq!(color(&s, &b), 1); // unchanged while they stay
+    let d = s.join("Dan");
+    assert_eq!(color(&s, &d), 2);
+}
+
+#[test]
+fn clean_line_strips_direction_overrides() {
+    assert_eq!(clean_line("a\u{202e}b\u{2067}c\u{85}d\te", 50), "abcd e");
+    assert_eq!(clean_name("Al\nice"), "Al ice");
 }

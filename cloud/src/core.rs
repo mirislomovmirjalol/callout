@@ -12,6 +12,8 @@ pub const MAX_PEERS_PER_CHANNEL: usize = 10;
 pub const MAX_PEERS_PER_SPACE: usize = 40;
 pub const MAX_CHANNELS: usize = 12;
 pub const MAX_NAME_LEN: usize = 24;
+pub const MAX_CHAT_LEN: usize = 500;
+pub const MAX_CHAT_HISTORY: usize = 50;
 pub const MAX_PASSWORD_LEN: usize = 128;
 /// Same read limit as the Go server (64 KiB per frame).
 pub const MAX_FRAME_BYTES: usize = 64 << 10;
@@ -33,6 +35,7 @@ pub enum Code {
     ChannelFull,
     AlreadyJoined,
     TooManyChannels,
+    SlowDown,
 }
 
 impl Code {
@@ -44,6 +47,7 @@ impl Code {
             Code::ChannelFull => "channel_full",
             Code::AlreadyJoined => "already_joined",
             Code::TooManyChannels => "too_many_channels",
+            Code::SlowDown => "slow_down",
         }
     }
 }
@@ -76,6 +80,10 @@ pub struct In {
     pub ptt: Option<bool>,
     #[serde(default)]
     pub away: Option<bool>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub sound: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -86,15 +94,59 @@ pub struct Peer {
     pub deafened: bool,
     pub ptt: bool,
     pub away: bool,
+    /// Teammate colour index: the lowest one free in the space when they joined.
+    pub color: u32,
+}
+
+/// Token bucket: up to `burst` messages at once, refilled at one per `every_ms`.
+/// The zero value is a full bucket.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Bucket {
+    used: f64,
+    last: f64,
+}
+
+impl Bucket {
+    pub fn take(&mut self, now_ms: f64, burst: f64, every_ms: f64) -> bool {
+        self.used = (self.used - (now_ms - self.last) / every_ms).max(0.0);
+        self.last = now_ms;
+        if self.used + 1.0 > burst {
+            return false;
+        }
+        self.used += 1.0;
+        true
+    }
+}
+
+/// One chat message, as stored and as sent.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChatMsg {
+    pub t: String,
+    pub id: u64,
+    pub from: String,
+    pub name: String,
+    pub text: String,
+    pub at: u64,
+}
+
+/// The last `MAX_CHAT_HISTORY` messages (oldest first) and the id counter.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Chat {
+    pub seq: u64,
+    pub msgs: Vec<ChatMsg>,
 }
 
 /// One person in a space. Persisted as the WebSocket attachment.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Member {
     pub peer: Peer,
     pub channel: String,
     /// Entry order inside the space: higher means later.
     pub seq: u64,
+    #[serde(default)]
+    pub chat_bucket: Bucket,
+    #[serde(default)]
+    pub sound_bucket: Bucket,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -129,6 +181,8 @@ pub enum Target {
     All,
     /// Everyone in the space except this id.
     AllBut(String),
+    /// Everyone currently in this channel.
+    Channel(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,13 +196,21 @@ pub struct Out {
 pub struct Space {
     pub meta: Option<Meta>,
     pub members: Vec<Member>,
+    pub chat: Chat,
     /// Set when `meta` changed and must be written to storage.
     pub meta_dirty: bool,
+    /// Set when `chat` changed and must be written to storage.
+    pub chat_dirty: bool,
 }
 
 impl Space {
-    pub fn new(meta: Option<Meta>, members: Vec<Member>) -> Space {
-        Space { meta, members, meta_dirty: false }
+    pub fn new(meta: Option<Meta>, chat: Chat, members: Vec<Member>) -> Space {
+        Space { meta, members, chat, meta_dirty: false, chat_dirty: false }
+    }
+
+    /// The lowest colour index nobody in the space has.
+    fn free_color(&self) -> u32 {
+        (0..).find(|c| !self.members.iter().any(|m| m.peer.color == *c)).unwrap()
     }
 
     fn channel_count(&self, id: &str) -> usize {
@@ -209,6 +271,7 @@ impl Space {
         let created = self.members.is_empty() || self.meta.is_none();
         if created {
             self.members.clear();
+            self.chat = Chat::default();
             self.meta = Some(Meta::new(password));
         } else if self.meta.as_ref().is_some_and(|me| !me.password.is_empty() && me.password != password) {
             return Err(Code::BadPassword);
@@ -244,6 +307,7 @@ impl Space {
             return Err(Code::ChannelFull);
         }
         let seq = self.next_seq(now_ms);
+        let color = self.free_color();
         self.members.push(Member {
             peer: Peer {
                 id: id.to_string(),
@@ -252,9 +316,12 @@ impl Space {
                 deafened: m.deafened.unwrap_or(false),
                 ptt: m.ptt.unwrap_or(false),
                 away: m.away.unwrap_or(false),
+                color,
             },
             channel: ch.clone(),
             seq,
+            chat_bucket: Bucket::default(),
+            sound_bucket: Bucket::default(),
         });
         let channels = self.snapshot();
         let welcome = serde_json::json!({
@@ -265,6 +332,7 @@ impl Space {
             "locked": self.meta.as_ref().is_some_and(|me| !me.password.is_empty()),
             "channels": channels,
             "iceServers": ice,
+            "chat": self.chat.msgs,
         });
         Ok(vec![
             Out { to: Target::One(id.to_string()), text: welcome.to_string() },
@@ -304,10 +372,57 @@ impl Space {
                 }
                 self.create_channel(id, &name, now_ms)
             }
+            "chat" => self.send_chat(id, m.text.as_deref().unwrap_or(""), now_ms),
+            "sound" => self.play_sound(id, m.sound.as_deref().unwrap_or(""), now_ms),
             "signal" => Ok(self.relay(id, m)),
             "state" => Ok(self.set_state(id, m)),
             _ => Ok(vec![]),
         }
+    }
+
+    /// Store a message and show it to the whole space, the sender included.
+    fn send_chat(&mut self, id: &str, raw: &str, now_ms: u64) -> Result<Vec<Out>, Code> {
+        let text = clean_line(raw, MAX_CHAT_LEN);
+        if text.is_empty() {
+            return Ok(vec![]);
+        }
+        let Some(i) = self.me(id) else { return Err(Code::BadRequest) };
+        if !self.members[i].chat_bucket.take(now_ms as f64, 6.0, 1000.0) {
+            return Err(Code::SlowDown);
+        }
+        self.chat.seq += 1;
+        let msg = ChatMsg {
+            t: "chat".into(),
+            id: self.chat.seq,
+            from: id.to_string(),
+            name: self.members[i].peer.name.clone(),
+            text,
+            at: now_ms,
+        };
+        if self.chat.msgs.len() >= MAX_CHAT_HISTORY {
+            self.chat.msgs.remove(0);
+        }
+        let out = Out { to: Target::All, text: serde_json::to_string(&msg).unwrap() };
+        self.chat.msgs.push(msg);
+        self.chat_dirty = true;
+        Ok(vec![out])
+    }
+
+    /// Tell everyone in the sender's channel (the sender too) to play a built-in clip.
+    fn play_sound(&mut self, id: &str, sound: &str, now_ms: u64) -> Result<Vec<Out>, Code> {
+        let ok = (1..=24).contains(&sound.len())
+            && sound.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+        if !ok {
+            return Err(Code::BadRequest);
+        }
+        let Some(i) = self.me(id) else { return Err(Code::BadRequest) };
+        if !self.members[i].sound_bucket.take(now_ms as f64, 3.0, 2000.0) {
+            return Err(Code::SlowDown);
+        }
+        Ok(vec![Out {
+            to: Target::Channel(self.members[i].channel.clone()),
+            text: serde_json::json!({ "t": "sound", "from": id, "sound": sound }).to_string(),
+        }])
     }
 
     fn enter(&mut self, id: &str, channel: &str, now_ms: u64) -> Vec<Out> {
@@ -444,10 +559,26 @@ pub fn join_space_name(m: &In) -> Option<String> {
     valid_space(&s).then_some(s)
 }
 
-/// Trim, drop control characters, cap at 24 characters, trim again.
 pub fn clean_name(s: &str) -> String {
-    let s: String = s.trim().chars().filter(|c| (*c as u32) >= 32 && *c as u32 != 127).take(MAX_NAME_LEN).collect();
-    s.trim().to_string()
+    clean_line(s, MAX_NAME_LEN)
+}
+
+/// Trim, drop control and text-direction override characters (newline and tab become
+/// spaces), cut to `max` characters, trim again.
+pub fn clean_line(s: &str, max: usize) -> String {
+    let s: String = s
+        .chars()
+        .filter_map(|c| match c as u32 {
+            0x0a | 0x09 => Some(' '),
+            n if n < 32 || (127..160).contains(&n) || (0x202a..=0x202e).contains(&n) || (0x2066..=0x2069).contains(&n) => None,
+            _ => Some(c),
+        })
+        .collect();
+    let s = s.trim();
+    if s.chars().count() > max {
+        return s.chars().take(max).collect::<String>().trim().to_string();
+    }
+    s.to_string()
 }
 
 /// Turn a display name into a url-safe channel id ("" if nothing usable is left).
