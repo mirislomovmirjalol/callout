@@ -51,7 +51,7 @@ async function openPerson(browser, name) {
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
   await page.goto(`${BASE_URL}/r/${space}`, { waitUntil: 'domcontentloaded' });
   await page.getByPlaceholder(/name/i).first().fill(name);
-  await page.getByRole('button', { name: /join/i }).first().click();
+  await page.getByRole('button', { name: /^join$/i }).first().click();
   await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
   return { name, page };
 }

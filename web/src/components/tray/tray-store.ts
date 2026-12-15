@@ -7,6 +7,8 @@ export type StepName =
   | 'sounds'
   | 'invite'
   | 'newroom'
+  | 'newroom2'
+  | 'removeroom'
   | 'join'
   | 'channels'
   | 'newchannel'

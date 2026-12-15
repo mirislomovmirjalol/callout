@@ -1,3 +1,4 @@
+import { rememberMyColor, useMyColor } from '@/lib/me'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChatColumn, focusChat } from '@/components/ChatColumn'
 import { Dock } from '@/components/Dock'
@@ -44,7 +45,7 @@ function Self({ ps }: { ps: number }) {
     sessionStore,
     (s) => ({
       name: s.name,
-      color: s.channels.flatMap((c) => c.members).find((m) => m.id === s.selfId)?.color ?? 0,
+      color: s.channels.flatMap((c) => c.members).find((m) => m.id === s.selfId)?.color ?? -1,
       muted: s.muted,
       deafened: s.deafened,
       speaking: s.localSpeaking,
@@ -53,11 +54,16 @@ function Self({ ps }: { ps: number }) {
     sameFields,
   )
   const level = useStoreLevel(levelStore, (s) => fromDb(s.level), 'self')
+  const myColor = useMyColor()
+  useEffect(() => {
+    if (v.color >= 0) rememberMyColor(v.color)
+  }, [v.color])
+  const color = v.color >= 0 ? v.color : myColor
   const off = v.muted || v.deafened
   const sub = v.deafened ? 'Deafened' : v.muted ? 'Muted' : ''
   return (
     <button type="button" className="person" data-p="self" data-self="1" aria-label={`You${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, 'self')}>
-      <PersonCircle name={v.name} color={v.color} size={ps} live={v.speaking && v.transmitting && !off} level={level} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
+      <PersonCircle name={v.name} color={color} size={ps} live={v.speaking && v.transmitting && !off} level={level} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
       <span className="nm">You</span>
       {sub && <span className="sub">{sub}</span>}
     </button>

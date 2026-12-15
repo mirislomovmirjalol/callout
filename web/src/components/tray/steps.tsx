@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChatBody } from '@/components/ChatPanel'
-import { Icon } from '@/components/Icon'
+import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { HeaderPreview } from '@/components/RoomPreview'
 import { SETTINGS_STEPS } from '@/components/tray/settings-steps'
@@ -8,10 +8,11 @@ import type { StepDef } from '@/components/tray/step-types'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, type StepName } from '@/components/tray/tray-store'
 import { Btn, PillSlider, Row, TextField, ToggleRow } from '@/components/tray/ui'
-import { roomLook, spaceTitle } from '@/lib/identity'
+import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type GlyphName, type ObjectColor, type RoomLook } from '@/lib/identity'
+import { freeRoomColor, removeRecent, useRoomLook } from '@/lib/recent'
 import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/limits'
 import { enterSpace } from '@/lib/enter'
-import { finalizeSpace, randomSpaceName, sanitizeSpace, SPACE_RE } from '@/lib/router'
+import { finalizeSpace, sanitizeSpace, SPACE_RE } from '@/lib/router'
 import { captureCard } from '@/lib/travel'
 import { createChannel, moveToChannel, sendSound, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { setVolume, updateSettings, useSetting } from '@/lib/settings'
@@ -210,7 +211,7 @@ function InviteBody({ space, locked }: { space: string; locked?: boolean }) {
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const link = `${location.origin}/r/${space}`
-  const look = roomLook(space)
+  const look = useRoomLook(space)
   const color = look.color === 'graphite' ? 'violet' : look.color === 'gold' ? 'graphite' : look.color
   const canShare = typeof navigator.share === 'function'
   const copy = async () => {
@@ -255,12 +256,18 @@ function NameField({ value, onChange, invalid }: { value: string; onChange: (v: 
   )
 }
 
+/** New room is two steps that share one draft: the name, then the look on a live card. */
+const draft = { text: '', name: '', glyph: 'moon' as GlyphName, color: 'violet' as ObjectColor, keep: false }
+
 function NewRoomBody() {
   const nick = useSetting('nickname')
-  const [text, setText] = useState(randomSpaceName)
-  const [name, setName] = useState('')
+  const [text, setText] = useState(() => {
+    if (!draft.keep) Object.assign(draft, { text: '', name: '' })
+    draft.keep = false
+    return draft.text
+  })
+  const [name, setName] = useState(draft.name)
   const [need, setNeed] = useState(false)
-  const prev = useRef<HTMLDivElement>(null)
   const space = finalizeSpace(text)
   const ok = SPACE_RE.test(space)
   const hasNick = nick.trim() !== ''
@@ -268,20 +275,56 @@ function NewRoomBody() {
     e?.preventDefault()
     if (!ok) return
     if (!hasNick && !name.trim()) return setNeed(true)
-    const card = prev.current?.querySelector<HTMLElement>('.rcard')
-    if (card) captureCard(card, space, 'flip')
-    if (enterSpace(space, hasNick ? undefined : name)) tray.close({ noFocus: true })
+    const h = roomLook(space)
+    Object.assign(draft, { text, name, glyph: h.glyph, color: freeRoomColor(h.color), keep: true })
+    tray.go('newroom2')
   }
   return (
     <form onSubmit={go}>
-      <div className="prev" ref={prev}>
-        {ok ? <HeaderPreview space={space} /> : <HeaderPreview space="new-room" placeholder />}
-      </div>
-      <TextField label="Room name" placeholder="Room name" maxLength={40} autoComplete="off" autoCapitalize="none" enterKeyHint={hasNick ? 'go' : 'next'} value={text} onChange={(e) => setText(sanitizeSpace(e.target.value))} />
+      <TextField label="Room name" placeholder="Room name" maxLength={24} autoFocus autoComplete="off" autoCapitalize="none" enterKeyHint="next" value={text} onChange={(e) => setText(sanitizeSpace(e.target.value))} />
       {!hasNick && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
       <p className="note mt" style={{ margin: '12px 4px 16px' }}>Friends join with a link. Letters, numbers and hyphens.</p>
-      <Btn label="Create" type="submit" disabled={!ok} />
+      <Btn label="Continue" type="submit" disabled={!ok} />
     </form>
+  )
+}
+
+function NewRoomLookBody() {
+  const nick = useSetting('nickname')
+  const [look, setLook] = useState<RoomLook>({ glyph: draft.glyph, color: draft.color })
+  const prev = useRef<HTMLDivElement>(null)
+  const space = finalizeSpace(draft.text)
+  const pick = (next: Partial<RoomLook>) => {
+    const l = { ...look, ...next }
+    Object.assign(draft, l, { keep: true })
+    setLook(l)
+  }
+  const create = () => {
+    if (!SPACE_RE.test(space)) return
+    const card = prev.current?.querySelector<HTMLElement>('.rcard')
+    if (card) captureCard(card, space, 'flip')
+    draft.keep = false
+    if (enterSpace(space, nick.trim() ? undefined : draft.name, look)) tray.close({ noFocus: true })
+  }
+  return (
+    <div>
+      <div className="prev" ref={prev}>
+        <HeaderPreview space={space} look={look} />
+      </div>
+      <div className="gpick" role="radiogroup" aria-label="Glyph">
+        {GLYPHS.map((g) => (
+          <button key={g} type="button" className="gp" role="radio" aria-label={g} aria-checked={look.glyph === g} onClick={() => pick({ glyph: g })}>
+            <Glyph name={g} size={20} />
+          </button>
+        ))}
+      </div>
+      <div className="cpick" role="radiogroup" aria-label="Colour">
+        {OBJECT_COLORS.map((c) => (
+          <button key={c} type="button" className="cp" data-c={c} role="radio" aria-label={c} aria-checked={look.color === c} style={{ '--c': colorVar(c) } as React.CSSProperties} onClick={() => pick({ color: c })} />
+        ))}
+      </div>
+      <Btn label="Create" onClick={create} />
+    </div>
   )
 }
 
@@ -310,6 +353,15 @@ function JoinBody() {
       <p className="note" style={{ margin: '12px 4px 16px' }}>Ask a friend for their link, or scan their code.</p>
       <Btn label="Join" type="submit" disabled={!ok} />
     </form>
+  )
+}
+
+function RemoveRoomBody({ space }: { space: string }) {
+  return (
+    <div>
+      <p className="note" style={{ margin: '0 4px 16px' }}>{spaceTitle(space)} stays open for everyone else. You can join it again with its link.</p>
+      <Btn label="Remove from this device" tone="danger" onClick={() => { removeRecent(space); tray.close() }} />
+    </div>
   )
 }
 
@@ -348,7 +400,7 @@ function ChannelsBody() {
           </button>
         )
       })}
-      <button type="button" className="row" disabled={!online || full} title={full ? `A space holds up to ${MAX_CHANNELS} channels` : undefined} onClick={() => tray.go('newchannel')}>
+      <button type="button" className="row" disabled={!online || full} title={full ? `A room holds up to ${MAX_CHANNELS} channels` : undefined} onClick={() => tray.go('newchannel')}>
         <Icon name="plus" />
         <span>New channel</span>
       </button>
@@ -383,7 +435,9 @@ export const STEPS: Record<StepName, StepDef> = {
   peerstats: { title: () => 'Connection', Body: PeerStatsBody },
   sounds: { title: () => 'Sounds', Body: SoundsBody },
   invite: { title: () => 'Invite', Body: InviteBody },
+  removeroom: { title: (p) => spaceTitle(String(p.space ?? '')), Body: RemoveRoomBody },
   newroom: { title: () => 'New room', Body: NewRoomBody },
+  newroom2: { title: () => 'Make it yours', Body: NewRoomLookBody },
   join: { title: () => 'Join with a link', Body: JoinBody },
   channels: { title: () => 'Channels', Body: ChannelsBody },
   newchannel: { title: () => 'New channel', Body: NewChannelBody },

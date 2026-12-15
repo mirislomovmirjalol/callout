@@ -133,7 +133,7 @@ export function TrayHost() {
     })
   }
 
-  /* Place a popover beside its anchor, choosing the side that covers the least of the neighbours. */
+  /* Place a popover directly beside its anchor, on the side with more room. False when neither side fits. */
   const place = (anchor: HTMLElement, h: number): boolean => {
     const e = el.current
     const shift = e?.offsetParent as HTMLElement | null
@@ -143,35 +143,18 @@ export function TrayHost() {
     const W = 360
     const H = h + 54
     const gap = 22
-    const others = [...document.querySelectorAll<HTMLElement>('.person')]
-      .filter((p) => !p.contains(anchor) && !anchor.contains(p))
-      .map((p) => p.getBoundingClientRect())
-    const minTop = 16
-    const maxTop = Math.max(16, window.innerHeight - H - 16)
-    const cands = [
-      { l: ar.right + gap, t: ar.top + ar.height / 2 - 150 },
-      { l: ar.left - gap - W, t: ar.top + ar.height / 2 - 150 },
-      { l: ar.left + ar.width / 2 - W / 2, t: ar.bottom + 16 },
-      { l: ar.left + ar.width / 2 - W / 2, t: ar.top - 16 - H },
-    ].map((c) => {
-      const left = clamp(c.l, sh.left + 16, sh.right - W - 16)
-      const top = clamp(c.t, minTop, maxTop)
-      const r = { l: left, t: top, r: left + W, b: top + H }
-      const over = others.reduce((sum, o) => {
-        const w = Math.min(r.r, o.right) - Math.max(r.l, o.left)
-        const hh = Math.min(r.b, o.bottom) - Math.max(r.t, o.top)
-        return w > 0 && hh > 0 ? sum + w * hh : sum
-      }, 0)
-      const onAnchor = Math.min(r.r, ar.right) - Math.max(r.l, ar.left) > 0 && Math.min(r.b, ar.bottom) - Math.max(r.t, ar.top) > 0
-      return { left, top, score: over + (onAnchor ? 1e7 : 0) }
-    })
-    const best = cands.reduce((a, b) => (b.score < a.score - 1 ? b : a))
-    const left = best.left - sh.left
-    e.style.left = `${left}px`
-    e.style.top = `${best.top}px`
-    e.style.transformOrigin = `${ar.left + ar.width / 2 - sh.left - left}px ${ar.top + ar.height / 2 - best.top}px`
-    // Anything left that covers a neighbour (a score above the anchor's own): do not pop up there.
-    return best.score < 400
+    const roomRight = sh.right - 16 - (ar.right + gap)
+    const roomLeft = ar.left - gap - (sh.left + 16)
+    const right = roomRight >= W
+    const left = roomLeft >= W
+    if (!right && !left) return false
+    const useRight = right && (!left || roomRight >= roomLeft)
+    const x = (useRight ? ar.right + gap : ar.left - gap - W) - sh.left
+    const top = clamp(ar.top + ar.height / 2 - 150, 16, Math.max(16, window.innerHeight - H - 16))
+    e.style.left = `${x}px`
+    e.style.top = `${top}px`
+    e.style.transformOrigin = `${ar.left + ar.width / 2 - sh.left - x}px ${ar.top + ar.height / 2 - top}px`
+    return true
   }
 
   const focusPane = (key: number) => {

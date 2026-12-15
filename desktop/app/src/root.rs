@@ -66,13 +66,14 @@ pub struct RootView {
     pub card_alpha: f32,
     pub rest_alpha: f32,
     pub travel_t: f32,
+    /// The travelling header's current rect in window coordinates, while it travels.
+    pub travel_rect: Option<(f32, f32, f32, f32)>,
+    sheet_clock: motion::Clock,
 }
 
 /// The tapped room card growing and moving to become the room header (stiffness 380, damping 39).
 pub struct Travel {
     from: Bounds<Pixels>,
-    color: usize,
-    glyph: usize,
     t: motion::Spring,
     clock: motion::Clock,
     started: bool,
@@ -175,6 +176,8 @@ impl RootView {
             card_alpha: 1.0,
             rest_alpha: 1.0,
             travel_t: 1.0,
+            travel_rect: None,
+            sheet_clock: motion::Clock::default(),
         }
     }
 
@@ -439,14 +442,14 @@ impl Render for RootView {
         }
         let dt = 1.0 / 60.0;
         let _ = dt;
-        let sheet_dt = if self.sheet.active() { 1.0 / 60.0 } else { 0.0 };
+        let sheet_dt = if self.sheet.active() { self.sheet_clock.dt(now) } else { 0.0 };
         self.sheet_advance_frame(sheet_dt, now);
 
         let stage_left = if lay.rail { theme::RAIL_W } else { 0.0 };
         let stage_right = if lay.chat == ChatMode::Tray { 0.0 } else { self.fx.chat_reserve.x };
         let stage_w = (self.width - stage_left - stage_right).max(240.0);
 
-        let mut travel_card: Option<AnyElement> = None;
+        self.travel_rect = None;
         self.card_alpha = 1.0;
         self.rest_alpha = 1.0;
         self.travel_t = 1.0;
@@ -456,8 +459,7 @@ impl Render for RootView {
         if let Some((name, b, at)) = self.travel_from.clone() {
             if in_room && name == st.space {
                 self.travel_from = None;
-                let (color, glyph) = self.room_look(&name);
-                self.travel = Some(Travel { from: b, color, glyph, t: motion::Spring::new(0.0, motion::RESIZE).eps(0.002), clock: motion::Clock::default(), started: false });
+                self.travel = Some(Travel { from: b, t: motion::Spring::new(0.0, motion::RESIZE).eps(0.002), clock: motion::Clock::default(), started: false });
             } else if at.elapsed() > Duration::from_secs(6) {
                 self.travel_from = None;
             }
@@ -486,26 +488,9 @@ impl Render for RootView {
                     let l = |a: Pixels, b: Pixels| motion::lerp(f32::from(a), f32::from(b), t);
                     let (x, y, w, h) = (l(tr.from.origin.x, f.origin.x), l(tr.from.origin.y, f.origin.y), l(tr.from.size.width, f.size.width), l(tr.from.size.height, f.size.height));
                     self.travel_t = t;
-                    self.card_alpha = ((t - 0.75) / 0.25).clamp(0.0, 1.0);
+                    self.card_alpha = 1.0;
                     self.rest_alpha = ((t - 0.3) / 0.7).clamp(0.0, 1.0);
-                    let (name, gi) = (st.space.clone(), tr.glyph);
-                    let fade = (1.0 - t / 0.4).clamp(0.0, 1.0);
-                    let tr_color = tr.color;
-                    travel_card = Some(
-                        div()
-                            .absolute()
-                            .left(px(x))
-                            .top(px(y))
-                            .w(px(w))
-                            .h(px(h))
-                            .rounded(px(theme::CARD_R))
-                            .bg(pal.object(tr_color))
-                            .text_color(gpui::white())
-                            .overflow_hidden()
-                            .child(div().absolute().left(px(20.)).top(px(20.)).opacity(fade).child(glyph(gi, 24., gpui::white())))
-                            .child(div().absolute().left(px(20.)).bottom(px(40.)).opacity(fade).whitespace_nowrap().text_size(px(18.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).child(SharedString::from(name)))
-                            .into_any_element(),
-                    );
+                    self.travel_rect = Some((x, y, w, h));
                     travel_done = !tr.t.active();
                 }
             }
@@ -565,7 +550,6 @@ impl Render for RootView {
             .text_size(px(theme::TEXT_SIZE))
             .font_weight(FontWeight::NORMAL)
             .children(home_ghost)
-            .children(travel_card)
             .child(body)
             .children(rail)
             .children(chat_panel)
@@ -850,40 +834,51 @@ impl RootView {
         let (ci, gi) = self.room_look(&st.space);
         let room_color = pal.object(ci);
 
-        // header card
+        // header card: while it travels it is laid out at its current rect, and everything in it moves with it
+        let k = self.travel_t;
+        let sub = if self.travel.is_some() { ((k - 0.5) / 0.5).clamp(0.0, 1.0) } else { 1.0 };
+        let from_h = self.travel.as_ref().map(|t| f32::from(t.from.size.height)).unwrap_or(0.0);
         let mut card = div()
             .relative()
             .flex_none()
             .w(px(card_w))
             .h(px(if wide { theme::HEADER_H } else { theme::HEADER_H_NARROW }))
             .rounded(px(theme::CARD_R))
-            .bg(if self.travel.is_some() { gpui::transparent_black() } else { room_color })
+            .bg(room_color)
             .opacity(self.card_alpha)
             .text_color(gpui::white())
-            .when(ci == GRAPHITE && pal.dark, |d| d.border_1().border_color(gpui::hsla(0., 0., 1., 0.08)))
-            .child({
-                let rects = self.rects.clone();
-                gpui::canvas(move |b, _, _| { rects.borrow_mut().insert("header".into(), b); }, |_, _, _, _| {}).absolute().size_full()
-            });
+            .when(ci == GRAPHITE && pal.dark, |d| d.border_1().border_color(gpui::hsla(0., 0., 1., 0.08)));
+        let header_canvas = {
+            let rects = self.rects.clone();
+            gpui::canvas(move |b, _, _| { rects.borrow_mut().insert("header".into(), b); }, |_, _, _, _| {}).absolute().size_full()
+        };
+        let travel_rect = self.travel_rect;
+        if let Some((x, y, w, h)) = travel_rect {
+            card = card.absolute().left(px(x - stage_left)).top(px(y)).w(px(w)).h(px(h)).overflow_hidden();
+        }
         let (gx, gy, gs) = if wide { (28.0, 28.0, 34.0) } else { (20.0, 20.0, 28.0) };
+        let (nl, nt, nsz, nlh) = if wide { (78.0, 24.0, 28.0, 38.0) } else { (60.0, 19.0, 20.0, 26.0) };
+        let mix = |a: f32, b: f32| motion::lerp(a, b, k);
+        let travelling = self.travel.is_some();
         card = card
-            .child(div().absolute().left(px(gx)).top(px(gy)).child(glyph(gi, gs, gpui::white())))
+            .child(div().absolute().left(px(mix(20.0, gx))).top(px(mix(20.0, gy))).child(glyph(gi, mix(24.0, gs), gpui::white())))
             .child(
                 div()
                     .absolute()
-                    .left(px(if wide { 78.0 } else { 60.0 }))
-                    .top(px(if wide { 24.0 } else { 19.0 }))
+                    .left(px(mix(20.0, nl)))
+                    .top(px(if travelling { mix((from_h - 62.0).max(0.0), nt) } else { nt }))
                     .right(px(if wide { 160.0 } else { 120.0 }))
                     .truncate()
-                    .text_size(px(if wide { 28.0 } else { 20.0 }))
-                    .line_height(px(if wide { 38.0 } else { 26.0 }))
+                    .whitespace_nowrap()
+                    .text_size(px(mix(18.0, nsz)))
+                    .line_height(px(mix(22.0, nlh)))
                     .font_weight(FontWeight::MEDIUM)
                     .child(SharedString::from(st.space.clone())),
             );
         let locked = st.locked;
         let pill_left = if wide { 78.0 } else { 60.0 };
         if wide {
-            let mut pills = div().absolute().left(px(pill_left)).top(px(72.)).right(px(24.)).flex().flex_wrap().gap(px(6.));
+            let mut pills = div().absolute().left(px(pill_left)).top(px(72.)).right(px(24.)).flex().flex_wrap().gap(px(6.)).opacity(sub);
             for (i, c) in st.channels.iter().enumerate() {
                 let on = c.id == st.channel;
                 let id = c.id.clone();
@@ -927,6 +922,7 @@ impl RootView {
             card = card.child(
                 div()
                     .id("chan-btn")
+                    .opacity(sub)
                     .absolute()
                     .left(px(pill_left - 8.))
                     .top(px(47.))
@@ -969,10 +965,11 @@ impl RootView {
                 .absolute()
                 .right(px(if wide { 24. } else { 16. }))
                 .top(px(if wide { 24. } else { 16. }))
+                .opacity(sub)
                 .on_click(cx.listener(|this, _, w, cx| this.sheet_open(Step::Invite, w, cx))),
             )
             .child(
-                div().absolute().left_0().bottom_0().w_full().h(px(if wide { 76. } else { 62. })).overflow_hidden().rounded_b(px(theme::CARD_R)).child(art::voice_line(Rc::new(self.fx.voice.hist.clone()), self.fx.voice.frac(), gpui::white()).size_full()),
+                div().absolute().left_0().bottom_0().w_full().h(px(if wide { 76. } else { 62. })).opacity(sub).overflow_hidden().rounded_b(px(theme::CARD_R)).child(art::voice_line(Rc::new(self.fx.voice.hist.clone()), self.fx.voice.frac(), gpui::white()).size_full()),
             );
 
         // people
@@ -984,6 +981,13 @@ impl RootView {
             grid = grid.child(div().w_full().text_center().text_color(pal.text2).child("Just you for now. Send the invite to your squad."));
         }
 
+        let (flow, abs): (AnyElement, Option<AnyElement>) = if travel_rect.is_some() {
+            // the header keeps its place in the layout (so the grid does not jump); the travelling card floats above it
+            let hold = div().flex_none().relative().w(px(card_w)).h(px(if wide { theme::HEADER_H } else { theme::HEADER_H_NARROW })).child(header_canvas);
+            (hold.into_any_element(), Some(card.into_any_element()))
+        } else {
+            (card.child(header_canvas).into_any_element(), None)
+        };
         let scroll = div()
             .id("room-scroll")
             .absolute()
@@ -992,7 +996,7 @@ impl RootView {
             .left(px(stage_left))
             .right(px(stage_right))
             .overflow_y_scroll()
-            .child(div().min_h_full().w_full().flex().flex_col().items_center().justify_center().pt(px(24.)).pb(px(112.)).child(card).child(grid));
+            .child(div().min_h_full().w_full().flex().flex_col().items_center().justify_center().pt(px(24.)).pb(px(112.)).child(flow).child(grid).children(abs));
         div().absolute().top_0().left_0().size_full().child(scroll).child(self.dock(st, pal, lay, stage_left, stage_right, cx)).into_any_element()
     }
 
