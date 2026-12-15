@@ -16,7 +16,7 @@ interface SegmentedProps<T extends string> {
   labelHidden?: boolean
 }
 
-/** Equal-width radiogroup in the existing paper-and-ink pill style. */
+/** Equal-width radiogroup: a tile with the chosen option as a full pill. */
 export function Segmented<T extends string>({ label, value, options, onChange, className, labelHidden }: SegmentedProps<T>) {
   const labelId = useId()
 
@@ -33,36 +33,24 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   }
 
   return (
-    <div className={cn('grid gap-2', className)}>
-      <span id={labelId} className={labelHidden ? 'sr-only' : 'label'}>
+    <div className={cn(className)}>
+      <span id={labelId} className={labelHidden ? 'sr' : 'lbl'} style={labelHidden ? undefined : { display: 'block' }}>
         {label}
       </span>
-      <div
-        role="radiogroup"
-        aria-labelledby={labelId}
-        className="grid rounded-control bg-muted p-0.5"
-        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-      >
-        {options.map((option, index) => {
-          const active = option.value === value
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              tabIndex={active ? 0 : -1}
-              onClick={() => onChange(option.value)}
-              onKeyDown={(e) => onKeyDown(e, index)}
-              className={cn(
-                'min-w-0 cursor-pointer truncate rounded-sm px-2 py-1.5 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-                active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {option.label}
-            </button>
-          )
-        })}
+      <div role="radiogroup" aria-labelledby={labelId} className="seg" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map((option, index) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={option.value === value}
+            tabIndex={option.value === value ? 0 : -1}
+            onClick={() => onChange(option.value)}
+            onKeyDown={(e) => onKeyDown(e, index)}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
     </div>
   )

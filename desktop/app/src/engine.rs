@@ -246,7 +246,9 @@ impl Demo {
         // Speaking rotation: each person has a window in a 12 s cycle, two overlap now and then.
         let windows: [(&str, f32, f32); 5] = [("p1", 0.5, 3.2), ("p2", 3.0, 5.6), ("p3", 5.9, 8.4), ("p4", 8.2, 9.6), ("p5", 9.8, 11.6)];
         let cyc = t % 12.0;
-        let mic_hot = (cyc > 1.0 && cyc < 2.0) || (cyc > 7.0 && cyc < 7.8);
+        // CALLOUT_DEMO_QUIET: nobody talks, nothing is scripted (to measure an idle room).
+        let quiet = std::env::var_os("CALLOUT_DEMO_QUIET").is_some();
+        let mic_hot = !quiet && ((cyc > 1.0 && cyc < 2.0) || (cyc > 7.0 && cyc < 7.8));
         let (muted, deafened) = (i.state.muted, i.state.deafened);
         let noise = Self::rnd(&mut i);
         let wob = |k: f32| 0.5 + 0.5 * (t * 9.0 + k).sin();
@@ -258,7 +260,7 @@ impl Demo {
                 p.level = if p.speaking { 0.25 + 0.5 * wob(1.0) } else { 0.0 };
                 continue;
             }
-            let on = windows.iter().find(|w| w.0 == p.id).map(|w| cyc >= w.1 && cyc < w.2).unwrap_or(false);
+            let on = !quiet && windows.iter().find(|w| w.0 == p.id).map(|w| cyc >= w.1 && cyc < w.2).unwrap_or(false);
             p.speaking = on;
             p.level = if on { (0.2 + 0.7 * wob(idx as f32 * 1.7) * (0.6 + 0.4 * noise)).min(1.0) } else { 0.0 };
             if p.id == "p4" {
@@ -271,7 +273,7 @@ impl Demo {
         i.state.mic_db = if mic_hot && !muted { -42.0 + 26.0 * wob(0.5) } else { -75.0 + 8.0 * noise };
         i.state.transmitting = mic_hot && !muted && !deafened;
         // Scripted notices and chat.
-        if now >= i.next_notice {
+        if !quiet && now >= i.next_notice {
             let step = i.script_step;
             i.script_step += 1;
             i.next_notice = now + 7000;
@@ -289,7 +291,7 @@ impl Demo {
                 _ => Self::notice(&mut i, NoticeKind::Connection, "", None, "Direct route to Anya"),
             }
         }
-        if now >= i.next_chat {
+        if !quiet && now >= i.next_chat {
             i.next_chat = now + 11_000;
             let k = i.state.chat.len() as u64;
             let (from, name, text, c) = match k % 3 {

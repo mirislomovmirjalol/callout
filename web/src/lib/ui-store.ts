@@ -1,5 +1,4 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { useMotionValue, type MotionValue } from 'motion/react'
 import type { Store } from './store'
 
 /**
@@ -21,24 +20,6 @@ export function useSelect<T, S>(store: Store<T>, selector: (state: T) => S, isEq
     return value
   }
   return useSyncExternalStore(store.subscribe, getSnapshot)
-}
-
-/**
- * A MotionValue kept in sync with a number derived from a store, without ever re-rendering React.
- * Fast signals (audio levels) drive transforms through this instead of through state.
- */
-export function useStoreMotionValue<T>(store: Store<T>, read: (state: T) => number): MotionValue<number> {
-  const value = useMotionValue(read(store.get()))
-  const reader = useRef(read)
-  reader.current = read
-  useEffect(() => {
-    value.set(reader.current(store.get()))
-    return store.subscribe(() => {
-      const next = reader.current(store.get())
-      if (next !== value.get()) value.set(next)
-    })
-  }, [store, value])
-  return value
 }
 
 /** Shallow equality for arrays of primitives. */

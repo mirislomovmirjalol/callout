@@ -15,7 +15,7 @@ interface LevelMeterProps {
   className?: string
 }
 
-/** Thin 4px bar with an optional threshold tick. */
+/** Rounded bar with an optional threshold tick. */
 export function LevelMeter({ level, threshold, className }: LevelMeterProps) {
   return (
     <div
@@ -24,20 +24,12 @@ export function LevelMeter({ level, threshold, className }: LevelMeterProps) {
       aria-valuemin={METER_MIN}
       aria-valuemax={METER_MAX}
       aria-valuenow={Math.round(Math.max(METER_MIN, level))}
-      className={cn('relative h-1 w-full rounded-full bg-foreground/10', className)}
+      className={cn('lm', className)}
     >
-      <div className="absolute inset-0 overflow-hidden rounded-full">
-        <div
-          className="h-full origin-left rounded-full bg-foreground transition-transform duration-100 ease-out"
-          style={{ transform: `scaleX(${toFraction(level)})` }}
-        />
+      <div className="clip">
+        <i style={{ transform: `scaleX(${toFraction(level)})` }} />
       </div>
-      {threshold !== undefined && (
-        <div
-          className="absolute -top-1 h-3 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
-          style={{ left: `${toFraction(threshold) * 100}%` }}
-        />
-      )}
+      {threshold !== undefined && <div className="tick" style={{ left: `${toFraction(threshold) * 100}%` }} />}
     </div>
   )
 }

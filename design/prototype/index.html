@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Callout</title>
+<link rel="preload" href="fonts/onest-6.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" data-theme="dark">
+  <nav id="rail" aria-label="Rooms"></nav>
+  <div id="shift">
+    <main id="home" class="view" aria-label="Home"><div class="col"></div></main>
+    <main id="room" class="view" aria-label="Room" inert>
+      <div class="col"><div class="hdr-slot"></div><div id="people" class="people" role="list" aria-label="People in this room"></div></div>
+    </main>
+    <div id="dockwrap"><div id="dock" class="dock" role="toolbar" aria-label="Room controls"></div></div>
+    <div id="scrim"></div>
+  </div>
+  <aside id="chat"></aside>
+  <section id="overlay" class="view" aria-label="Overlay preview"><div class="hud" aria-hidden="true">
+    <div class="h-score"><span class="ct num">4</span><span class="tm num">1:12</span><span class="tt2 num">3</span></div>
+    <div class="h-feed"><div class="k hot">Ruslan <i>✕</i> Timur</div><div class="k">Bekzod <i>✕</i> Alisher</div></div>
+    <div class="h-money num">$4750</div>
+    <div class="h-hp num"><b>100</b><u></u><b>85</b><s></s></div>
+    <div class="h-ammo num"><b>25</b><span>/ 90</span></div><div class="cross"></div>
+  </div><div class="ov-list" aria-live="polite"></div></section>
+  <div id="notices"></div>
+  <nav id="switcher" aria-label="Prototype"><button data-v="home">Home</button><button data-v="room">Room</button><button data-v="overlay">Overlay</button><button data-v="theme">Theme</button></nav>
+</div>
+<script src="qr.js"></script>
+<script src="js/scene.js"></script>
+<script>document.getElementById('overlay').insertAdjacentHTML('afterbegin', window.CALLOUT_SCENE);</script>
+<script src="js/core.js"></script>
+<script src="js/tray.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

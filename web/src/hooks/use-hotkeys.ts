@@ -9,7 +9,7 @@ function isTyping(target: EventTarget | null): boolean {
   )
 }
 
-const dialogOpen = () => document.querySelector('[data-slot="dialog-content"]') !== null
+const dialogOpen = () => document.querySelector('[data-slot="dialog-content"], .tray.show') !== null
 
 /**
  * Single-key shortcuts. Ignored while typing, with a modifier held, and while a dialog is open
