@@ -1,3 +1,4 @@
+import tokens from '@shared/tokens.json'
 import { createStore, useStore } from './store'
 
 /**
@@ -6,12 +7,18 @@ import { createStore, useStore } from './store'
  */
 const KEY = 'callout.me.color.v1'
 
+/** A device that has never joined picks its colour once and sends it with every join, so the server gives that colour
+ *  (when free) and the circle never changes on the first join. */
 function load(): number {
   try {
-    const n = Number(localStorage.getItem(KEY))
-    return Number.isInteger(n) && n >= 0 ? n : 0
+    const stored = localStorage.getItem(KEY)
+    const n = Number(stored)
+    if (stored !== null && Number.isInteger(n) && n >= 0) return n
+    const first = Math.floor(Math.random() * tokens.people.length)
+    localStorage.setItem(KEY, String(first))
+    return first
   } catch {
-    return 0
+    return Math.floor(Math.random() * tokens.people.length)
   }
 }
 
@@ -27,4 +34,5 @@ export function rememberMyColor(color: number) {
   }
 }
 
+export const getMyColor = () => store.get().color
 export const useMyColor = () => useStore(store, (s) => s.color)

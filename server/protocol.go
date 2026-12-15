@@ -20,6 +20,7 @@ type inMsg struct {
 	Deafened bool            `json:"deafened,omitempty"`
 	Ptt      *bool           `json:"ptt,omitempty"`
 	Away     *bool           `json:"away,omitempty"`
+	Color    *int            `json:"color,omitempty"` // join: the colour this person would like, used when free
 	Text     string          `json:"text,omitempty"`
 	Sound    string          `json:"sound,omitempty"`
 	Action   string          `json:"action,omitempty"` // deck_cmd

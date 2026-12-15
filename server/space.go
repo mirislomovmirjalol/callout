@@ -68,6 +68,27 @@ func (s *Space) channelByName(name string) *Channel {
 	return nil
 }
 
+// maxPersonColors is the length of the people palette in shared/tokens.json.
+const maxPersonColors = 10
+
+// pickColor gives the colour a person asked for when nobody in the space has it, else the lowest free one.
+// Asking lets a device keep one colour in every space it joins.
+func (s *Space) pickColor(want *int) int {
+	if want != nil && *want >= 0 && *want < maxPersonColors {
+		taken := false
+		for _, c := range s.clients {
+			if c.info.Color == *want {
+				taken = true
+				break
+			}
+		}
+		if !taken {
+			return *want
+		}
+	}
+	return s.freeColor()
+}
+
 // freeColor returns the lowest color index nobody in the space has.
 func (s *Space) freeColor() int {
 	used := make(map[int]bool, len(s.clients))

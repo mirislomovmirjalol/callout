@@ -428,6 +428,16 @@ fn bucket_refills() {
 }
 
 #[test]
+fn asked_color_is_given_when_free() {
+    let mut s = Sim::new();
+    let color = |s: &Sim, id: &str| s.space.members.iter().find(|m| m.id() == id).unwrap().peer.color;
+    let (a, _) = s.try_join(json!({ "name": "Anna", "color": 7 })).unwrap();
+    let (b, _) = s.try_join(json!({ "name": "Boris", "color": 7 })).unwrap();
+    let (c, _) = s.try_join(json!({ "name": "Cem", "color": 99 })).unwrap();
+    assert_eq!((color(&s, &a), color(&s, &b), color(&s, &c)), (7, 0, 1));
+}
+
+#[test]
 fn colors_are_reused_when_free() {
     let mut s = Sim::new();
     let color = |s: &Sim, id: &str| s.space.members.iter().find(|m| m.id() == id).unwrap().peer.color;

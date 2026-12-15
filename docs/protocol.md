@@ -8,7 +8,7 @@ JSON messages over the WebSocket at `/ws`. Types live in
 
 | Message | Meaning |
 |---|---|
-| `{t:'join', space, name, password, muted, deafened, channel?, ptt?, away?}` | Enter a space. `channel` defaults to `lobby`. |
+| `{t:'join', space, name, password, muted, deafened, channel?, ptt?, away?, color?}` | Enter a space. `channel` defaults to `lobby`. `color` is the colour the person would like; they get it when nobody in the space has it, else the lowest free one. |
 | `{t:'move', channel}` | Switch channel. |
 | `{t:'create_channel', name}` | Create a channel and move into it. If the name exists, just move there. |
 | `{t:'signal', to, data}` | Pass WebRTC data to one person in the same channel. |

@@ -115,3 +115,35 @@ func TestColorsAreReusedWhenFree(t *testing.T) {
 		t.Fatalf("free color not reused: %v", got)
 	}
 }
+
+func TestAskedColorIsGivenWhenFree(t *testing.T) {
+	_, url := newTestServer(t)
+	colorOf := func(m map[string]any, id string) any {
+		for _, ch := range m["channels"].([]any) {
+			for _, p := range ch.(map[string]any)["peers"].([]any) {
+				if pm := p.(map[string]any); pm["id"] == id {
+					return pm["color"]
+				}
+			}
+		}
+		return nil
+	}
+	a := dial(t, url)
+	a.send(map[string]any{"t": "join", "space": "asked", "name": "Anna", "color": 7})
+	aw := a.next("welcome")
+	if got := colorOf(aw, aw["id"].(string)); got != float64(7) {
+		t.Fatalf("asked colour 7, got %v", got)
+	}
+	b := dial(t, url)
+	b.send(map[string]any{"t": "join", "space": "asked", "name": "Boris", "color": 7})
+	bw := b.next("welcome")
+	if got := colorOf(bw, bw["id"].(string)); got != float64(0) {
+		t.Fatalf("taken colour should fall back to the lowest free one, got %v", got)
+	}
+	c := dial(t, url)
+	c.send(map[string]any{"t": "join", "space": "asked", "name": "Cem", "color": 99})
+	cw := c.next("welcome")
+	if got := colorOf(cw, cw["id"].(string)); got != float64(1) {
+		t.Fatalf("out of range colour should fall back, got %v", got)
+	}
+}
