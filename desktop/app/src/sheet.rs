@@ -278,7 +278,9 @@ impl RootView {
 
     pub fn sheet_layer(&mut self, st: &State, pal: &Palette, stage_left: f32, stage_right: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let step = self.sheet.current()?.clone();
-        let max_h = (self.height - theme::TRAY_BOTTOM - 24.0 - theme::HEAD_H).max(200.0);
+        // In a room the tray rises from above the dock (48 + 2 * 8 padding, 24 from the bottom, 12 gap).
+        let lift = if st.phase == Phase::Room { 100.0 } else { theme::TRAY_BOTTOM };
+        let max_h = (self.height - lift - 24.0 - theme::HEAD_H).max(200.0);
         let cur = self.pane(&step, st, pal, max_h, cx);
         let prev_step = self.sheet.prev.clone();
         let prev = prev_step.as_ref().map(|s| self.pane(s, st, pal, max_h, cx));
@@ -286,7 +288,7 @@ impl RootView {
         if self.sheet.snap {
             self.sheet.snap = false;
             self.sheet.h.set(stage_h);
-            self.sheet.y0 = stage_h + theme::HEAD_H + theme::TRAY_BOTTOM + 8.0;
+            self.sheet.y0 = stage_h + theme::HEAD_H + lift + 8.0;
             if self.sheet.pop.is_none() {
                 self.sheet.y.set(self.sheet.y0);
                 self.sheet.y.to(0.0);
@@ -400,7 +402,7 @@ impl RootView {
                 .flex_col()
                 .justify_end()
                 .items_center()
-                .pb(px(theme::TRAY_BOTTOM))
+                .pb(px(lift))
                 .child(div().relative().top(px(y)).child(tray))
                 .into_any_element()
         };
@@ -695,7 +697,7 @@ impl RootView {
             .child(div().mt(px(2.)).text_size(px(14.)).line_height(px(18.)).text_color(pal.text2).child(SharedString::from(sub)));
         let head_h = 72.0 + 16.0 + 26.0 + 2.0 + 18.0 + 22.0;
         if is_me {
-            return Pane { el: div().child(top).into_any_element(), h: head_h - 22.0, title: SharedString::default(), flat: true, lift: -26.0 };
+            return Pane { el: div().child(top).into_any_element(), h: head_h - 22.0, title: SharedString::default(), flat: false, lift: 6.0 };
         }
         let volume = st.settings.volumes.get(&name).copied().unwrap_or(100);
         let muted = st.settings.muted_people.contains(&name);
@@ -715,7 +717,7 @@ impl RootView {
             }))
             .child(self.switch_row("mute-me", "Mute for me", muted, pal, cx, move |s| toggle_in(&mut s.muted_people, &n2)))
             .child(self.switch_row("mute-sounds", "Mute their sounds", sounds_muted, pal, cx, move |s| toggle_in(&mut s.muted_sounds, &n3)));
-        Pane { el: el.into_any_element(), h: head_h + 44.0 + 8.0 + 52.0 + 8.0 + 52.0 + 16.0, title: SharedString::default(), flat: true, lift: -26.0 }
+        Pane { el: el.into_any_element(), h: head_h + 44.0 + 8.0 + 52.0 + 8.0 + 52.0, title: SharedString::default(), flat: false, lift: 6.0 }
     }
 
     /// A tile with a switch on the right.

@@ -601,7 +601,7 @@ impl RootView {
         let col_w = (stage_w - 64.0).clamp(280.0, 880.0);
         let cols = if col_w >= 700.0 { 3 } else if col_w >= 420.0 { 2 } else { 1 };
         let gap = 16.0;
-        let card_w = (col_w - gap * (cols as f32 - 1.0)) / cols as f32;
+        let card_w = ((col_w - gap * (cols as f32 - 1.0)) / cols as f32).floor();
         let card_h = if col_w >= 700.0 { 140.0 } else { 116.0 };
 
         let mut grid = div().flex().flex_wrap().gap(px(gap)).w(px(col_w));
@@ -635,12 +635,7 @@ impl RootView {
             self.press_btn(id, card_w, card_h, 0.98, cx, inner)
         };
         grid = grid
-            .child(plain_card("home-start", "plus", if joining { "Joining" } else { "Start a squad" }, cx).on_click(cx.listener(move |this, _, _, cx| {
-                if !joining {
-                    this.join_target(String::new(), cx);
-                }
-            })))
-            .child(plain_card("home-join", "link", "Join with a link", cx).on_click(cx.listener(|this, _, w, cx| this.sheet_open(Step::Join, w, cx))));
+            .child(plain_card("home-join", "link", if joining { "Joining" } else { "Join with a link" }, cx).on_click(cx.listener(|this, _, w, cx| this.sheet_open(Step::Join, w, cx))));
 
         let mut notes = div().flex().flex_col().gap(px(8.)).w(px(col_w));
         if let Some(e) = err {

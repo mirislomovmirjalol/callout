@@ -118,6 +118,9 @@ fn main() {
             tx.unbounded_send(deeplink::Incoming::Link(l)).ok();
         }
     }
+    if args.shot.is_some() || args.shot_overlay.is_some() {
+        motion::force_still();
+    }
     let app = application().with_assets(assets::Assets).with_quit_mode(QuitMode::Explicit);
     let (tx3, tx4) = (tx.clone(), tx.clone());
     app.on_open_urls(move |urls| {

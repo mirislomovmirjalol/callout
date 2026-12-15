@@ -21,6 +21,12 @@ pub const QUICK: SpringConfig = SpringConfig::new(1800.0, 85.0, 1.0);
 pub const BREATH: SpringConfig = SpringConfig::new(520.0, 45.0, 1.0);
 
 static REDUCE: AtomicBool = AtomicBool::new(false);
+/// Screenshots render a few frames only, so every spring jumps to its target.
+static STILL: AtomicBool = AtomicBool::new(false);
+
+pub fn force_still() {
+    STILL.store(true, Ordering::Relaxed);
+}
 
 /// Set once per frame from the platform's reduce-motion setting. With it on, springs jump to their target.
 pub fn set_reduce_motion(on: bool) {
@@ -28,7 +34,7 @@ pub fn set_reduce_motion(on: bool) {
 }
 
 pub fn reduce_motion() -> bool {
-    REDUCE.load(Ordering::Relaxed)
+    REDUCE.load(Ordering::Relaxed) || STILL.load(Ordering::Relaxed)
 }
 
 #[derive(Clone, Copy, Debug)]
