@@ -28,23 +28,42 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          cache-on-failure: true
           cache-directories: desktop/target/release/build/scratch
       - name: Version
         id: v
         run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
       - run: cargo test --release -p callout-core
       - run: cargo build --release -p callout
+      - name: Starts on Windows (demo mode, 15 s)
+        shell: pwsh
+        run: |
+          $p = Start-Process target/release/callout.exe -ArgumentList '--demo' -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+          Start-Sleep 15
+          Get-Content err.txt, out.txt
+          if ($p.HasExited) { Write-Error "callout.exe exited with code $($p.ExitCode)"; exit 1 }
+          Write-Host "window: '$($p.MainWindowTitle)' handle: $($p.MainWindowHandle) memory: $([int]($p.WorkingSet64/1MB)) MB"
+          Stop-Process $p
       - name: Installer
+        if: success() || failure()
         run: |
           command -v iscc >/dev/null 2>&1 || choco install innosetup -y --no-progress
           ISCC="$(command -v iscc || echo '/c/Program Files (x86)/Inno Setup 6/ISCC.exe')"
-          "$ISCC" "/DAppVersion=${{ steps.v.outputs.version }}" app/windows/installer.iss
+          # Git Bash would turn the /D option into a file path.
+          MSYS_NO_PATHCONV=1 "$ISCC" "/DAppVersion=${{ steps.v.outputs.version }}" app/windows/installer.iss
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: callout-windows
           path: desktop/dist/Callout-Setup-*.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: callout-windows-unverified
+          path: |
+            desktop/dist/Callout-Setup-*.exe
+            desktop/target/release/callout.exe
 
   macos:
     strategy:
