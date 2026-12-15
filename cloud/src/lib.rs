@@ -17,6 +17,13 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         "/healthz" => Response::ok("ok"),
         "/ws" => ws_entry(req, env).await,
         p if p.starts_with("/download/") => download(req, env).await,
+        // Phone deck pages: /d/<space>/<token> has its own entry, not the main app.
+        p if p.starts_with("/d/") => {
+            let mut u = url.clone();
+            u.set_path("/deck"); // deck.html, served without the extension by the assets handler
+            u.set_query(None);
+            env.assets("ASSETS")?.fetch_request(Request::new(u.as_str(), Method::Get)?).await
+        }
         _ => env.assets("ASSETS")?.fetch_request(req).await,
     }
 }
@@ -42,7 +49,23 @@ async fn ws_entry(req: Request, env: Env) -> Result<Response> {
     }
     let url = req.url()?;
     let space = url.query_pairs().find(|(k, _)| k == "space").map(|(_, v)| v.trim().to_lowercase());
+    let deck = url.query_pairs().find(|(k, _)| k == "deck").map(|(_, v)| v.to_string()).filter(|t| !t.is_empty());
+    if deck.as_deref().is_some_and(|t| t.len() > 64) {
+        return Response::error("bad deck token", 400);
+    }
     match space {
+        // A phone: the token stays in the query, the object checks it.
+        Some(space) if deck.is_some() && core::valid_space(&space) && deck.as_deref().is_some_and(|t| t.len() <= 64) => {
+            let stub = env.durable_object("SPACE")?.get_by_name(&space)?;
+            let mut u = url.clone();
+            u.set_query(None);
+            u.query_pairs_mut().append_pair("space", &space).append_pair("deck", deck.as_deref().unwrap());
+            let mut init = RequestInit::new();
+            let headers = Headers::new();
+            headers.set("Upgrade", "websocket")?;
+            init.with_headers(headers);
+            stub.fetch_with_request(Request::new_with_init(u.as_str(), &init)?).await
+        }
         // The web app names its space in the URL, so the socket goes straight to that space's object.
         Some(space) if core::valid_space(&space) => {
             let stub = env.durable_object("SPACE")?.get_by_name(&space)?;

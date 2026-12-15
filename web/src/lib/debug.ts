@@ -1,4 +1,5 @@
 import { chatStore } from './chat'
+import { closeDeck, deckStore, openDeck } from './deck-host'
 import type { ChatMessage } from './protocol'
 import { moveToChannel, sessionStore } from './session'
 import { soundLog, type SoundEvent } from './soundboard'
@@ -41,6 +42,14 @@ declare global {
       chat(): ChatMessage[]
       /** Soundboard clips received, newest last. */
       sounds(): SoundEvent[]
+      /** Phone deck (deck-host.ts). */
+      deck: {
+        open(): void
+        close(): void
+        state(): ReturnType<typeof deckStore.get>
+        /** Show the pairing tray (src/deck/PairTray.tsx). */
+        tray(): Promise<void>
+      }
     }
   }
 }
@@ -70,4 +79,10 @@ window.__callout = {
   moveTo: (id) => moveToChannel(id),
   chat: () => chatStore.get().messages,
   sounds: () => soundLog.slice(),
+  deck: {
+    open: openDeck,
+    close: closeDeck,
+    state: () => deckStore.get(),
+    tray: () => import('../deck/PairTray').then((m) => m.openPairTray()),
+  },
 }

@@ -1,0 +1,403 @@
+// The PC end of the phone deck. It turns the stores into snapshots for the phone, and turns the phone's
+// commands into calls of the same functions the UI uses (mute, deafen, move, volume, sound, chat, settings).
+// The server only relays; the token lives with this socket (see docs/protocol.md).
+import { chatStore } from './chat'
+import {
+  DECK_CHAT_KEEP,
+  DECK_CHAT_TEXT_MAX,
+  type DeckChannel,
+  type DeckDevice,
+  type DeckLevels,
+  type DeckNoise,
+  type DeckMode,
+  type DeckState,
+} from './deck-protocol'
+import { noticeStore } from './notices'
+import type { ChatMessage, ServerMessage } from './protocol'
+import {
+  levelStore,
+  moveToChannel,
+  sendChat,
+  sendDeck,
+  sendSound,
+  sessionStore,
+  setDeckHandler,
+  toggleDeafen,
+  toggleMute,
+  toggleLocalMute,
+} from './session'
+import { isLocalMuted, getVolume, setVolume, settingsStore, updateSettings } from './settings'
+import { SOUNDS } from './soundboard'
+import { createStore, useStore } from './store'
+
+export interface DeckPhone {
+  id: string
+  at: number
+}
+
+export interface DeckHostState {
+  /** off: nothing issued. opening: asked, no token yet. ready: a token is valid on the server. */
+  phase: 'off' | 'opening' | 'ready'
+  token: string | null
+  /** What the QR code holds. */
+  url: string | null
+  phones: DeckPhone[]
+}
+
+export const deckStore = createStore<DeckHostState>({ phase: 'off', token: null, url: null, phones: [] })
+
+export const useDeck = () => useStore(deckStore, (s) => s)
+
+/** Mic level dBFS (-120..0) as 0..100: silence below -60. */
+export const dbToLevel = (db: number) => Math.round(Math.min(1, Math.max(0, (db + 60) / 60)) * 100)
+
+const MAX_FRAME_CHAT = DECK_CHAT_KEEP
+const LEVELS_HZ = 15
+
+let wanted = false
+let seq = 0
+let lastSent = 0
+let flushTimer = 0
+let levelsTimer = 0
+let lastLevelsZero = false
+let devices: { inputs: DeckDevice[]; outputs: DeckDevice[] } = { inputs: [], outputs: [] }
+
+export function deckUrl(space: string, token: string): string {
+  return `${location.origin}/d/${encodeURIComponent(space)}/${token}`
+}
+
+// ---- opening and closing ----------------------------------------------------------------
+
+/** Ask the server for a pairing token. The tray keeps this on while it is on screen. */
+export function openDeck(): void {
+  wanted = true
+  if (deckStore.get().phase === 'ready') return
+  if (sessionStore.get().phase !== 'room') return
+  if (sendDeck({ t: 'deck_open' })) deckStore.patch({ phase: 'opening' })
+}
+
+/** Revoke the token and drop every phone. */
+export function closeDeck(): void {
+  wanted = false
+  if (deckStore.get().phase !== 'off') sendDeck({ t: 'deck_close' })
+  deckStore.set({ phase: 'off', token: null, url: null, phones: [] })
+  stopLevels()
+}
+
+/** Disconnect phones for good: the old code stops working and a fresh one is issued. */
+export function disconnectPhones(): void {
+  if (sessionStore.get().phase !== 'room') return
+  sendDeck({ t: 'deck_close' })
+  deckStore.set({ phase: 'opening', token: null, url: null, phones: [] })
+  stopLevels()
+  sendDeck({ t: 'deck_open' })
+}
+
+// ---- snapshots --------------------------------------------------------------------------
+
+function trimChat(m: ChatMessage): ChatMessage {
+  return m.text.length > DECK_CHAT_TEXT_MAX ? { ...m, text: m.text.slice(0, DECK_CHAT_TEXT_MAX) } : m
+}
+
+export function buildState(): DeckState {
+  const s = sessionStore.get()
+  const set = settingsStore.get()
+  const runtime = new Map(s.peers.map((p) => [p.id, p]))
+  const channels: DeckChannel[] = s.channels.map((c) => ({
+    id: c.id,
+    name: c.name,
+    people: c.members.map((m) => {
+      const me = m.id === s.selfId
+      const live = runtime.get(m.id)
+      return {
+        id: m.id,
+        name: m.name,
+        color: m.color,
+        muted: me ? s.muted : m.muted,
+        deafened: me ? s.deafened : m.deafened,
+        ptt: m.ptt,
+        away: m.away,
+        me,
+        volume: getVolume(m.name),
+        localMuted: isLocalMuted(m.name),
+        ping: live?.ping ?? null,
+      }
+    }),
+  }))
+  return {
+    v: 1,
+    n: ++seq,
+    space: s.space,
+    selfId: s.selfId,
+    name: s.name,
+    channel: s.channel,
+    channels,
+    muted: s.muted,
+    deafened: s.deafened,
+    away: s.away,
+    mode: set.transmitMode,
+    noise: set.suppression,
+    micId: set.micId,
+    outputId: set.outputId,
+    inputs: devices.inputs,
+    outputs: devices.outputs,
+    outputVolume: set.outputVolume,
+    cues: set.cues,
+    socket: s.socket,
+    ping: s.serverPing,
+    sounds: SOUNDS.map((x) => ({ id: x.id, label: x.label })),
+    notices: noticeStore.get().list.slice(-12),
+  }
+}
+
+function sendState(to?: string) {
+  lastSent = performance.now()
+  const state = buildState()
+  lastLevelsN = state.n
+  sendDeck({ t: 'deck_state', s: state, ...(to ? { to } : {}) })
+}
+
+let lastLevelsN = 0
+
+/** At most one snapshot per 30 ms, the first one at once. */
+function scheduleState() {
+  if (deckStore.get().phones.length === 0 || flushTimer) return
+  const wait = Math.max(0, 30 - (performance.now() - lastSent))
+  if (wait === 0) {
+    queueMicrotask(() => {
+      if (deckStore.get().phones.length) sendState()
+    })
+    lastSent = performance.now()
+    return
+  }
+  flushTimer = window.setTimeout(() => {
+    flushTimer = 0
+    if (deckStore.get().phones.length) sendState()
+  }, wait)
+}
+
+function sendHistory(to?: string) {
+  const m = chatStore.get().messages.slice(-MAX_FRAME_CHAT).map(trimChat)
+  sendDeck({ t: 'deck_chat', m, full: true, ...(to ? { to } : {}) })
+}
+
+// ---- levels (15 Hz while a phone is paired) ---------------------------------------------------
+
+function levels(): DeckLevels {
+  const s = sessionStore.get()
+  const mic = dbToLevel(levelStore.get().level)
+  const open = levelStore.get().open
+  const out: number[] = [mic, open ? 1 : 0]
+  const mine = s.channels.find((c) => c.id === s.channel)
+  const runtime = new Map(s.peers.map((p) => [p.id, p]))
+  for (const m of mine?.members ?? []) {
+    if (m.id === s.selfId) out.push(s.transmitting ? Math.max(30, mic) : 0)
+    else {
+      const p = runtime.get(m.id)
+      out.push(p?.speaking ? Math.max(20, Math.round((p.level || 0.3) * 100)) : 0)
+    }
+  }
+  return out
+}
+
+function startLevels() {
+  if (levelsTimer) return
+  levelsTimer = window.setInterval(() => {
+    const l = levels()
+    const zero = l.every((v, i) => i === 1 || v === 0)
+    if (zero && lastLevelsZero) return
+    lastLevelsZero = zero
+    sendDeck({ t: 'deck_levels', l, n: lastLevelsN })
+  }, Math.round(1000 / LEVELS_HZ))
+}
+
+function stopLevels() {
+  window.clearInterval(levelsTimer)
+  levelsTimer = 0
+  lastLevelsZero = false
+}
+
+// ---- commands from the phone ---------------------------------------------------------------
+
+const NOISE: readonly string[] = ['off', 'browser', 'rnnoise', 'gtcrn']
+const MODES: readonly string[] = ['voice', 'ptt', 'open']
+
+function personName(id: string): string | null {
+  for (const c of sessionStore.get().channels) {
+    const m = c.members.find((x) => x.id === id)
+    if (m) return m.name
+  }
+  return null
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+/** Applies one command through the functions the UI itself uses. Returns false when it was not understood. */
+export function applyCommand(action: string, args: unknown): boolean {
+  const a = isRecord(args) ? args : {}
+  const s = sessionStore.get()
+  switch (action) {
+    case 'sync':
+      sendState()
+      sendHistory()
+      return true
+    case 'mute':
+      if (typeof a.on !== 'boolean') return false
+      if (a.on !== s.muted) toggleMute()
+      else if (!a.on && s.deafened) toggleMute() // unmute while deafened brings the user fully back
+      return true
+    case 'deafen':
+      if (typeof a.on !== 'boolean') return false
+      if (a.on !== s.deafened) toggleDeafen()
+      return true
+    case 'move':
+      if (typeof a.channel !== 'string') return false
+      moveToChannel(a.channel)
+      return true
+    case 'volume': {
+      if (typeof a.id !== 'string' || typeof a.percent !== 'number' || !Number.isFinite(a.percent)) return false
+      const name = personName(a.id)
+      if (!name) return false
+      setVolume(name, Math.min(200, Math.max(0, a.percent)))
+      return true
+    }
+    case 'local_mute': {
+      if (typeof a.id !== 'string' || typeof a.on !== 'boolean') return false
+      const name = personName(a.id)
+      if (!name) return false
+      if (isLocalMuted(name) !== a.on) toggleLocalMute(name)
+      return true
+    }
+    case 'sound':
+      return typeof a.sound === 'string' && SOUNDS.some((x) => x.id === a.sound) && sendSound(a.sound)
+    case 'chat':
+      return typeof a.text === 'string' && sendChat(a.text)
+    case 'setting':
+      return applySetting(a.key, a.value)
+    default:
+      return false
+  }
+}
+
+function applySetting(key: unknown, value: unknown): boolean {
+  switch (key) {
+    case 'transmitMode':
+      if (typeof value !== 'string' || !MODES.includes(value)) return false
+      updateSettings({ transmitMode: value as DeckMode })
+      return true
+    case 'suppression':
+      if (typeof value !== 'string' || !NOISE.includes(value)) return false
+      updateSettings({ suppression: value as DeckNoise })
+      return true
+    case 'micId':
+      if (typeof value !== 'string' || (value !== '' && !devices.inputs.some((d) => d.id === value))) return false
+      updateSettings({ micId: value })
+      return true
+    case 'outputId':
+      if (typeof value !== 'string' || (value !== '' && !devices.outputs.some((d) => d.id === value))) return false
+      updateSettings({ outputId: value })
+      return true
+    case 'cues':
+      if (typeof value !== 'boolean') return false
+      updateSettings({ cues: value })
+      return true
+    case 'outputVolume':
+      if (typeof value !== 'number' || !Number.isFinite(value)) return false
+      updateSettings({ outputVolume: Math.min(100, Math.max(0, Math.round(value))) })
+      return true
+    default:
+      return false
+  }
+}
+
+// ---- server messages --------------------------------------------------------------------------
+
+function onServerMessage(m: ServerMessage) {
+  switch (m.t) {
+    case 'welcome':
+      // A new socket has no deck: the old token died with the old one.
+      if (deckStore.get().phase !== 'off') deckStore.set({ phase: 'off', token: null, url: null, phones: [] })
+      if (wanted) openDeck()
+      return
+    case 'deck_ready':
+      deckStore.patch({ phase: 'ready', token: m.token, url: deckUrl(sessionStore.get().space, m.token) })
+      return
+    case 'deck_joined': {
+      const phones = [...deckStore.get().phones.filter((p) => p.id !== m.phone), { id: m.phone, at: Date.now() }]
+      deckStore.patch({ phones })
+      sendState(m.phone)
+      sendHistory(m.phone)
+      startLevels()
+      return
+    }
+    case 'deck_left': {
+      const phones = deckStore.get().phones.filter((p) => p.id !== m.phone)
+      deckStore.patch({ phones })
+      if (phones.length === 0) {
+        stopLevels()
+        // Nobody is paired and the tray is gone: do not leave a valid code lying around.
+        if (!wanted) closeDeck()
+      }
+      return
+    }
+    case 'deck_cmd':
+      applyCommand(m.action, m.args)
+      return
+  }
+}
+
+setDeckHandler(onServerMessage)
+
+// ---- keep the phone current -------------------------------------------------------------------------
+
+sessionStore.subscribe(() => {
+  if (sessionStore.get().phase !== 'room' && deckStore.get().phase !== 'off') {
+    // We left the space: the server dropped the token with our socket.
+    deckStore.set({ phase: 'off', token: null, url: null, phones: [] })
+    stopLevels()
+    return
+  }
+  scheduleState()
+})
+settingsStore.subscribe(scheduleState)
+noticeStore.subscribe(scheduleState)
+
+let lastChatId = 0
+chatStore.subscribe(() => {
+  const msgs = chatStore.get().messages
+  const fresh = msgs.filter((x) => x.id > lastChatId)
+  if (msgs.length) lastChatId = Math.max(lastChatId, msgs[msgs.length - 1].id)
+  if (!deckStore.get().phones.length) return
+  if (fresh.length === 0) return
+  // Normally one message; after a reconnect the server repeats history, which `full` replaces on the phone.
+  if (fresh.length === 1 && msgs.length > 1) {
+    sendDeck({ t: 'deck_chat', m: fresh.map(trimChat), full: false })
+  } else sendHistory()
+})
+
+async function readDevices() {
+  try {
+    const list = await navigator.mediaDevices.enumerateDevices()
+    const pick = (kind: MediaDeviceKind) => {
+      const seen = new Set<string>()
+      return list
+        .filter((d) => d.kind === kind && !seen.has(d.deviceId) && seen.add(d.deviceId))
+        .map((d, i) => ({ id: d.deviceId, label: d.label || `${kind === 'audioinput' ? 'Microphone' : 'Speakers'} ${i + 1}` }))
+    }
+    devices = { inputs: pick('audioinput'), outputs: pick('audiooutput') }
+    scheduleState()
+  } catch {
+    // no media devices API: the phone just shows an empty list
+  }
+}
+if (navigator.mediaDevices) {
+  void readDevices()
+  navigator.mediaDevices.addEventListener?.('devicechange', () => void readDevices())
+}
+// Labels appear once the mic is allowed, which happens when joining: read the list again on entering a room.
+let wasInRoom = false
+sessionStore.subscribe(() => {
+  const inRoom = sessionStore.get().phase === 'room'
+  if (inRoom && !wasInRoom) void readDevices()
+  wasInRoom = inRoom
+})

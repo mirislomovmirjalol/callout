@@ -1,0 +1,97 @@
+// What the PC (deck-host.ts) and the phone page (src/deck) say to each other through the server.
+// The server never looks inside any of this.
+import type { ChatMessage } from './protocol'
+
+export interface DeckPerson {
+  id: string
+  name: string
+  /** Index into the teammate colours (modulo). */
+  color: number
+  muted: boolean
+  deafened: boolean
+  ptt: boolean
+  away: boolean
+  me: boolean
+  /** My playback volume for them, percent 0..200. */
+  volume: number
+  /** Muted for me only. */
+  localMuted: boolean
+  /** Round trip to them in ms, when known. */
+  ping: number | null
+}
+
+export interface DeckChannel {
+  id: string
+  name: string
+  people: DeckPerson[]
+}
+
+export interface DeckNotice {
+  id: number
+  kind: string
+  text: string
+  color?: number
+  at: number
+}
+
+export interface DeckDevice {
+  id: string
+  label: string
+}
+
+export type DeckMode = 'voice' | 'ptt' | 'open'
+export type DeckNoise = 'off' | 'browser' | 'rnnoise' | 'gtcrn'
+
+export interface DeckState {
+  v: 1
+  /** Counts up with every snapshot; `deck_levels` carries the one it belongs to. */
+  n: number
+  space: string
+  selfId: string | null
+  name: string
+  channel: string
+  channels: DeckChannel[]
+  muted: boolean
+  deafened: boolean
+  away: boolean
+  mode: DeckMode
+  noise: DeckNoise
+  micId: string
+  outputId: string
+  inputs: DeckDevice[]
+  outputs: DeckDevice[]
+  outputVolume: number
+  cues: boolean
+  /** The PC's connection to the server. */
+  socket: 'connecting' | 'open' | 'reconnecting' | 'closed'
+  ping: number | null
+  sounds: Array<{ id: string; label: string }>
+  notices: DeckNotice[]
+}
+
+/**
+ * `deck_levels.l`: whole numbers 0..100.
+ *   l[0]  my mic level, even while the gate is closed
+ *   l[1]  1 when my gate is open, else 0
+ *   l[2+i] the i-th person of my channel in `DeckState.channels` order (me included), 0 when silent
+ * It is only valid for the snapshot numbered `n`.
+ */
+export type DeckLevels = number[]
+
+export type DeckSettingKey = 'transmitMode' | 'suppression' | 'micId' | 'outputId' | 'cues' | 'outputVolume'
+
+export type DeckCommand =
+  | { action: 'sync' }
+  | { action: 'mute'; args: { on: boolean } }
+  | { action: 'deafen'; args: { on: boolean } }
+  | { action: 'move'; args: { channel: string } }
+  | { action: 'volume'; args: { id: string; percent: number } }
+  | { action: 'local_mute'; args: { id: string; on: boolean } }
+  | { action: 'sound'; args: { sound: string } }
+  | { action: 'chat'; args: { text: string } }
+  | { action: 'setting'; args: { key: DeckSettingKey; value: string | number | boolean } }
+
+/** Phone-side view of the chat: the PC trims long texts to keep frames small. */
+export type DeckChatMessage = ChatMessage
+export const DECK_CHAT_TEXT_MAX = 300
+export const DECK_CHAT_KEEP = 40

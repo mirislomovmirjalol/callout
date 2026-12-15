@@ -28,6 +28,14 @@ type Client struct {
 	info    peerInfo
 	chat    bucket
 	sounds  bucket
+
+	// Phone deck (see deck.go), guarded by hub.mu. A PC has deckToken and phones;
+	// a phone socket has owner and is not a room member.
+	deckToken string
+	phones    []*Client
+	owner     *Client
+	deckCmds  bucket
+	levels    bucket
 }
 
 func (c *Client) enqueue(b []byte) {

@@ -68,6 +68,11 @@ export type ServerMessage =
   | { t: 'sound'; from: string; sound: string }
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' }
+  /** Phone deck, PC side (see deck-host.ts and docs/protocol.md). */
+  | { t: 'deck_ready'; token: string }
+  | { t: 'deck_joined'; phone: string; count: number }
+  | { t: 'deck_left'; phone: string; count: number }
+  | { t: 'deck_cmd'; from: string; action: string; args?: unknown }
 
 export type ClientMessage =
   | {
@@ -88,6 +93,11 @@ export type ClientMessage =
   | { t: 'chat'; text: string }
   | { t: 'sound'; sound: string }
   | { t: 'ping' }
+  | { t: 'deck_open' }
+  | { t: 'deck_close' }
+  | { t: 'deck_state'; s: unknown; to?: string }
+  | { t: 'deck_levels'; l: number[]; n: number }
+  | { t: 'deck_chat'; m: ChatMessage[]; full: boolean; to?: string }
 
 export function parseServerMessage(raw: string): ServerMessage | null {
   try {
