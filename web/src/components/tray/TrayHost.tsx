@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { OPEN, RESIZE, Spring, clamp, lerp, reducedMotion } from '@/lib/spring'
 import type { StepDef } from './step-types'
+import { keyboardInset, visibleHeight } from '@/lib/keyboard'
 import { registerTray, trayState, type CloseOptions, type OpenOptions, type StepName, type StepParams } from './tray-store'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
@@ -107,7 +108,7 @@ export function TrayHost() {
     b.setAttribute('y2', String(lerp(19.5, 15, t)))
   }
 
-  const maxH = () => Math.max(240, window.innerHeight - tbPx() - 24 - 54)
+  const maxH = () => Math.max(240, visibleHeight() - tbPx() - 24 - 54)
   const measure = (key: number) => {
     const pane = panes.current.get(key)
     if (!pane) return 0
@@ -352,7 +353,7 @@ export function TrayHost() {
       bk.set(0)
       paintIcon(0)
       closeBtn.current?.setAttribute('aria-label', 'Close')
-      st.Y0 = e.offsetHeight + tbPx() + 8
+      st.Y0 = e.offsetHeight + tbPx() + 8 + keyboardInset()
       ys.eps = 0.05
       if (st.pop && st.anchor) {
         if (place(st.anchor, h)) {
@@ -367,7 +368,7 @@ export function TrayHost() {
           e.style.top = ''
           e.style.transformOrigin = ''
           hs.set(measure(cur.key))
-          st.Y0 = e.offsetHeight + tbPx() + 8
+          st.Y0 = e.offsetHeight + tbPx() + 8 + keyboardInset()
         }
       }
       if (scrim.current) scrim.current.style.pointerEvents = 'auto'
@@ -424,7 +425,12 @@ export function TrayHost() {
   useEffect(() => {
     const onResize = () => s.current.open && refit()
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    // The keyboard changes the visible height without resizing the window.
+    window.visualViewport?.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('resize', onResize)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

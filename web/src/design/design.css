@@ -205,6 +205,9 @@ body {
 #scrim { position: absolute; inset: 0 -420px 0 -100px; background: var(--scrim); opacity: 0; pointer-events: none; z-index: 30; }
 .tray { position: absolute; left: 50%; bottom: var(--tb); width: 400px; margin-left: -200px; background: var(--tray); border-radius: 32px; z-index: 40; overflow: hidden; box-shadow: var(--tray-shadow), var(--inner); display: none; will-change: transform; max-width: calc(100% - 20px); }
 .tray.show { display: block; }
+/* Phone keyboard: the tray rides above it. `translate` is its own property, so it adds to the open/close transform and stays on the compositor. */
+.tray:not(.pop) { translate: 0 calc(var(--kb, 0px) * -1 + min(var(--kb, 0px), max(0px, env(safe-area-inset-bottom) - 10px))); transition: translate 260ms cubic-bezier(.32,.72,0,1); }
+@media (prefers-reduced-motion: reduce) { .tray:not(.pop) { transition: none; } }
 .tray:focus { outline: none; }
 .t-head { position: relative; height: 54px; }
 .t-title { height: 30px; position: absolute; left: 24px; top: 24px; right: 70px; font-size: 20px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -379,7 +382,7 @@ button.row:disabled { opacity: .5; pointer-events: none; }
 #chat.always .close { display: none; }
 .tray .chat { height: auto; }
 .tray .chat .msgs-wrap { flex: none; }
-.tray .chat .msgs { height: auto; max-height: min(44vh, 380px); padding-left: 0; padding-right: 0; }
+.tray .chat .msgs { height: auto; max-height: max(120px, min(44vh, 380px, calc(var(--vvh, 100dvh) - 230px))); padding-left: 0; padding-right: 0; }
 .tray .chat .chat-form { padding: 8px 0 0; }
 .tray .chat .chat-note { margin-left: 0; margin-right: 0; }
 
