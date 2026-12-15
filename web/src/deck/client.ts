@@ -5,7 +5,12 @@ import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
 
 export type Link = 'connecting' | 'open' | 'reconnecting' | 'gone'
-export type GoneReason = 'pc' | 'invalid' | 'full'
+/**
+ * pc: the PC session ended or lost its connection. invalid: no usable link. expired: the code was used or is too old.
+ * disconnected: the PC pressed Disconnect. full: two phones already. replaced: this phone is open in another tab.
+ * slow: too many tries in this room, wait a little.
+ */
+export type GoneReason = 'pc' | 'invalid' | 'expired' | 'disconnected' | 'full' | 'replaced' | 'slow'
 
 export interface TimelineItem {
   id: string
@@ -42,7 +47,14 @@ export const deck = createStore<DeckView>({
 /** Speaking levels change 15 times a second; they live apart so only the rings re-render. */
 export const levels = createStore<{ l: number[] }>({ l: [] })
 
-let route: { space: string; token: string } | null = null
+/** `code` is the single-use pairing code from the QR link; `token` is what the phone keeps after pairing. */
+interface Route {
+  space: string
+  code?: string
+  token?: string
+}
+
+let route: Route | null = null
 let ws: WebSocket | null = null
 let attempt = 0
 let retry = 0
@@ -53,9 +65,30 @@ let syncTimer = 0
 let chatTabOpen = false
 let seenNotice = 0
 
-export function parseRoute(path = location.pathname): { space: string; token: string } | null {
-  const m = /^\/d\/([a-z0-9-]{1,40})\/([A-Za-z0-9_-]{8,64})\/?$/.exec(path)
-  return m ? { space: m[1], token: m[2] } : null
+const tokenKey = (space: string) => `callout.deck.${space}`
+
+function loadToken(space: string): string | undefined {
+  try {
+    return localStorage.getItem(tokenKey(space)) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+function saveToken(space: string, token: string | null) {
+  try {
+    if (token) localStorage.setItem(tokenKey(space), token)
+    else localStorage.removeItem(tokenKey(space))
+  } catch {
+    // private mode: the phone just has to scan again after a reload
+  }
+}
+
+/** /d/<space>/<code> from the QR, or /d/<space> after pairing (the token is in storage). */
+export function parseRoute(path = location.pathname): Route | null {
+  const m = /^\/d\/([a-z0-9-]{1,40})(?:\/([A-Za-z0-9_-]{6,64}))?\/?$/.exec(path)
+  if (!m) return null
+  return { space: m[1], code: m[2]?.toLowerCase(), token: loadToken(m[1]) }
 }
 
 export function setChatOpen(open: boolean) {
@@ -65,7 +98,7 @@ export function setChatOpen(open: boolean) {
 
 export function connect(r = parseRoute()) {
   route = r
-  if (!route) {
+  if (!route || (!route.code && !route.token)) {
     deck.patch({ link: 'gone', gone: 'invalid' })
     return
   }
@@ -76,7 +109,9 @@ function open() {
   if (!route) return
   window.clearTimeout(retry)
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  const sock = new WebSocket(`${scheme}://${location.host}/ws?space=${encodeURIComponent(route.space)}&deck=${encodeURIComponent(route.token)}`)
+  // A code is single use: once the server answered with a token it is never sent again.
+  const cred = route.code ? `pair=${encodeURIComponent(route.code)}` : `deck=${encodeURIComponent(route.token ?? '')}`
+  const sock = new WebSocket(`${scheme}://${location.host}/ws?space=${encodeURIComponent(route.space)}&${cred}`)
   ws = sock
   deck.patch({ link: attempt === 0 ? 'connecting' : 'reconnecting' })
   sock.onopen = () => {
@@ -137,6 +172,12 @@ function onMessage(raw: string, sock: WebSocket) {
       return
     case 'deck_hello':
       attempt = 0
+      if (route && typeof m.token === 'string') {
+        // Paired: keep the token, drop the used code from memory and from the address bar.
+        saveToken(route.space, m.token)
+        route = { space: route.space, token: m.token }
+        history.replaceState(null, '', `/d/${route.space}`)
+      }
       deck.patch({ link: 'open', gone: null })
       window.clearTimeout(syncTimer)
       // The PC answers our arrival by itself; ask again if it stays quiet.
@@ -163,11 +204,26 @@ function onMessage(raw: string, sock: WebSocket) {
       return
     }
     case 'deck_bye':
-      gone('pc')
+      if (m.reason === 'disconnected') {
+        if (route) saveToken(route.space, null)
+        gone('disconnected')
+      } else if (m.reason === 'replaced') gone('replaced')
+      else gone('pc')
       return
     case 'error':
-      if (m.code === 'deck_invalid') gone('invalid')
-      else if (m.code === 'deck_full') gone('full')
+      if (m.code === 'deck_expired') {
+        // A used or old code: a phone that already paired can still come back with its token.
+        if (route?.code && route.token) {
+          route = { space: route.space, token: route.token }
+          history.replaceState(null, '', `/d/${route.space}`)
+          ws?.close()
+        } else gone('expired')
+      } else if (m.code === 'deck_invalid') {
+        const wasPaired = !!route?.token
+        if (route) saveToken(route.space, null)
+        gone(wasPaired ? 'pc' : 'invalid')
+      } else if (m.code === 'deck_full') gone('full')
+      else if (m.code === 'slow_down' && deck.get().link !== 'open') gone('slow')
       return
   }
   void sock

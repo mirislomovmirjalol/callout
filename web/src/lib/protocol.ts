@@ -69,7 +69,7 @@ export type ServerMessage =
   | { t: 'error'; code: ErrorCode }
   | { t: 'pong' }
   /** Phone deck, PC side (see deck-host.ts and docs/protocol.md). */
-  | { t: 'deck_ready'; token: string }
+  | { t: 'deck_ready'; code: string; ttl: number }
   | { t: 'deck_joined'; phone: string; count: number }
   | { t: 'deck_left'; phone: string; count: number }
   | { t: 'deck_cmd'; from: string; action: string; args?: unknown }

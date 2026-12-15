@@ -21,9 +21,9 @@ const OUTLINE: Record<string, ReactNode> = {
   wifioff: <path d="M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9.2 16a4.3 4.3 0 0 1 5.6 0M4 4l16 16" />,
 }
 
-export function Icon({ name, size = 20, sw = 1.75 }: { name: keyof typeof OUTLINE; size?: number; sw?: number }) {
+export function Icon({ name, size = 20, sw = 1.75, className }: { name: keyof typeof OUTLINE; size?: number; sw?: number; className?: string }) {
   return (
-    <svg className="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className={className ? `ic ${className}` : 'ic'} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {OUTLINE[name]}
     </svg>
   )

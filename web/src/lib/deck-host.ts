@@ -1,6 +1,6 @@
 // The PC end of the phone deck. It turns the stores into snapshots for the phone, and turns the phone's
 // commands into calls of the same functions the UI uses (mute, deafen, move, volume, sound, chat, settings).
-// The server only relays; the token lives with this socket (see docs/protocol.md).
+// The server only relays; pairing codes and phone tokens live with this socket (see docs/protocol.md).
 import { chatStore } from './chat'
 import {
   DECK_CHAT_KEEP,
@@ -36,15 +36,20 @@ export interface DeckPhone {
 }
 
 export interface DeckHostState {
-  /** off: nothing issued. opening: asked, no token yet. ready: a token is valid on the server. */
+  /** off: nothing asked for. opening: asked, no code yet. ready: the server holds this deck for us. */
   phase: 'off' | 'opening' | 'ready'
-  token: string | null
-  /** What the QR code holds. */
+  /** The single-use pairing code in the QR. Null once a phone used it or it ran out. */
+  code: string | null
+  /** What the QR holds. */
   url: string | null
+  /** When the code stops working (this PC's clock). */
+  expiresAt: number
+  /** Phones connected right now. */
   phones: DeckPhone[]
 }
 
-export const deckStore = createStore<DeckHostState>({ phase: 'off', token: null, url: null, phones: [] })
+const IDLE: DeckHostState = { phase: 'off', code: null, url: null, expiresAt: 0, phones: [] }
+export const deckStore = createStore<DeckHostState>(IDLE)
 
 export const useDeck = () => useStore(deckStore, (s) => s)
 
@@ -62,33 +67,41 @@ let levelsTimer = 0
 let lastLevelsZero = false
 let devices: { inputs: DeckDevice[]; outputs: DeckDevice[] } = { inputs: [], outputs: [] }
 
-export function deckUrl(space: string, token: string): string {
-  return `${location.origin}/d/${encodeURIComponent(space)}/${token}`
+export function deckUrl(space: string, code: string): string {
+  return `${location.origin}/d/${encodeURIComponent(space)}/${code}`
 }
 
 // ---- opening and closing ----------------------------------------------------------------
 
-/** Ask the server for a pairing token. The tray keeps this on while it is on screen. */
+/** Ask for a pairing code unless the one we have is still good for a while. The pair panel calls this while it is on screen. */
 export function openDeck(): void {
   wanted = true
-  if (deckStore.get().phase === 'ready') return
+  const d = deckStore.get()
+  if (d.code && d.expiresAt - Date.now() > 10_000) return
+  requestCode()
+}
+
+/** A fresh code now, whatever we have. An older unused code stops working. */
+export function refreshCode(): void {
+  wanted = true
+  requestCode()
+}
+
+function requestCode() {
   if (sessionStore.get().phase !== 'room') return
-  if (sendDeck({ t: 'deck_open' })) deckStore.patch({ phase: 'opening' })
+  if (sendDeck({ t: 'deck_open' })) deckStore.patch({ phase: deckStore.get().phase === 'off' ? 'opening' : deckStore.get().phase })
 }
 
-/** Revoke the token and drop every phone. */
-export function closeDeck(): void {
+/** The pair panel went away. Phones stay paired; an unused code dies by itself after two minutes. */
+export function releaseDeck(): void {
   wanted = false
-  if (deckStore.get().phase !== 'off') sendDeck({ t: 'deck_close' })
-  deckStore.set({ phase: 'off', token: null, url: null, phones: [] })
-  stopLevels()
 }
 
-/** Disconnect phones for good: the old code stops working and a fresh one is issued. */
+/** Disconnect every phone for good: their tokens stop working, and a fresh code is issued if the panel is open. */
 export function disconnectPhones(): void {
   if (sessionStore.get().phase !== 'room') return
   sendDeck({ t: 'deck_close' })
-  deckStore.set({ phase: 'opening', token: null, url: null, phones: [] })
+  deckStore.set({ ...IDLE, phase: 'opening' })
   stopLevels()
   sendDeck({ t: 'deck_open' })
 }
@@ -316,15 +329,17 @@ function onServerMessage(m: ServerMessage) {
   switch (m.t) {
     case 'welcome':
       // A new socket has no deck: the old token died with the old one.
-      if (deckStore.get().phase !== 'off') deckStore.set({ phase: 'off', token: null, url: null, phones: [] })
-      if (wanted) openDeck()
+      if (deckStore.get().phase !== 'off') deckStore.set(IDLE)
+      stopLevels()
+      if (wanted) requestCode()
       return
     case 'deck_ready':
-      deckStore.patch({ phase: 'ready', token: m.token, url: deckUrl(sessionStore.get().space, m.token) })
+      deckStore.patch({ phase: 'ready', code: m.code, url: deckUrl(sessionStore.get().space, m.code), expiresAt: Date.now() + m.ttl * 1000 })
       return
     case 'deck_joined': {
       const phones = [...deckStore.get().phones.filter((p) => p.id !== m.phone), { id: m.phone, at: Date.now() }]
-      deckStore.patch({ phones })
+      // The code was used up by this phone.
+      deckStore.patch({ phones, phase: 'ready', code: null, url: null })
       sendState(m.phone)
       sendHistory(m.phone)
       startLevels()
@@ -333,11 +348,7 @@ function onServerMessage(m: ServerMessage) {
     case 'deck_left': {
       const phones = deckStore.get().phones.filter((p) => p.id !== m.phone)
       deckStore.patch({ phones })
-      if (phones.length === 0) {
-        stopLevels()
-        // Nobody is paired and the tray is gone: do not leave a valid code lying around.
-        if (!wanted) closeDeck()
-      }
+      if (phones.length === 0) stopLevels()
       return
     }
     case 'deck_cmd':
@@ -353,7 +364,7 @@ setDeckHandler(onServerMessage)
 sessionStore.subscribe(() => {
   if (sessionStore.get().phase !== 'room' && deckStore.get().phase !== 'off') {
     // We left the space: the server dropped the token with our socket.
-    deckStore.set({ phase: 'off', token: null, url: null, phones: [] })
+    deckStore.set(IDLE)
     stopLevels()
     return
   }

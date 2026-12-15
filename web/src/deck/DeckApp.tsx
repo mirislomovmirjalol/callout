@@ -1,0 +1,153 @@
+// The phone page: five tabs over one connection to the PC. It carries no audio and never touches the voice path:
+// every control is a command to the PC, and everything shown is the PC's own state coming back.
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { AlertsPanel } from './AlertsPanel'
+import { useAlerts } from './alerts'
+import { AudioPanel } from './AudioPanel'
+import { ChatPanel } from './ChatPanel'
+import { connect, deck, reconnectIfStale, retryNow, type GoneReason } from './client'
+import { Filled, Icon } from './icons'
+import { RoomPanel } from './RoomPanel'
+import { SoundsPanel } from './SoundsPanel'
+import { keepAwake } from './wake'
+import { useStore } from '@/lib/store'
+
+const TABS = [
+  { id: 'room', label: 'Room', icon: 'room' },
+  { id: 'chat', label: 'Chat', icon: 'chat' },
+  { id: 'sounds', label: 'Sounds', icon: 'sounds' },
+  { id: 'audio', label: 'Audio', icon: 'audio' },
+  { id: 'alerts', label: 'Alerts', icon: 'alerts' },
+] as const
+type Tab = (typeof TABS)[number]['id']
+
+const GONE: Record<GoneReason, { title: string; text: string; retry?: string }> = {
+  pc: { title: 'Your PC went away', text: 'Callout on the PC was closed or lost its connection. Open it again and scan the new code.', retry: 'Try again' },
+  invalid: { title: 'This link does not work', text: 'On the PC, open the phone panel in Callout and scan its code with the camera.' },
+  expired: { title: 'This code has expired', text: 'A code works once and for two minutes. On the PC, open the phone panel and scan the new one.' },
+  disconnected: { title: 'Disconnected by the PC', text: 'To connect again, open the phone panel on the PC and scan its code.' },
+  full: { title: 'This PC has two phones already', text: 'Disconnect one from the phone panel on the PC, then scan the code again.' },
+  replaced: { title: 'Open on another page', text: 'This phone opened the deck somewhere else. Use this page instead?', retry: 'Use this page' },
+  slow: { title: 'Too many tries', text: 'Wait a moment, then try again.', retry: 'Try again' },
+}
+
+function Gone({ reason }: { reason: GoneReason }) {
+  const g = GONE[reason]
+  return (
+    <div className="gone" role="alert">
+      <div className="gi">
+        <Icon name={reason === 'pc' ? 'wifioff' : 'phone'} size={36} />
+      </div>
+      <h1 className="h2">{g.title}</h1>
+      <p className="note">{g.text}</p>
+      {g.retry && (
+        <button type="button" className="pbtn" onClick={retryNow}>
+          {g.retry}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The on-screen keyboard shrinks the visual viewport: the page follows it and the tab bar steps aside. */
+function useViewport(): boolean {
+  const [kb, setKb] = useState(false)
+  useLayoutEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const root = document.documentElement
+    const on = () => {
+      root.style.setProperty('--vvh', `${vv.height}px`)
+      root.style.setProperty('--vvt', `${vv.offsetTop}px`)
+      setKb(window.innerHeight - vv.height > 140 && matchMedia('(orientation: portrait)').matches)
+    }
+    on()
+    vv.addEventListener('resize', on)
+    vv.addEventListener('scroll', on)
+    return () => {
+      vv.removeEventListener('resize', on)
+      vv.removeEventListener('scroll', on)
+    }
+  }, [])
+  return kb
+}
+
+export function DeckApp() {
+  const link = useStore(deck, (s) => s.link)
+  const gone = useStore(deck, (s) => s.gone)
+  const state = useStore(deck, (s) => s.state)
+  const unread = useStore(deck, (s) => s.unread)
+  const [tab, setTab] = useState<Tab>('room')
+  const kb = useViewport()
+  const alerts = useAlerts()
+  const [seen, setSeen] = useState(() => Date.now())
+
+  useEffect(() => {
+    connect()
+    keepAwake(true)
+    const wakeUp = () => document.visibilityState === 'visible' && reconnectIfStale()
+    document.addEventListener('visibilitychange', wakeUp)
+    window.addEventListener('online', wakeUp)
+    window.addEventListener('pageshow', wakeUp)
+    return () => {
+      document.removeEventListener('visibilitychange', wakeUp)
+      window.removeEventListener('online', wakeUp)
+      window.removeEventListener('pageshow', wakeUp)
+    }
+  }, [])
+  useEffect(() => keepAwake(!gone), [gone])
+
+  const pick = (next: Tab) => {
+    // Alerts count as read while that tab is open and when it is left.
+    if (next === 'alerts' || tab === 'alerts') setSeen(Date.now())
+    setTab(next)
+  }
+  const newAlerts = tab === 'alerts' ? 0 : alerts.filter((a) => a.at > seen).length
+
+  const idx = TABS.findIndex((t) => t.id === tab)
+  const pcDown = state && state.socket !== 'open'
+  const banner = gone ? null : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
+
+  return (
+    <div id="deck" className={kb ? 'kb' : undefined}>
+      <div className={`banner${banner ? ' show' : ''}`} role="status" aria-live="polite">
+        <Icon name="wifioff" size={16} />
+        {banner}
+      </div>
+
+      {link === 'connecting' && !state && !gone && <div className="loading">Connecting to your PC…</div>}
+
+      <section className={`panel${tab === 'room' ? ' enter' : ''}`} hidden={tab !== 'room'} aria-label="Room">
+        <RoomPanel />
+      </section>
+      <section className={`panel${tab === 'chat' ? ' enter' : ''}`} hidden={tab !== 'chat'} aria-label="Chat">
+        <ChatPanel active={tab === 'chat'} />
+      </section>
+      <section className={`panel${tab === 'sounds' ? ' enter' : ''}`} hidden={tab !== 'sounds'} aria-label="Sounds">
+        <SoundsPanel />
+      </section>
+      <section className={`panel${tab === 'audio' ? ' enter' : ''}`} hidden={tab !== 'audio'} aria-label="Audio">
+        <AudioPanel />
+      </section>
+      <section className={`panel${tab === 'alerts' ? ' enter' : ''}`} hidden={tab !== 'alerts'} aria-label="Alerts">
+        <AlertsPanel />
+      </section>
+
+      <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx } as React.CSSProperties}>
+        <span className="pillbg" aria-hidden="true" />
+        {TABS.map((t) => {
+          const count = t.id === 'chat' ? unread : t.id === 'alerts' ? newAlerts : 0
+          return (
+            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} className="tab" aria-selected={tab === t.id} onClick={() => pick(t.id)}>
+              <Filled name={t.icon} size={24} />
+              {t.label}
+              {count > 0 && <span className="cnt">{count > 9 ? '9+' : count}</span>}
+            </button>
+          )
+        })}
+      </nav>
+
+      {gone && <Gone reason={gone} />}
+    </div>
+  )
+}

@@ -1,7 +1,8 @@
 import { chatStore } from './chat'
-import { closeDeck, deckStore, openDeck } from './deck-host'
+import { deckStore, disconnectPhones, openDeck } from './deck-host'
 import type { ChatMessage } from './protocol'
 import { moveToChannel, sessionStore } from './session'
+import { settingsStore } from './settings'
 import { soundLog, type SoundEvent } from './soundboard'
 import type { LinkType } from './stats'
 
@@ -47,6 +48,8 @@ declare global {
         open(): void
         close(): void
         state(): ReturnType<typeof deckStore.get>
+        /** My own mute and deafen, as the PC session has them. */
+        me(): { muted: boolean; deafened: boolean; volume: number }
         /** Show the pairing tray (src/deck/PairTray.tsx). */
         tray(): Promise<void>
       }
@@ -81,8 +84,9 @@ window.__callout = {
   sounds: () => soundLog.slice(),
   deck: {
     open: openDeck,
-    close: closeDeck,
+    close: disconnectPhones,
     state: () => deckStore.get(),
+    me: () => ({ muted: sessionStore.get().muted, deafened: sessionStore.get().deafened, volume: settingsStore.get().outputVolume }),
     tray: () => import('../deck/PairTray').then((m) => m.openPairTray()),
   },
 }
