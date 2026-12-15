@@ -131,6 +131,9 @@ export function loadAccount(force = false): Promise<void> {
       return
     }
     await refreshMe()
+    // No way to sign in and nobody signed in: the account controls would lead nowhere, so they stay hidden.
+    const { providers, user } = accountStore.get()
+    if (!user && !(providers.google || providers.telegram || providers.test)) accountStore.patch({ available: false })
     accountStore.patch({ loaded: true })
   })()
   return loading

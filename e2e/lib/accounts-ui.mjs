@@ -91,6 +91,7 @@ export async function accountsUi({ BASE, IPHONE, CLUB }) {
     await homeBtn(pc, 'Sign in').click();
     const num = (await pc.page.getByTestId('match').textContent({ timeout: 8000 })) ?? '';
     const code = (await pc.page.locator('p[data-code]').getAttribute('data-code', { timeout: 8000 })) ?? '';
+    await pc.page.locator('.qrsign svg').waitFor({ timeout: 8000 });
     check('UI: the PC tray shows a QR and a 2-digit number', /^\d\d$/.test(num) && code.length === 43 && (await pc.page.locator('.qrsign svg').count()) === 1, `${num} ${code}`);
     await shot(pc, 'pc-qr');
     await ana.page.goto(`${BASE}/q/${code}`, { waitUntil: 'domcontentloaded' });
