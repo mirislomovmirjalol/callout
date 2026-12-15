@@ -65,6 +65,8 @@ pub struct TextInput {
     last_bounds: Option<Bounds<Pixels>>,
     selecting: bool,
     scroll_x: Pixels,
+    /// Height and corner radius: a 52px tile field, or a 48px pill for chat.
+    shape: (f32, f32),
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -86,7 +88,14 @@ impl TextInput {
             last_bounds: None,
             selecting: false,
             scroll_x: px(0.),
+            shape: (52.0, 18.0),
         }
+    }
+
+    /// A 48px full pill, for the chat message field.
+    pub fn pill(mut self) -> Self {
+        self.shape = (48.0, 24.0);
+        self
     }
 
     pub fn masked(mut self) -> Self {
@@ -482,7 +491,7 @@ impl gpui::Element for TextElement {
         let cursor = input.to_display(input.cursor_offset());
         let style = window.text_style();
         let (shown, color) = if display.is_empty() {
-            (input.placeholder.to_string(), pal.muted)
+            (input.placeholder.to_string(), pal.text2)
         } else {
             (display, style.color)
         };
@@ -565,8 +574,6 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pal = cx.global::<Palette>().clone();
         let focused = self.focus_handle.is_focused(window);
-        let mut ring = pal.text;
-        ring.a = 0.55;
         div()
             .key_context("TextInput")
             .track_focus(&self.focus_handle)
@@ -590,18 +597,19 @@ impl Render for TextInput {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .h(px(crate::theme::INPUT_H))
+            .h(px(self.shape.0))
             .w_full()
-            .px(px(12.))
+            .px(px(16.))
             .flex()
             .items_center()
-            .rounded(px(pal.r_control))
-            .bg(pal.raised)
-            .border_1()
-            .border_color(if focused { ring } else { pal.border })
+            .rounded(px(self.shape.1))
+            .bg(pal.tile)
+            .border_2()
+            .border_color(if focused { pal.text } else { gpui::transparent_black() })
             .text_color(pal.text)
-            .text_size(px(15.))
-            .line_height(px(20.))
+            .text_size(px(16.))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .line_height(px(22.))
             .overflow_hidden()
             .child(div().w_full().overflow_hidden().child(TextElement { input: cx.entity() }))
     }

@@ -20,7 +20,7 @@ export const EASE_OUT = [0.23, 1, 0.32, 1] as const
 export const enter: Transition = { duration: 0.24, ease: EASE_OUT }
 export const exit: Transition = { duration: 0.14, ease: EASE_OUT }
 /** Rows moving to make room: settles fast, never bounces. */
-export const move: Transition = { type: 'spring', duration: 0.38, bounce: 0.08 }
+export const move: Transition = { type: 'spring', stiffness: 380, damping: 39, mass: 1 }
 /** Small state swaps (icons, chips). */
 export const snap: Transition = { type: 'spring', duration: 0.18, bounce: 0 }
 

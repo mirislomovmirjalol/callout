@@ -1,0 +1,40 @@
+// Until accounts exist, a room's colour and glyph come from its name and a person's glyph from theirs.
+// Same name, same look, on every device. A person's colour is not derived here: the server hands it out.
+
+export const OBJECT_COLORS = ['blue', 'green', 'orange', 'red', 'violet', 'teal', 'pink', 'gold', 'graphite'] as const
+export type ObjectColor = (typeof OBJECT_COLORS)[number]
+
+export const GLYPHS = ['bolt', 'moon', 'flame', 'leaf', 'star', 'crown', 'ghost', 'wave'] as const
+export type GlyphName = (typeof GLYPHS)[number]
+
+/** FNV-1a, 32 bit. */
+function hash(text: string, seed = 0x811c9dc5): number {
+  let h = seed >>> 0
+  for (const ch of text.toLowerCase()) {
+    h ^= ch.codePointAt(0) ?? 0
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h >>> 0
+}
+
+export interface RoomLook {
+  color: ObjectColor
+  glyph: GlyphName
+}
+
+export function roomLook(space: string): RoomLook {
+  return {
+    color: OBJECT_COLORS[hash(space) % OBJECT_COLORS.length],
+    glyph: GLYPHS[hash(space, 0x9e3779b1) % GLYPHS.length],
+  }
+}
+
+export const personGlyph = (name: string): GlyphName => GLYPHS[hash(name.trim(), 0x2545f491) % GLYPHS.length]
+
+export const colorVar = (color: ObjectColor) => `var(--c-${color})`
+
+/** "evening-squad" to "Evening squad". The space name is a slug, the card shows it as a title. */
+export function spaceTitle(space: string): string {
+  const words = space.replace(/-+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : space
+}
