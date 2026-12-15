@@ -100,7 +100,7 @@ try {
   const tray = pc.page.getByRole('dialog', { name: 'Phone' });
   await tray.waitFor();
   const url = await until(() => pc.page.evaluate(() => window.__callout.deck.state().url));
-  check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).isVisible()), url);
+  check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false)), url);
   await shot(pc.page, 'pc-pair-qr');
   const code1 = url.split('/').pop();
 
