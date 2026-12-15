@@ -134,7 +134,8 @@ impl Clock {
         if gap > Duration::from_millis(100) {
             1.0 / 60.0
         } else {
-            gap.as_secs_f32().min(1.0 / 30.0)
+            // the real elapsed time: the solver is analytic, so a long frame is stepped exactly, not slowed down
+            gap.as_secs_f32()
         }
     }
 }
@@ -238,6 +239,16 @@ mod tests {
         assert_eq!((s.x, s.v), (x, v));
         s.step(1.0 / 60.0);
         assert!(s.x > x, "still carries on upward for a moment before turning back");
+    }
+
+    #[test]
+    fn slow_frames_are_not_slowed_down() {
+        let mut c = Clock::default();
+        let t0 = Instant::now();
+        c.dt(t0);
+        let dt = c.dt(t0 + Duration::from_millis(45));
+        assert!((dt - 0.045).abs() < 1e-4, "{dt}");
+        assert!((c.dt(t0 + Duration::from_millis(900)) - 1.0 / 60.0).abs() < 1e-6, "an idle gap is one normal frame");
     }
 
     #[test]
