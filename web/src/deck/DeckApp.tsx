@@ -1,26 +1,13 @@
-// The phone page: five tabs over one connection to the PC. It carries no audio and never touches the voice path:
+// The phone page: one screen over one connection to the PC. It carries no audio and never touches the voice path:
 // every control is a command to the PC, and everything shown is the PC's own state coming back.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertsPanel } from './AlertsPanel'
 import { useAlerts } from './alerts'
-import { AudioPanel } from './AudioPanel'
-import { ChatPanel } from './ChatPanel'
-import { connect, deck, reconnectIfStale, retryNow, type GoneReason } from './client'
-import { Filled, Icon } from './icons'
+import { connect, deck, reconnectIfStale, retryNow, type GoneReason, type TimelineItem } from './client'
+import { Filled, Glyph, Icon } from './icons'
 import { RoomPanel } from './RoomPanel'
-import { SoundsPanel } from './SoundsPanel'
+import { colorOf } from './util'
 import { keepAwake } from './wake'
-import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
-
-const TABS = [
-  { id: 'room', label: 'Room', icon: 'room' },
-  { id: 'chat', label: 'Chat', icon: 'chat' },
-  { id: 'sounds', label: 'Sounds', icon: 'sounds' },
-  { id: 'audio', label: 'Audio', icon: 'audio' },
-  { id: 'alerts', label: 'Alerts', icon: 'alerts' },
-] as const
-type Tab = (typeof TABS)[number]['id']
 
 const GONE: Record<GoneReason, { title: string; text: string; retry?: string }> = {
   pc: { title: 'Your PC went away', text: 'Callout on the PC was closed or lost its connection. Open it again and scan the new code.', retry: 'Try again' },
@@ -50,9 +37,8 @@ function Gone({ reason }: { reason: GoneReason }) {
   )
 }
 
-/** The on-screen keyboard shrinks the visual viewport: the page follows it and the tab bar steps aside. */
-function useViewport(): boolean {
-  const [kb, setKb] = useState(false)
+/** The on-screen keyboard shrinks the visual viewport: the page follows it. */
+function useViewport() {
   useLayoutEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
@@ -60,7 +46,6 @@ function useViewport(): boolean {
     const on = () => {
       root.style.setProperty('--vvh', `${vv.height}px`)
       root.style.setProperty('--vvt', `${vv.offsetTop}px`)
-      setKb(window.innerHeight - vv.height > 140 && matchMedia('(orientation: portrait)').matches)
     }
     on()
     vv.addEventListener('resize', on)
@@ -70,7 +55,34 @@ function useViewport(): boolean {
       vv.removeEventListener('scroll', on)
     }
   }, [])
-  return kb
+}
+
+/** The newest alert for a few seconds, at the top, then it fades. Whatever was already there when the page opened stays quiet. */
+function Toasts() {
+  const items = useAlerts()
+  const [shown, setShown] = useState<{ item: TimelineItem; out: boolean } | null>(null)
+  const last = useRef(items[0]?.id ?? null)
+  const timers = useRef<number[]>([])
+  const top = items[0]
+  useEffect(() => {
+    if (!top || top.id === last.current) return
+    last.current = top.id
+    timers.current.forEach(clearTimeout)
+    setShown({ item: top, out: false })
+    timers.current = [window.setTimeout(() => setShown((s) => s && { ...s, out: true }), 3200), window.setTimeout(() => setShown(null), 3450)]
+  }, [top])
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  if (!shown) return null
+  const { item } = shown
+  const c = item.color !== undefined ? colorOf(item.color) : undefined
+  return (
+    <div className={`toast${shown.out ? ' out' : ''}`} role="status" aria-live="polite">
+      <span className={`td${item.kind === 'error' ? ' bad' : ''}`} style={c ? ({ ['--c' as string]: c } as React.CSSProperties) : undefined} aria-hidden="true">
+        {item.kind === 'error' ? <Filled name="warn" size={16} /> : item.kind === 'mute' ? <Filled name={/ un(muted|deafened)$/.test(item.text) ? 'mic' : 'micoff'} size={16} /> : item.kind === 'chat' ? <Filled name="chat" size={16} /> : item.kind === 'sound' ? <Filled name="sounds" size={16} /> : item.color !== undefined ? <Glyph index={item.color} size={16} /> : <Filled name={item.kind === 'connection' ? 'plug' : 'info'} size={16} />}
+      </span>
+      <span>{item.text}</span>
+    </div>
+  )
 }
 
 export function DeckApp() {
@@ -78,15 +90,7 @@ export function DeckApp() {
   const gone = useStore(deck, (s) => s.gone)
   const state = useStore(deck, (s) => s.state)
   const pcLost = useStore(deck, (s) => s.pcLost)
-  const unread = useStore(deck, (s) => s.unread)
-  const [tab, setTab] = useState<Tab>('room')
-  // The tab that is sliding out and the way the content moves (+1: the new tab is to the right).
-  const [leaving, setLeaving] = useState<Tab | null>(null)
-  const [dir, setDir] = useState(0)
-  const leaveTimer = useRef(0)
-  const kb = useViewport()
-  const alerts = useAlerts()
-  const [seen, setSeen] = useState(() => Date.now())
+  useViewport()
 
   useEffect(() => {
     connect()
@@ -103,61 +107,19 @@ export function DeckApp() {
   }, [])
   useEffect(() => keepAwake(!gone), [gone])
 
-  const pick = (next: Tab) => {
-    // Alerts count as read while that tab is open and when it is left.
-    if (next === 'alerts' || tab === 'alerts') setSeen(Date.now())
-    if (next === tab) return
-    select()
-    setDir(Math.sign(TABS.findIndex((t) => t.id === next) - TABS.findIndex((t) => t.id === tab)))
-    setLeaving(tab)
-    window.clearTimeout(leaveTimer.current)
-    leaveTimer.current = window.setTimeout(() => setLeaving(null), 200)
-    setTab(next)
-  }
-  const newAlerts = tab === 'alerts' ? 0 : alerts.filter((a) => a.at > seen).length
-
-  const idx = TABS.findIndex((t) => t.id === tab)
   const pcDown = state && state.socket !== 'open'
   const banner = gone ? null : pcLost ? 'Waiting for your PC…' : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
 
   return (
-    <div id="deck" className={kb ? 'kb' : undefined} style={{ ['--dx' as string]: `${dir * 28}px` }}>
+    <div id="deck">
       <div className={`banner${banner ? ' show' : ''}`} role="status" aria-live="polite">
         <Icon name="wifioff" size={16} />
         {banner}
       </div>
 
       {link === 'connecting' && !state && !gone && <div className="loading">Connecting to your PC…</div>}
-
-      <section className={`panel${tab === 'room' ? ' enter' : leaving === 'room' ? ' leave' : ''}`} hidden={tab !== 'room' && leaving !== 'room'} inert={tab !== 'room' || undefined} aria-label="Room">
-        <RoomPanel />
-      </section>
-      <section className={`panel${tab === 'chat' ? ' enter' : leaving === 'chat' ? ' leave' : ''}`} hidden={tab !== 'chat' && leaving !== 'chat'} inert={tab !== 'chat' || undefined} aria-label="Chat">
-        <ChatPanel active={tab === 'chat'} />
-      </section>
-      <section className={`panel${tab === 'sounds' ? ' enter' : leaving === 'sounds' ? ' leave' : ''}`} hidden={tab !== 'sounds' && leaving !== 'sounds'} inert={tab !== 'sounds' || undefined} aria-label="Sounds">
-        <SoundsPanel />
-      </section>
-      <section className={`panel${tab === 'audio' ? ' enter' : leaving === 'audio' ? ' leave' : ''}`} hidden={tab !== 'audio' && leaving !== 'audio'} inert={tab !== 'audio' || undefined} aria-label="Audio">
-        <AudioPanel />
-      </section>
-      <section className={`panel${tab === 'alerts' ? ' enter' : leaving === 'alerts' ? ' leave' : ''}`} hidden={tab !== 'alerts' && leaving !== 'alerts'} inert={tab !== 'alerts' || undefined} aria-label="Alerts">
-        <AlertsPanel />
-      </section>
-
-      <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx } as React.CSSProperties}>
-        <span className="pillbg" aria-hidden="true" />
-        {TABS.map((t) => {
-          const count = t.id === 'chat' ? unread : t.id === 'alerts' ? newAlerts : 0
-          return (
-            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} className="tab" aria-selected={tab === t.id} onClick={() => pick(t.id)}>
-              <Filled name={t.icon} size={24} />
-              {t.label}
-              {count > 0 && <span className="cnt">{count > 9 ? '9+' : count}</span>}
-            </button>
-          )
-        })}
-      </nav>
+      {state && <RoomPanel />}
+      {state && !gone && <Toasts />}
 
       {gone && <Gone reason={gone} />}
     </div>
