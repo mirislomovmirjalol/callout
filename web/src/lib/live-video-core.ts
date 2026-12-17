@@ -10,8 +10,8 @@ export const LOW_CODECS = ['avc1.42001f', 'avc1.42001e', 'avc1.4d001f', 'avc1.4d
 export const LOW_RING_SECONDS = 12
 /** The phone keeps this much. */
 export const PHONE_RING_SECONDS = 10
-/** Fallback clip pushed through the relay: the last 7 s and 0.3 s after the death. */
-export const LOW_CLIP = { seconds: 7, after: 0.3 } as const
+/** Fallback clip pushed through the relay: 5 s before the death and 2 s after. */
+export const LOW_CLIP = { seconds: 7, after: 2 } as const
 /** The phone's own clip: the last 8 s and 0.5 s after it heard of the death. */
 export const PHONE_CLIP = { seconds: 8, afterMs: 500 } as const
 /** A deck tab of this browser gets the stream on this BroadcastChannel. */

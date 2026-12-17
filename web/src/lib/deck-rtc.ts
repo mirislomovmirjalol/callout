@@ -3,7 +3,7 @@
 // this browser get the same stream over a BroadcastChannel instead. Nothing flows unless the deck says it is watching
 // (visible, recording on) and the game is live, so a phone in a pocket costs no data.
 import { isLocalId } from './deck-local-core'
-import { gameStore } from './game'
+import { gameStore, onGame } from './game'
 import {
   LIVE_CHANNEL,
   MAX_CHUNK_BYTES,
@@ -14,7 +14,7 @@ import {
   packChunk,
   type LiveChunk,
 } from './live-video-core'
-import { lowBacklog, lowConfig, onLowVideo, recorderStore, type LowEvent } from './recorder'
+import { lowBacklog, lowConfig, lowTsAt, onLowVideo, recorderStore, type LowEvent } from './recorder'
 import { roomIceServers } from './session'
 
 type Send = (to: string, msg: Record<string, unknown>) => boolean
@@ -131,7 +131,8 @@ async function offer(id: string) {
     return
   }
   // Ordered, a few retries: a frame lost for good shows as a gap, which the phone skips to the next keyframe.
-  const dc = pc.createDataChannel('v', { ordered: true, maxRetransmits: 3 })
+  // Reliable: a lost frame would break the picture until the next keyframe; 75 KB/s is easy on Wi-Fi.
+  const dc = pc.createDataChannel('v', { ordered: true })
   dc.binaryType = 'arraybuffer'
   const l: Link = { pc, dc, wantUntil: 0, needKey: true }
   links.set(id, l)
@@ -228,3 +229,20 @@ function onLow(e: LowEvent) {
   } else if (!live) localNeedKey = true
   else postLocal(e.chunk)
 }
+
+// The exact moment I died, on the small stream's own timeline: the phone cuts its clip around it, not around the
+// moment it heard of the death (which can be a second or two later).
+onGame((ev) => {
+  if (ev.ev !== 'death') return
+  const ts = lowTsAt(ev.localAt ?? Date.now())
+  if (ts === null) return
+  const msg = JSON.stringify({ t: 'death', ts })
+  for (const l of links.values()) {
+    try {
+      if (l.dc.readyState === 'open') l.dc.send(msg)
+    } catch {
+      // the link is going away
+    }
+  }
+  ch?.postMessage({ k: 'death', ts })
+})

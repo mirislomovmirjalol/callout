@@ -64,15 +64,44 @@ export const hasLive = () => !!cfg && pieces.length > 0 && Date.now() - lastAt <
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Waits a moment for the seconds after the death, then muxes the last 8 s into an MP4. A Blob URL, or null. */
+/** The death moment on the stream's timeline (µs), from the PC, and when it came (ms, this phone). */
+let mark: { ts: number; got: number } | null = null
+function onDeathMark(ts: number) {
+  mark = { ts, got: Date.now() }
+}
+/** Seconds of the clip before and after the death. */
+export const AROUND = { before: 5, after: 2 }
+
+/**
+ * The death clip from the phone's own buffer: 5 s before the moment I died and 2 s after, cut on the exact time the
+ * PC sent. Without that time (an older PC), the last 8 s. A Blob URL, or null.
+ */
 export async function buildDeathClip(): Promise<string | null> {
   if (!hasLive()) return null
   const mod = loadMuxer()
-  await sleep(PHONE_CLIP.afterMs)
+  // The mark usually comes before the deck state that says I am dead; wait a little for it.
+  for (let i = 0; i < 15 && !(mark && Date.now() - mark.got < 10_000); i++) await sleep(100)
+  let v: Held[]
+  if (mark && Date.now() - mark.got < 10_000) {
+    const end = mark.ts + AROUND.after * 1_000_000
+    // Wait for the seconds after the death to arrive (at most 3 s).
+    for (let i = 0; i < 30 && (pieces.at(-1)?.ts ?? 0) < end; i++) await sleep(100)
+    const from = mark.ts - AROUND.before * 1_000_000
+    let start = pieces.findIndex((p) => p.ts >= from)
+    if (start < 0) start = 0
+    // Back to the keyframe at or before the start, so the clip decodes from its first frame.
+    while (start > 0 && !pieces[start].key) start--
+    const stop = pieces.findIndex((p) => p.ts > end)
+    v = pieces.slice(start, stop < 0 ? pieces.length : stop)
+    if (!v.length || !v[0].key) return null
+  } else {
+    await sleep(PHONE_CLIP.afterMs)
+    const range = clipRange(pieces, PHONE_CLIP.seconds)
+    if (!range) return null
+    v = pieces.slice(range.start, range.end)
+  }
   const c = cfg
-  const range = clipRange(pieces, PHONE_CLIP.seconds)
-  if (!c || !range) return null
-  const v = pieces.slice(range.start, range.end)
+  if (!c) return null
   try {
     const { ArrayBufferTarget, Muxer } = await mod
     const target = new ArrayBufferTarget()
@@ -109,6 +138,7 @@ function onData(e: MessageEvent) {
     try {
       const m = JSON.parse(e.data)
       if (m?.t === 'cfg') onCfg(unpackCfg(m))
+      else if (m?.t === 'death' && typeof m.ts === 'number') onDeathMark(m.ts)
     } catch {
       // not ours
     }
@@ -221,7 +251,7 @@ export function startDeathBuffer() {
   if (local) {
     if (typeof BroadcastChannel === 'undefined') return
     localCh = new BroadcastChannel(LIVE_CHANNEL)
-    localCh.onmessage = (e: MessageEvent<{ k?: string; d?: string; b?: ArrayBuffer }>) => {
+    localCh.onmessage = (e: MessageEvent<{ k?: string; d?: string; b?: ArrayBuffer; ts?: number }>) => {
       const m = e.data
       if (m?.k === 'cfg' && typeof m.d === 'string') {
         try {
@@ -230,6 +260,7 @@ export function startDeathBuffer() {
           // ignore
         }
       } else if (m?.k === 'chunk' && m.b instanceof ArrayBuffer) onChunk(unpackChunk(m.b))
+      else if (m?.k === 'death' && typeof m.ts === 'number') onDeathMark(m.ts)
     }
   } else setRtcHandler((m) => void onOffer(m))
   window.setInterval(tick, WANT_EVERY_MS)

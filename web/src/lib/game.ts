@@ -9,7 +9,7 @@ import { clockStep, nadeKind, NO_CLOCK, T as NADE_T, type Nade } from './nades-c
 
 /** Game events from the account socket (`{ t: 'game', ev, ... }`), sent by the server from CS2's state integration. */
 export type GameLive = GameMe & { ev: 'live' }
-export interface GameDeath { ev: 'death'; round: number; map: string; at: number }
+export interface GameDeath { ev: 'death'; round: number; map: string; at: number; localAt?: number }
 export interface GameKill { ev: 'kill'; round: number; roundKills: number; headshot: boolean }
 export interface GameRound { ev: 'round'; round: number; winner: string; won: boolean; roundKills: number }
 export interface GameMap { ev: 'map'; map: string; phase: string }
@@ -107,7 +107,8 @@ export function handleGame(m: { [k: string]: unknown }) {
     return
   }
   if (m.ev !== 'death' && m.ev !== 'kill' && m.ev !== 'round' && m.ev !== 'map') return
-  const ev = m as unknown as GameEvent
+  // `localAt`: when it happened in this PC's clock (from the server's time of the game's post).
+  const ev = { ...m, localAt: seenAt } as unknown as GameEvent
   const { pos, trail } = gameStore.get()
   gameStore.patch({ ...(ev.ev === 'death' ? { diedAt: pos ?? trail[trail.length - 1] ?? null } : {}), last: ev, seenAt, map: 'map' in ev && ev.map ? ev.map : gameStore.get().map })
   for (const fn of [...listeners]) {

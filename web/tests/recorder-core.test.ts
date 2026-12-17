@@ -41,7 +41,7 @@ test('keyframes every second, frames dropped when the queue is behind', () => {
 })
 
 test('automatic rules', () => {
-  assert.deepEqual(autoPlan({ ev: 'death', round: 5 }), { kind: 'death', seconds: 8, after: 1, title: 'How you died, round 5' })
+  assert.deepEqual(autoPlan({ ev: 'death', round: 5 }), { kind: 'death', seconds: 9, after: 2, title: 'How you died, round 5' })
   assert.equal(autoPlan({ ev: 'round', round: 14, won: true, roundKills: 2 })?.title, '2 kills, round 14')
   assert.equal(autoPlan({ ev: 'round', round: 3, won: false, roundKills: 3 })?.kind, 'moment')
   assert.equal(autoPlan({ ev: 'round', round: 3, won: false, roundKills: 2 }), null)

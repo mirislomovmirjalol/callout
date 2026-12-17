@@ -361,6 +361,13 @@ let lowSeq = 0
 
 export type LowEvent = { cfg: LiveCfg } | { chunk: LiveChunk }
 const lowListeners = new Set<(e: LowEvent) => void>()
+let lowLastWall = 0
+let lowLastChunkTs = 0
+/** The small stream's timestamp (µs) at wall time `wall` (ms, this PC), from its newest frame; null when it is not running. */
+export function lowTsAt(wall: number): number | null {
+  if (!lowLastWall || Date.now() - lowLastWall > 2000) return null
+  return Math.round(lowLastChunkTs + (wall - lowLastWall) * 1000)
+}
 
 /** Every config and chunk of the small stream as it is made. Returns the unsubscribe. */
 export function onLowVideo(fn: (e: LowEvent) => void): () => void {
@@ -458,6 +465,8 @@ function onLow(chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata) {
     for (const id of [...lowCfgs.keys()]) if (!live.has(id) && id !== lowCfgId) lowCfgs.delete(id)
   }
   const out: LiveChunk = { seq: lowSeq++, ts: piece.ts, dur: piece.dur, key: piece.key, data }
+  lowLastWall = Date.now()
+  lowLastChunkTs = out.ts
   for (const fn of lowListeners) fn({ chunk: out })
 }
 
