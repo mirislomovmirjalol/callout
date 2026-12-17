@@ -2,6 +2,9 @@ import { createStore, useStore } from './store'
 import type { GameBomb, GameMe, GamePos } from './game-types'
 import { BOMB_SECONDS } from './bomb-core'
 import { pushTrail } from './trail'
+import { offsetFilter } from './clock-sync'
+
+const serverOffset = offsetFilter()
 import { clockStep, nadeKind, NO_CLOCK, T as NADE_T, type Nade } from './nades-core'
 
 /** Game events from the account socket (`{ t: 'game', ev, ... }`), sent by the server from CS2's state integration. */
@@ -48,7 +51,10 @@ export function onGame(fn: (ev: GameEvent) => void): () => void {
 
 /** Called by the account socket for every `{ t: 'game' }` message. */
 export function handleGame(m: { [k: string]: unknown }) {
-  const seenAt = Date.now()
+  // When it happened, in this PC's clock: the server's time of the game's post, shifted by the server-to-PC offset
+  // (the fastest message of the last minute). A message that sat in a queue still gets its true time.
+  const now = Date.now()
+  const seenAt = typeof m.at === 'number' && m.at > 0 ? Math.min(now, m.at + serverOffset.add(now - m.at, now)) : now
   if (m.ev === 'live') {
     // The server names the T score tScore: `t` is the message type.
     const { tScore, ...rest } = m

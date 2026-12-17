@@ -1,6 +1,7 @@
 // The pure parts of the phone's Game tab: map transform, replay, bomb clock, money. No React, no DOM.
 import type { DeckGameState, GamePos, GameMe } from '../lib/game-types.ts'
 import type { MapDef } from './maps/types.ts'
+import { offsetFilter } from '../lib/clock-sync.ts'
 import { nadeView, type NadePhase } from '../lib/nades-core.ts'
 
 /** The one place the phone reads the game from DeckState. The PC sends `DeckGameState`; an older PC sends the old strip, which is ignored. */
@@ -154,17 +155,15 @@ export function grenadeList(g: string[]): { name: string; n: number }[] {
 // ---------- clocks, round history, edge cues ----------
 
 const offsets = new WeakMap<object, number>()
-let steady: number | null = null
+const pcOffset = offsetFilter()
 /** ms to add to a PC time to get this phone's time. Measured once per state the PC sent (`now` is the PC's clock at the moment it built it); 0 for an older PC. */
 export function clockOffset(game: Pick<DeckGameState, 'now'> & { rx?: number }, localNow = Date.now()): number {
   if (typeof game.now !== 'number') return 0
   let o = offsets.get(game)
   if (o === undefined) {
     // `rx`: when the phone received this state (set in client.ts). Without it, now is the best guess.
-    o = (game.rx ?? localNow) - game.now
-    // Every state measures it a little differently (network jitter): keep the old value unless the clocks really moved.
-    o = steady !== null && Math.abs(o - steady) < 500 ? steady : o
-    steady = o
+    // The fastest state of the last minute tells the true PC-to-phone offset; slower ones only add their delay.
+    o = pcOffset.add((game.rx ?? localNow) - game.now, game.rx ?? localNow)
     offsets.set(game, o)
   }
   return o
