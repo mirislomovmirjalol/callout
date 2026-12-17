@@ -75,6 +75,15 @@ export async function connectCs2(): Promise<void> {
   }
 }
 
+/** Any device signing out: the server forgets the key. The file stays; it is useless without it. */
+export async function dropToken(): Promise<void> {
+  try {
+    await api('/gsi/token', 'DELETE')
+  } catch {
+    // the server drops it with the session anyway
+  }
+}
+
 /** A club PC signing out: the game must stop sending this account's play. Call before the session ends. */
 export async function forgetGame(): Promise<void> {
   const dir = handle

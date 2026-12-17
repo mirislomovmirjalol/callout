@@ -1,6 +1,6 @@
 import { saveClip, type Clip } from './clips'
 import { gameStore } from './game'
-import { clipRange, shouldDrop, trimCount, wantKeyframe, RING_SECONDS, type Piece } from './recorder-core'
+import { clipRange, fitSize, nextProfile, shouldDrop, trimCount, wantKeyframe, PROFILES, RING_SECONDS, type Piece } from './recorder-core'
 import { createStore, useStore } from './store'
 
 /**
@@ -36,7 +36,6 @@ interface Cfg {
   meta: EncodedVideoChunkMetadata | null
 }
 
-const BITRATE = 3_500_000
 const CODECS = ['avc1.4d0028', 'avc1.4d0020', 'avc1.42001f', 'avc1.640028']
 
 let stream: MediaStream | null = null
@@ -54,11 +53,14 @@ let curW = 0
 let curH = 0
 let codec = ''
 let running = 0
+let profile = 0
+let releaseLock: (() => void) | null = null
 
 async function pickCodec(w: number, h: number): Promise<string> {
+  const p = PROFILES[profile]
   for (const c of CODECS) {
     try {
-      const r = await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate: BITRATE, framerate: 30, hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' })
+      const r = await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate: p.bitrate, framerate: p.fps, hardwareAcceleration: p.hw, latencyMode: 'realtime' })
       if (r.supported) return c
     } catch {
       // try the next one
@@ -68,20 +70,22 @@ async function pickCodec(w: number, h: number): Promise<string> {
 }
 
 function configure(w: number, h: number) {
+  const p = PROFILES[profile]
+  const size = fitSize(w, h, p.maxW, p.maxH)
   venc?.configure({
     codec,
-    width: w,
-    height: h,
-    bitrate: BITRATE,
-    framerate: 30,
-    hardwareAcceleration: 'prefer-hardware',
+    width: size.w,
+    height: size.h,
+    bitrate: p.bitrate,
+    framerate: p.fps,
+    hardwareAcceleration: p.hw,
     latencyMode: 'realtime',
     bitrateMode: 'constant',
     avc: { format: 'avc' },
   })
   curW = w
   curH = h
-  cfgs.set(++cfgId, { w, h, meta: null })
+  cfgs.set(++cfgId, { w: size.w, h: size.h, meta: null })
   lastKey = null
 }
 
@@ -126,7 +130,8 @@ async function pumpVideo(track: MediaStreamTrack, run: number) {
       if (keyFrame) lastKey = frame.timestamp
       venc.encode(frame, { keyFrame })
     } catch {
-      // a frame that cannot be encoded is a dropped frame
+      // A frame that cannot be encoded is a dropped frame, but a closed or unconfigurable encoder is not: fall back.
+      if (run === running && (!venc || venc.state !== 'configured')) fallback(run, 'The encoder could not start.')
     } finally {
       frame.close()
     }
@@ -157,6 +162,8 @@ async function pumpAudio(track: MediaStreamTrack, run: number) {
 
 function teardown() {
   running++
+  releaseLock?.()
+  releaseLock = null
   for (const r of readers) r.cancel().catch(() => undefined)
   readers = []
   stream?.getTracks().forEach((t) => {
@@ -166,6 +173,7 @@ function teardown() {
   stream = null
   for (const e of [venc, aenc]) if (e && e.state !== 'closed') try { e.close() } catch { /* already closed */ }
   venc = aenc = null
+  profile = 0
   video = []
   audio = []
   cfgs = new Map()
@@ -177,6 +185,38 @@ function teardown() {
 export function stopRecording() {
   teardown()
   recorderStore.set({ state: 'off' })
+}
+
+function makeEncoder(run: number) {
+  // An old encoder's late error must not trigger a second fallback.
+  const enc: VideoEncoder = new VideoEncoder({ output: onVideo, error: (e) => run === running && venc === enc && fallback(run, e.message || 'The encoder stopped.') })
+  venc = enc
+  curW = curH = 0
+  lastKey = null
+}
+
+/** The encoder broke: once, try software at 720p30 with a lower bitrate; after that show the error. */
+function fallback(run: number, message: string) {
+  if (run !== running) return
+  const next = nextProfile(profile)
+  if (next < 0) return fail(message)
+  profile = next
+  try {
+    if (venc && venc.state !== 'closed') venc.close()
+  } catch {
+    // already closed
+  }
+  codec = CODECS[0]
+  void pickCodec(1280, 720).then((c) => {
+    if (run !== running) return
+    codec = c
+    try {
+      makeEncoder(run)
+    } catch {
+      fail(message)
+    }
+  })
+  venc = null
 }
 
 function fail(message: string) {
@@ -218,7 +258,7 @@ export async function startRecording(): Promise<void> {
   codec = await pickCodec(st.width ?? 1280, st.height ?? 720)
   if (run !== running) return
   try {
-    venc = new VideoEncoder({ output: onVideo, error: (e) => run === running && fail(e.message || 'The encoder stopped.') })
+    makeEncoder(run)
   } catch {
     fail('The encoder could not start.')
     return
@@ -226,6 +266,8 @@ export async function startRecording(): Promise<void> {
   // The user stopped sharing from the browser bar.
   track.onended = () => run === running && stopRecording()
   recorderStore.set({ state: 'on' })
+  // A held lock keeps Chrome from freezing this tab while it is hidden behind the game.
+  void navigator.locks?.request('callout-recording', () => new Promise<void>((r) => (releaseLock = r))).catch(() => undefined)
   void pumpVideo(track, run)
   const a = s.getAudioTracks()[0]
   if (a) void pumpAudio(a, run)

@@ -3,6 +3,7 @@
 // The server only relays; pairing codes and phone tokens live with this socket (see docs/protocol.md).
 import { chatStore } from './chat'
 import { clipNow } from './clip-actions'
+import { PIECES_PER_TICK, backlog, canSendPiece } from './clip-send-core'
 import { clipsStore, type Clip } from './clips'
 import { gameStore } from './game'
 import { recorderStore } from './recorder'
@@ -23,6 +24,7 @@ import { noticeStore, pushNotice } from './notices'
 import { getRoomLook } from './recent'
 import type { ChatMessage, ServerMessage } from './protocol'
 import {
+  deckBuffered,
   levelStore,
   moveToChannel,
   sendChat,
@@ -403,14 +405,17 @@ function onServerMessage(m: ServerMessage) {
         saveTokens()
       }
       deckStore.patch({ phones, phase: 'ready', code: null, url: null })
+      sentTo.delete(m.phone)
       sendState(m.phone)
       sendHistory(m.phone)
+      sendBacklog(m.phone)
       startLevels()
       return
     }
     case 'deck_left': {
       const phones = deckStore.get().phones.filter((p) => p.id !== m.phone)
       deckStore.patch({ phones })
+      sentTo.delete(m.phone)
       if (phones.length === 0) stopLevels()
       return
     }
@@ -482,8 +487,9 @@ sessionStore.subscribe(() => {
 
 // ---- clips: PC to phone ----------------------------------------------------------------------------
 
-/** The clip ids already handed over. Clips older than this page are the ones loaded from storage: they are not new. */
-const sentClips = new Set<string>()
+/** Per phone: the clip ids it has been sent. A phone that joins again starts empty (it may have reloaded). */
+const sentTo = new Map<string, Set<string>>()
+/** Clips from before this page loaded are not new: they only go out as a joining phone's backlog. */
 const pageStart = Date.now()
 
 function toBase64(bytes: Uint8Array): string {
@@ -492,23 +498,45 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s)
 }
 
-/** Sends one clip in order, a piece at a time, yielding between pieces so the voice path never waits on it. */
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Sends one clip in order, a few pieces per tick, holding back while the socket is backed up so voice messages are never late. */
 export async function sendClip(c: Clip, to?: string): Promise<void> {
   const total = Math.max(1, Math.ceil(c.blob.size / CLIP_CHUNK_BYTES))
   for (let seq = 0; seq < total; seq++) {
+    while (!canSendPiece(deckBuffered())) {
+      if (!deckStore.get().phones.length) return
+      await sleep(10)
+    }
     if (!deckStore.get().phones.length) return
     const bytes = new Uint8Array(await c.blob.slice(seq * CLIP_CHUNK_BYTES, (seq + 1) * CLIP_CHUNK_BYTES).arrayBuffer())
     const meta = seq === 0 ? { kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, mime: c.blob.type || 'video/mp4' } : undefined
     if (!sendDeck({ t: 'deck_clip', id: c.id, seq, total, d: toBase64(bytes), ...(meta ? { meta } : {}), ...(to ? { to } : {}) })) return
-    await new Promise((r) => setTimeout(r, 30))
+    if ((seq + 1) % PIECES_PER_TICK === 0) await sleep(16)
   }
 }
 
+/** One clip at a time, so pieces of two clips never mix on the phone. */
 let clipQueue: Promise<void> = Promise.resolve()
+function queueClip(c: Clip, to?: string) {
+  const targets = to ? [to] : deckStore.get().phones.map((p) => p.id)
+  targets.forEach((id) => sentTo.set(id, (sentTo.get(id) ?? new Set()).add(c.id)))
+  clipQueue = clipQueue.then(() => sendClip(c, to)).catch(() => undefined)
+}
+
+/** A phone just joined: the newest death clip and the last 3 others it does not have yet. */
+function sendBacklog(phone: string) {
+  const has = sentTo.get(phone) ?? new Set<string>()
+  for (const c of backlog(clipsStore.get().clips, has)) queueClip(c, phone)
+}
+
 clipsStore.subscribe(() => {
-  const list = clipsStore.get().clips
-  const fresh = list.filter((c) => c.at >= pageStart && !sentClips.has(c.id))
-  fresh.forEach((c) => sentClips.add(c.id))
-  if (!deckStore.get().phones.length) return
-  for (const c of fresh.reverse()) clipQueue = clipQueue.then(() => sendClip(c)).catch(() => undefined)
+  const phones = deckStore.get().phones
+  if (!phones.length) return
+  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart)
+  for (const c of fresh.reverse()) {
+    const lacking = phones.filter((p) => !sentTo.get(p.id)?.has(c.id))
+    if (lacking.length === phones.length) queueClip(c)
+    else lacking.forEach((p) => queueClip(c, p.id))
+  }
 })

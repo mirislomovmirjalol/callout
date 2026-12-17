@@ -53,11 +53,56 @@ impl Snap {
     }
 }
 
+/// Longest text we keep from a payload (names, phases, ids), so what the Hub holds in memory stays small.
+const MAX_TEXT: usize = 64;
+
 fn s(v: &Value, path: &[&str]) -> String {
-    path.iter().try_fold(v, |v, k| v.get(*k)).and_then(Value::as_str).unwrap_or_default().to_string()
+    path.iter().try_fold(v, |v, k| v.get(*k)).and_then(Value::as_str).unwrap_or_default().chars().take(MAX_TEXT).collect()
 }
 fn n(v: &Value, path: &[&str]) -> u64 {
     path.iter().try_fold(v, |v, k| v.get(*k)).and_then(Value::as_u64).unwrap_or(0)
+}
+
+const ID_ALPHABET: &str = "abcdefghijkmnpqrstuvwxyz23456789";
+const USER_ID_LEN: usize = 10;
+const SECRET_LEN: usize = 32;
+
+fn in_alphabet(s: &str, len: usize) -> bool {
+    s.len() == len && s.chars().all(|c| ID_ALPHABET.contains(c))
+}
+
+/// The user id inside a token `g_<userId>_<random>`, only when the whole token has exactly the shape we make
+/// (10 + 32 characters of our id alphabet). Anything else is dropped before any object is addressed.
+pub fn token_user(token: &str) -> Option<&str> {
+    let (id, secret) = token.strip_prefix("g_")?.split_once('_')?;
+    (in_alphabet(id, USER_ID_LEN) && in_alphabet(secret, SECRET_LEN)).then_some(id)
+}
+
+/// A bounded set of token buckets by key, for the edge: caps how often one user's object is woken. When it is full
+/// it forgets everybody (a reset bucket only lets a few extra posts through).
+pub struct Throttle {
+    buckets: std::collections::HashMap<String, crate::core::Bucket>,
+    cap: usize,
+    burst: f64,
+    every_ms: f64,
+}
+
+impl Throttle {
+    pub fn new(cap: usize, per_second: f64) -> Self {
+        Throttle { buckets: Default::default(), cap, burst: per_second, every_ms: 1000.0 / per_second }
+    }
+    pub fn allow(&mut self, key: &str, now_ms: u64) -> bool {
+        if !self.buckets.contains_key(key) && self.buckets.len() >= self.cap {
+            self.buckets.clear();
+        }
+        self.buckets.entry(key.to_string()).or_default().take(now_ms as f64, self.burst, self.every_ms)
+    }
+    pub fn len(&self) -> usize {
+        self.buckets.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.buckets.is_empty()
+    }
 }
 
 /// Read a payload. `None` when it has no `provider` (not from the game).
@@ -134,6 +179,38 @@ pub fn live_event(l: &Live, at: u64) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn token_shape_is_strict() {
+        let id = "abcdefgh23";
+        let secret = "abcdefghijkmnpqrstuvwxyz23456789";
+        assert_eq!(token_user(&format!("g_{id}_{secret}")), Some(id));
+        assert_eq!(token_user(&format!("g_{id}_{}", &secret[1..])), None);
+        assert_eq!(token_user(&format!("g_{id}_{secret}x")), None);
+        assert_eq!(token_user(&format!("g_{}_{secret}", &id[1..])), None);
+        assert_eq!(token_user(&format!("g_ABCDEFGH23_{secret}")), None);
+        assert_eq!(token_user(&format!("g_abcdefgh2l_{secret}")), None);
+        assert_eq!(token_user(&format!("x_{id}_{secret}")), None);
+        assert_eq!(token_user("g__"), None);
+        assert_eq!(token_user(""), None);
+    }
+
+    #[test]
+    fn throttle_is_bounded_and_limits_one_key() {
+        let mut t = Throttle::new(4, 10.0);
+        let passed = (0..50).filter(|_| t.allow("a", 1000)).count();
+        assert_eq!(passed, 10);
+        for i in 0..100 {
+            t.allow(&format!("k{i}"), 1000);
+            assert!(t.len() <= 4);
+        }
+        assert!(t.allow("a", 1000 + 200));
+    }
+
+    #[test]
+    fn long_text_is_cut() {
+        let v = json!({ "provider": { "steamid": "1" }, "map": { "name": "x".repeat(5000) } });
+        assert_eq!(parse(&v).unwrap().map.len(), 64);
+    }
     use super::*;
 
     fn payload(me: bool, health: u64, round: u64, round_phase: &str, kills: u64, hs: u64) -> Value {

@@ -168,6 +168,9 @@ export function setDeckHandler(handler: DeckHandler | null) {
   deckHandler = handler
 }
 
+/** Bytes still waiting in the room socket (clips are paced by it). */
+export const deckBuffered = () => signaling?.buffered() ?? 0
+
 /** Send a message on the live signaling socket. False when there is none open. */
 export function sendDeck(message: ClientMessage): boolean {
   return signaling?.send(message) ?? false

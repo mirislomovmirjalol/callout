@@ -22,10 +22,11 @@ pub fn token_hash(token: &str) -> String {
     sha256_hex(token)
 }
 
-/// The user id inside `g_<userId>_<random>`. Ids are lower-case letters and digits, so the first `_` after `g_` ends it.
-pub fn token_user(token: &str) -> Option<&str> {
-    let (id, rest) = token.strip_prefix("g_")?.split_once('_')?;
-    (!id.is_empty() && !rest.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(id)
+use crate::core::gsi::{token_user, Throttle};
+
+thread_local! {
+    /// Per isolate: at most ~60 posts a second reach one user's object, whatever tokens they carry. 2000 users at most.
+    static EDGE: std::cell::RefCell<Throttle> = std::cell::RefCell::new(Throttle::new(2000, 60.0));
 }
 
 fn config_text(origin: &str, token: &str) -> String {
@@ -77,6 +78,9 @@ pub async fn ingest(mut req: Request, env: Env, cx: Context) -> Result<Response>
     }
     let Some(token) = serde_json::from_slice::<Probe>(&bytes).ok().and_then(|p| p.auth?.token) else { return done() };
     let Some(user) = token_user(&token).map(String::from) else { return done() };
+    if !EDGE.with(|t| t.borrow_mut().allow(&user, now_ms())) {
+        return done();
+    }
     cx.wait_until(async move {
         crate::hub::gsi_post(&env, &user, bytes).await;
     });
