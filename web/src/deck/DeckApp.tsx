@@ -111,12 +111,16 @@ function Toasts() {
 export function DeckApp() {
   const link = useStore(deck, (s) => s.link)
   const gone = useStore(deck, (s) => s.gone)
-  const state = useStore(deck, (s) => s.state)
+  // Primitives only: the whole state changes up to 4 times a second, and the shell must not render for each.
+  const hasState = useStore(deck, (s) => !!s.state)
+  const pcDown = useStore(deck, (s) => !!s.state && s.state.socket !== 'open')
+  const fresh = useStore(deck, (s) => {
+    const g = gameOf(s.state)
+    return !!g && g.ago <= 10
+  })
   const pcLost = useStore(deck, (s) => s.pcLost)
   const unread = useStore(deck, (s) => s.unread)
   const [tab, setTab] = useState<Tab>('room')
-  const live = gameOf(state)
-  const fresh = !!live && live.ago <= 10
   const opened = useRef(false)
   // The tab that is sliding out and the way the content moves (+1: the new tab is to the right).
   const [leaving, setLeaving] = useState<Tab | null>(null)
@@ -166,7 +170,6 @@ export function DeckApp() {
   })
 
   const idx = TABS.findIndex((t) => t.id === tab)
-  const pcDown = state && state.socket !== 'open'
   const banner = gone ? null : pcLost ? 'Waiting for your PC…' : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
 
   return (
@@ -176,10 +179,10 @@ export function DeckApp() {
         {banner}
       </div>
 
-      {link === 'connecting' && !state && !gone && <div className="loading">Connecting to your PC…</div>}
+      {link === 'connecting' && !hasState && !gone && <div className="loading">Connecting to your PC…</div>}
 
       <section className={`panel${tab === 'game' ? ' enter' : leaving === 'game' ? ' leave' : ''}`} hidden={tab !== 'game' && leaving !== 'game'} inert={tab !== 'game' || undefined} aria-label="Game">
-        <GamePanel />
+        <GamePanel active={tab === 'game' || leaving === 'game'} />
       </section>
       <section className={`panel${tab === 'plan' ? ' enter' : leaving === 'plan' ? ' leave' : ''}`} hidden={tab !== 'plan' && leaving !== 'plan'} inert={tab !== 'plan' || undefined} aria-label="Plan">
         <PlanPanel />
@@ -211,9 +214,9 @@ export function DeckApp() {
         })}
       </nav>
 
-      {state && !gone && <EdgePulse />}
-      {state && !gone && <Toasts />}
-      {state && !gone && <DeathReplay />}
+      {hasState && !gone && <EdgePulse />}
+      {hasState && !gone && <Toasts />}
+      {hasState && !gone && <DeathReplay />}
       {gone && <Gone reason={gone} />}
     </div>
   )

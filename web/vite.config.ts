@@ -18,6 +18,13 @@ export default defineConfig({
           next()
         })
       },
+      // `vite preview` serves the built files the same way, so the deck page can be measured there.
+      configurePreviewServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith('/d/')) req.url = '/deck.html'
+          next()
+        })
+      },
     },
   ],
   resolve: {

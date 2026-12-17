@@ -1,8 +1,8 @@
 // The squad map: Valve's radar image, everyone's round trail (faint to bright), a dot with facing, an X where someone died, a 10 s replay.
 // Floors, a 180 degree turn and a 2x follow-me zoom are local to the phone.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GamePos, SquadMember } from '@/lib/game-types'
-import { fitTransform, posAt, replayWindow, REPLAY_MS, toPx, trailUntil, unwrapAngle } from './game-core'
+import { fitTransform, posAt, replayWindow, REPLAY_MS, toPx, unwrapAngle } from './game-core'
 import { floorOf, mapFor, type MapDef } from './maps'
 import { colorOf } from './util'
 
@@ -171,10 +171,16 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
     }
     return fitTransform(pts)
   }, [base, squad])
-  const px = (p: { x: number; y: number }): [number, number] => {
-    const [x, y] = toPx(tf, p.x, p.y)
-    return rot ? [1024 - x, 1024 - y] : [x, y]
-  }
+  const px = useCallback(
+    (p: { x: number; y: number }): [number, number] => {
+      const [x, y] = toPx(tf, p.x, p.y)
+      return rot ? [1024 - x, 1024 - y] : [x, y]
+    },
+    [tf, rot],
+  )
+  // Every trail in map pixels and the pieces drawn from it: worked out once per snapshot, floor, turn and fit,
+  // not on every render (the countdown and the replay render many times a second).
+  const paths = useMemo(() => squad.map((m) => m.trail.map((p) => ({ ...(([x, y]) => ({ x, y }))(px(p)), f: floorOf(base, p.z) }))), [squad, px, base])
 
   // The floor I am on is shown; the toggle looks at the other one.
   const meLast = squad.find((m) => m.me)?.trail.at(-1)
@@ -194,8 +200,9 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
   const at = win ? win.from + rt : 0
   const dots: { m: SquadMember; s: Spot; dim: boolean }[] = []
   const crosses: { m: SquadMember; x: number; y: number; dim: boolean }[] = []
-  const lines: { m: SquadMember; pts: P2[] }[] = []
-  for (const m of squad) {
+  const drawn = useMemo(() => (replaying ? null : paths.map((pts) => (pts.length > 1 ? pieces(pts, shown) : null))), [paths, shown, replaying])
+  const lines: { m: SquadMember; pc: { d: string; o: number }[] }[] = []
+  squad.forEach((m, mi) => {
     if (replaying) {
       const died = m.diedAt && at >= m.diedAt.at
       if (died && m.diedAt) {
@@ -208,12 +215,24 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
           dots.push({ m, s: { id: m.id, x, y, yaw: spin(m.id, p.yaw) }, dim: fl(p.z) !== shown })
         }
       }
-      const tr = trailUntil(m.trail, died && m.diedAt ? m.diedAt.at : at).filter((p) => p.at >= win!.from)
-      if (tr.length > 1) lines.push({ m, pts: tr.map((p: GamePos) => ({ ...(([x, y]) => ({ x, y }))(px(p)), f: fl(p.z) })) })
+      // The trail as far as the replay has come: the stored points in the window, then the interpolated one (as trailUntil does).
+      const until = died && m.diedAt ? m.diedAt.at : at
+      const tp = m.trail
+      let lo = 0
+      while (lo < tp.length && tp[lo].at < win!.from) lo++
+      let hi = lo
+      while (hi < tp.length && tp[hi].at <= until) hi++
+      const pts = paths[mi].slice(lo, hi)
+      if (hi === 0 || tp[hi - 1].at < until) {
+        const cur = posAt(tp, until)
+        if (cur) pts.push({ ...(([x, y]) => ({ x, y }))(px(cur)), f: fl(cur.z) })
+      }
+      if (pts.length > 1) lines.push({ m, pc: pieces(pts, shown) })
     } else {
       const last = m.trail[m.trail.length - 1] as GamePos | undefined
       const grave = m.diedAt ?? last
-      if (m.trail.length > 1) lines.push({ m, pts: m.trail.map((p) => ({ ...(([x, y]) => ({ x, y }))(px(p)), f: fl(p.z) })) })
+      const pc = drawn?.[mi]
+      if (pc) lines.push({ m, pc })
       if (!m.alive) {
         if (grave) {
           const [x, y] = px(grave)
@@ -224,7 +243,7 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
         dots.push({ m, s: { id: m.id, x, y, yaw: spin(m.id, last.yaw) }, dim: fl(last.z) !== shown })
       }
     }
-  }
+  })
 
   // Zoom: the world is moved so that I am in the middle; it follows me smoothly through the CSS transition.
   const z = zoom ? 2 : 1
@@ -245,8 +264,8 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
               return <text key={p.t} x={x} y={y}>{p.t}</text>
             })}
           </g>
-          {lines.map(({ m, pts }) => pieces(pts, shown).map((c, i) => <polyline key={`${m.id}o${i}`} points={c.d} className="gm-trail-o" style={{ opacity: c.o * 0.45 }} />))}
-          {lines.map(({ m, pts }) => pieces(pts, shown).map((c, i) => <polyline key={`${m.id}c${i}`} points={c.d} className="gm-trail" style={{ opacity: c.o, ['--c' as string]: colorOf(m.color) } as React.CSSProperties} />))}
+          {lines.map(({ m, pc }) => pc.map((c, i) => <polyline key={`${m.id}o${i}`} points={c.d} className="gm-trail-o" style={{ opacity: c.o * 0.45 }} />))}
+          {lines.map(({ m, pc }) => pc.map((c, i) => <polyline key={`${m.id}c${i}`} points={c.d} className="gm-trail" style={{ opacity: c.o, ['--c' as string]: colorOf(m.color) } as React.CSSProperties} />))}
           {crosses.map(({ m, x, y, dim }) => <Cross key={m.id} x={x} y={y} color={colorOf(m.color)} dim={dim} />)}
           {(marks ?? []).filter((k) => k.left > 0).map((k) => {
             const [x, y] = px(k)
