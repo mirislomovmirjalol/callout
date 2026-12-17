@@ -1,10 +1,12 @@
-// The phone page: four tabs over one connection to the PC. It carries no audio and never touches the voice path:
+// The phone page: five tabs over one connection to the PC. It carries no audio and never touches the voice path:
 // every control is a command to the PC, and everything shown is the PC's own state coming back.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAlerts } from './alerts'
 import { AudioPanel } from './AudioPanel'
 import { ChatPanel } from './ChatPanel'
 import { connect, deck, reconnectIfStale, retryNow, type GoneReason, type TimelineItem } from './client'
+import { gameOf } from './game-core'
+import { GamePanel } from './GamePanel'
 import { Filled, Glyph, Icon } from './icons'
 import { RoomPanel } from './RoomPanel'
 import { SoundsPanel } from './SoundsPanel'
@@ -14,6 +16,7 @@ import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
 
 const TABS = [
+  { id: 'game', label: 'Game', icon: 'game' },
   { id: 'room', label: 'Room', icon: 'room' },
   { id: 'chat', label: 'Chat', icon: 'chat' },
   { id: 'sounds', label: 'Sounds', icon: 'sounds' },
@@ -107,6 +110,9 @@ export function DeckApp() {
   const pcLost = useStore(deck, (s) => s.pcLost)
   const unread = useStore(deck, (s) => s.unread)
   const [tab, setTab] = useState<Tab>('room')
+  const live = gameOf(state)
+  const fresh = !!live && live.ago <= 10
+  const opened = useRef(false)
   // The tab that is sliding out and the way the content moves (+1: the new tab is to the right).
   const [leaving, setLeaving] = useState<Tab | null>(null)
   const [dir, setDir] = useState(0)
@@ -138,6 +144,13 @@ export function DeckApp() {
     setTab(next)
   }
 
+  // The first time fresh game data arrives, show it. After that the tab is the person's to choose.
+  useEffect(() => {
+    if (!fresh || opened.current) return
+    opened.current = true
+    pick('game')
+  })
+
   const idx = TABS.findIndex((t) => t.id === tab)
   const pcDown = state && state.socket !== 'open'
   const banner = gone ? null : pcLost ? 'Waiting for your PC…' : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
@@ -151,6 +164,9 @@ export function DeckApp() {
 
       {link === 'connecting' && !state && !gone && <div className="loading">Connecting to your PC…</div>}
 
+      <section className={`panel${tab === 'game' ? ' enter' : leaving === 'game' ? ' leave' : ''}`} hidden={tab !== 'game' && leaving !== 'game'} inert={tab !== 'game' || undefined} aria-label="Game">
+        <GamePanel />
+      </section>
       <section className={`panel${tab === 'room' ? ' enter' : leaving === 'room' ? ' leave' : ''}`} hidden={tab !== 'room' && leaving !== 'room'} inert={tab !== 'room' || undefined} aria-label="Room">
         <RoomPanel />
       </section>
@@ -164,7 +180,7 @@ export function DeckApp() {
         <AudioPanel />
       </section>
 
-      <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx } as React.CSSProperties}>
+      <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx, ['--n' as string]: TABS.length } as React.CSSProperties}>
         <span className="pillbg" aria-hidden="true" />
         {TABS.map((t) => {
           const count = t.id === 'chat' ? unread : 0
