@@ -8,6 +8,7 @@ import { connect, deck, reconnectIfStale, retryNow, type GoneReason, type Timeli
 import { gameOf } from './game-core'
 import { GamePanel } from './GamePanel'
 import { Filled, Glyph, Icon } from './icons'
+import { PlanPanel } from './PlanPanel'
 import { RoomPanel } from './RoomPanel'
 import { SoundsPanel } from './SoundsPanel'
 import { colorOf } from './util'
@@ -17,6 +18,7 @@ import { useStore } from '@/lib/store'
 
 const TABS = [
   { id: 'game', label: 'Game', icon: 'game' },
+  { id: 'plan', label: 'Plan', icon: 'plan' },
   { id: 'room', label: 'Room', icon: 'room' },
   { id: 'chat', label: 'Chat', icon: 'chat' },
   { id: 'sounds', label: 'Sounds', icon: 'sounds' },
@@ -166,6 +168,9 @@ export function DeckApp() {
 
       <section className={`panel${tab === 'game' ? ' enter' : leaving === 'game' ? ' leave' : ''}`} hidden={tab !== 'game' && leaving !== 'game'} inert={tab !== 'game' || undefined} aria-label="Game">
         <GamePanel />
+      </section>
+      <section className={`panel${tab === 'plan' ? ' enter' : leaving === 'plan' ? ' leave' : ''}`} hidden={tab !== 'plan' && leaving !== 'plan'} inert={tab !== 'plan' || undefined} aria-label="Plan">
+        <PlanPanel />
       </section>
       <section className={`panel${tab === 'room' ? ' enter' : leaving === 'room' ? ' leave' : ''}`} hidden={tab !== 'room' && leaving !== 'room'} inert={tab !== 'room' || undefined} aria-label="Room">
         <RoomPanel />

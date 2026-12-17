@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use worker::*;
 
 use crate::core::deck;
+use crate::core::tac;
 use crate::core::{self, error_msg, Bucket, Chat, Code, In, Member, Meta, Out, Space as Model, Target};
 use crate::ice::{ice_servers_for, TurnCache};
 
@@ -49,6 +50,10 @@ pub struct Space {
     levels: RefCell<HashMap<String, Bucket>>,
     /// Rate limit for `game` per member. Lost on hibernation, which only resets the budget.
     game: RefCell<HashMap<String, Bucket>>,
+    /// The tactics boards read from storage so far (one storage key per board, `tac:<board>`).
+    tac: RefCell<tac::Board>,
+    /// Rate limits for `tac` per sender (member or phone id): (live, edits).
+    tac_rate: RefCell<HashMap<String, (Bucket, Bucket)>>,
     /// Every pairing attempt in this space is charged here. Kept in storage (`pair_guard`) so an evicted object
     /// does not hand out a fresh budget to someone guessing codes; `None` until read.
     pair_guard: RefCell<Option<Bucket>>,
@@ -101,7 +106,7 @@ impl DurableObject for Space {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), game: RefCell::new(HashMap::new()), pair_guard: RefCell::new(None), turn: RefCell::new(None) }
+        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), game: RefCell::new(HashMap::new()), tac: RefCell::new(tac::Board::default()), tac_rate: RefCell::new(HashMap::new()), pair_guard: RefCell::new(None), turn: RefCell::new(None) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -155,6 +160,9 @@ impl DurableObject for Space {
         let Ok(msg) = serde_json::from_slice::<In>(&bytes) else { return Ok(()) };
         let me = ws.deserialize_attachment::<Attachment>().ok().flatten().unwrap_or_default();
         let my_id = me.member.as_ref().map(|m| m.id().to_string());
+        if msg.t.as_deref() == Some("tac") {
+            return self.tac_message(&me, &bytes).await;
+        }
         if me.phone.is_some() {
             return self.phone_message(&ws, me, &msg);
         }
@@ -539,6 +547,65 @@ impl Space {
         Ok(())
     }
 
+    /// `{t:"tac", ...}` (tactics board, see core/tac.rs) from a PC member or a paired phone. Phones talk to this
+    /// object directly, so the board needs no relay through their PC: every member socket and every phone
+    /// socket of the room gets the change. The board is stored per map, so late joiners and hibernation keep it.
+    async fn tac_message(&self, me: &Attachment, raw: &[u8]) -> Result<()> {
+        let from = match (&me.member, &me.phone) {
+            (Some(m), _) => m.id().to_string(),
+            (_, Some(p)) => p.id.clone(),
+            _ => return Ok(()),
+        };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(raw) else { return Ok(()) };
+        let op = v.get("op").and_then(|o| o.as_str()).unwrap_or("");
+        {
+            let mut rate = self.tac_rate.borrow_mut();
+            let (live, edit) = rate.entry(from.clone()).or_default();
+            let ok = if op == "live" { live.take(now_ms() as f64, tac::LIVE_BURST, tac::LIVE_EVERY_MS) } else { edit.take(now_ms() as f64, tac::EDIT_BURST, tac::EDIT_EVERY_MS) };
+            if !ok {
+                return Ok(());
+            }
+        }
+        let Some(m) = v.get("m").and_then(|m| m.as_str()).filter(|m| tac::valid_key(m)).map(str::to_string) else { return Ok(()) };
+        if op != "live" && !self.tac.borrow().boards.contains_key(&m) {
+            if let Some(strokes) = self.state.storage().get::<Vec<tac::Stroke>>(&format!("tac:{m}")).await.ok().flatten() {
+                // Another message may have filled it while this read was in flight: keep that.
+                self.tac.borrow_mut().boards.entry(m.clone()).or_insert(strokes);
+            }
+        }
+        // No await between changing the board and sending the change.
+        if op == "get" {
+            let text = tac::board_msg(&self.tac.borrow(), &m);
+            for ws in self.state.get_websockets() {
+                let Ok(Some(a)) = ws.deserialize_attachment::<Attachment>() else { continue };
+                if a.member.as_ref().map(|x| x.id()) == me.member.as_ref().map(|x| x.id()) && a.phone.as_ref().map(|p| &p.id) == me.phone.as_ref().map(|p| &p.id) {
+                    let _ = ws.send_with_str(&text);
+                }
+            }
+            return Ok(());
+        }
+        let (out, changed) = tac::apply(&mut self.tac.borrow_mut(), &v, &from);
+        if let Some(text) = out {
+            for ws in self.state.get_websockets() {
+                let Ok(Some(a)) = ws.deserialize_attachment::<Attachment>() else { continue };
+                let id = a.member.as_ref().map(|m| m.id().to_string()).or(a.phone.map(|p| p.id));
+                if id.is_some_and(|id| id != from) {
+                    let _ = ws.send_with_str(&text);
+                }
+            }
+        }
+        if changed {
+            let strokes = self.tac.borrow().strokes(&m).to_vec();
+            let key = format!("tac:{m}");
+            if strokes.is_empty() {
+                self.state.storage().delete(&key).await?;
+            } else {
+                self.state.storage().put(&key, &strokes).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// `{t:"game", ...}` from a member: sent on, with `from` set, to every other member of the room (all channels).
     /// Not stored. Dropped silently when too big or too often.
     fn game_message(&self, my_id: Option<&str>, raw: &[u8]) {
@@ -734,6 +801,8 @@ impl Space {
             *self.meta.borrow_mut() = None;
             *self.chat.borrow_mut() = None;
             *self.pair_guard.borrow_mut() = None;
+            *self.tac.borrow_mut() = tac::Board::default();
+            self.tac_rate.borrow_mut().clear();
             console_log!("space empty, state cleared");
         } else {
             for o in outs {

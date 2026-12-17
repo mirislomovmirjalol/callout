@@ -1,5 +1,6 @@
 /** Wire types shared by signaling, mesh and session. */
 import type { DeckClipMessage } from './deck-protocol'
+import type { TacMessage } from './tactics'
 
 export interface PeerInfo {
   id: string
@@ -91,6 +92,8 @@ export type ServerMessage =
   | { t: 'deck_cmd'; from: string; action: string; args?: unknown }
   /** A room member's game state, relayed by the server (see lib/squad-game.ts). */
   | ({ t: 'game'; from: string } & SquadGameShare)
+  /** Tactics board change from someone else in the room (see lib/tactics.ts). */
+  | ({ t: 'tac' } & TacMessage)
 
 export type ClientMessage =
   | {
@@ -113,6 +116,7 @@ export type ClientMessage =
   | { t: 'chat'; text: string }
   | { t: 'sound'; sound: string }
   | ({ t: 'game' } & SquadGameShare)
+  | { t: 'tac'; op: string; m: string; s?: unknown; id?: string }
   | { t: 'ping' }
   | { t: 'kick'; to: string }
   | { t: 'lock'; locked: boolean }
