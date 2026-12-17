@@ -39,6 +39,10 @@ export interface GameMe {
   grenades: string[]
   /** Last few round winners from this player's view: 'CT' | 'T', oldest first (for the loss bonus). */
   wins: ('CT' | 'T')[]
+  /** map.mode: competitive | premier | casual | scrimcomp2v2 | deathmatch ... or ''. */
+  mode: string
+  /** The last 30 round results, oldest first, as the game names them: "ct_win_elimination", "t_win_bomb", "ct_win_defuse", "ct_win_time", "t_win_elimination". */
+  history: string[]
   /** Server time (ms) of this state. */
   at: number
 }
@@ -80,6 +84,29 @@ export interface SquadMember {
   seen: number
 }
 
+export type NadeKind = 'smoke' | 'molotov' | 'flash' | 'he'
+
+/** A grenade somebody on the squad threw this round. `at` is when it left the hand, in the PC's clock (ms). */
+export interface DeckNade {
+  id: string
+  kind: NadeKind
+  /** Where the thrower stood, and where they looked. */
+  x: number
+  y: number
+  yaw: number
+  at: number
+  /** The thrower's colour index, and whether it is me. */
+  color: number
+  me: boolean
+}
+
+/** The round clock. Times are in the PC's clock; the phone shifts them with `DeckGameState.now`. */
+export interface GameClock {
+  phase: 'freeze' | 'live' | 'over' | 'none'
+  /** When the freeze or the round ends (PC ms), null when unknown (first freeze of the match, no clock in this mode, or a plant). */
+  endsAt: number | null
+}
+
 /** What the phone's Game tab gets, inside DeckState.game. */
 export interface DeckGameState {
   me: GameMe
@@ -87,4 +114,8 @@ export interface DeckGameState {
   bomb: GameBomb | null
   /** Seconds since the newest game data. */
   ago: number
+  /** The PC's `Date.now()` when this was built. Every other time here (bomb, nades, clock) is in the PC's clock: the phone adds (its now - this) to them. */
+  now?: number
+  nades?: DeckNade[]
+  clock?: GameClock
 }

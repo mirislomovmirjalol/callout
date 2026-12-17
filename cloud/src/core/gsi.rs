@@ -51,6 +51,10 @@ pub struct Snap {
     pub grenades: Vec<String>,
     /// Last 10 round winners, `CT` or `T`, in round order.
     pub wins: Vec<String>,
+    /// `map.mode` (`competitive`, `casual`, ...), empty when unknown.
+    pub mode: String,
+    /// Last 30 round results as the game names them (`ct_win_elimination`, `t_win_bomb`, ...), in round order.
+    pub history: Vec<String>,
     /// `x, y, z` of the player on screen.
     pub pos: Option<[f64; 3]>,
     /// Facing angle in degrees (0 = +x, counter-clockwise).
@@ -87,6 +91,8 @@ pub struct Live {
     pub secondary: String,
     pub grenades: Vec<String>,
     pub wins: Vec<String>,
+    pub mode: String,
+    pub history: Vec<String>,
 }
 
 impl Snap {
@@ -119,6 +125,8 @@ impl Snap {
             secondary: self.secondary.clone(),
             grenades: self.grenades.clone(),
             wins: self.wins.clone(),
+            mode: self.mode.clone(),
+            history: self.history.clone(),
         }
     }
 
@@ -187,17 +195,21 @@ fn weapons(v: &Value) -> (String, u64, u64, String, String, Vec<String>) {
     (active, clip, reserve, primary, secondary, grenades)
 }
 
-/// `map.round_wins` is `{"1": "ct_win_elimination", "2": "t_win_bomb", ...}`: the last 10 winners in round order.
-fn round_wins(v: &Value) -> Vec<String> {
+/// `map.round_wins` is `{"1": "ct_win_elimination", "2": "t_win_bomb", ...}`: every round's result, in round order.
+fn round_reasons(v: &Value) -> Vec<String> {
     let Some(m) = v.get("map").and_then(|m| m.get("round_wins")).and_then(Value::as_object) else { return Vec::new() };
     let mut rounds: Vec<(u32, &str)> = m.iter().filter_map(|(k, w)| Some((k.parse().ok()?, w.as_str()?))).collect();
     rounds.sort_by_key(|(k, _)| *k);
-    let wins: Vec<String> = rounds
-        .into_iter()
-        .filter_map(|(_, w)| if w.starts_with("ct_") { Some("CT".to_string()) } else if w.starts_with("t_") { Some("T".to_string()) } else { None })
-        .collect();
-    wins[wins.len().saturating_sub(10)..].to_vec()
+    rounds.into_iter().filter(|(_, w)| w.starts_with("ct_") || w.starts_with("t_")).map(|(_, w)| w.chars().take(MAX_TEXT).collect()).collect()
 }
+
+/// The side that won a round result like `ct_win_defuse`.
+fn winner(reason: &str) -> &'static str {
+    if reason.starts_with("ct_") { "CT" } else { "T" }
+}
+
+/// How many round results `live` carries.
+pub const HISTORY_LEN: usize = 30;
 
 const ID_ALPHABET: &str = "abcdefghijkmnpqrstuvwxyz23456789";
 const USER_ID_LEN: usize = 10;
@@ -250,6 +262,8 @@ pub fn parse(v: &Value) -> Option<Snap> {
     let player = s(v, &["player", "steamid"]);
     let (weapon, ammo, reserve, primary, secondary, grenades) = weapons(v);
     let forward = vec3(v, &["player", "forward"]);
+    let reasons = round_reasons(v);
+    let wins: Vec<String> = reasons.iter().map(|r| winner(r).to_string()).collect();
     Some(Snap {
         map: s(v, &["map", "name"]),
         phase: s(v, &["map", "phase"]),
@@ -280,7 +294,9 @@ pub fn parse(v: &Value) -> Option<Snap> {
         primary,
         secondary,
         grenades,
-        wins: round_wins(v),
+        wins: wins[wins.len().saturating_sub(10)..].to_vec(),
+        mode: s(v, &["map", "mode"]),
+        history: reasons[reasons.len().saturating_sub(HISTORY_LEN)..].to_vec(),
         pos: vec3(v, &["player", "position"]),
         yaw: forward.map(|f| f[1].atan2(f[0]).to_degrees()),
     })
@@ -358,7 +374,7 @@ pub fn live_event(l: &Live, at: u64) -> Value {
         "defuseKit": l.defuse_kit, "money": l.money, "flashed": l.flashed, "roundKills": l.round_kills,
         "roundDamage": l.round_damage, "kills": l.kills, "assists": l.assists, "deaths": l.deaths, "mvps": l.mvps,
         "alive": l.health > 0, "weapon": l.weapon, "ammo": l.ammo, "reserve": l.reserve, "primary": l.primary,
-        "secondary": l.secondary, "grenades": l.grenades, "wins": l.wins, "at": at
+        "secondary": l.secondary, "grenades": l.grenades, "wins": l.wins, "mode": l.mode, "history": l.history, "at": at
     })
 }
 
@@ -540,10 +556,13 @@ mod tests {
         assert_eq!((c.weapon.as_str(), c.ammo, c.reserve, c.primary.as_str(), c.secondary.as_str()), ("ak47", 22, 90, "ak47", "glock"));
         assert_eq!(c.grenades, ["flashbang", "flashbang", "smokegrenade"]);
         assert_eq!(c.wins, ["CT", "CT", "T", "T", "CT"]);
+        assert_eq!(c.history, ["ct_win_elimination", "ct_win_defuse", "t_win_bomb", "t_win_elimination", "ct_win_time"]);
         assert_eq!(c.pos, Some([-1234.5, 678.25, -10.0]));
         assert_eq!(c.yaw, Some(90.0));
         let e = live_event(&c.live(), 5);
         assert_eq!(e["tScore"], json!(4));
+        assert_eq!(e["history"][2], json!("t_win_bomb"));
+        assert!(e["mode"].is_string());
         assert_eq!(e["roundPhase"], json!("live"));
         assert_eq!(e["defuseKit"], json!(false));
         assert_eq!(e["grenades"], json!(["flashbang", "flashbang", "smokegrenade"]));
@@ -559,6 +578,7 @@ mod tests {
         let c = parse(&v).unwrap();
         assert_eq!(c.weapon, "knife");
         assert_eq!(c.wins.len(), 10);
+        assert_eq!(c.history.len(), 14);
         assert_eq!(c.wins[0], "CT");
         assert_eq!(c.wins[9], "T");
         // No weapons, no position: empty, not an error.

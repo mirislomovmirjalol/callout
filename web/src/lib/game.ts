@@ -2,6 +2,7 @@ import { createStore, useStore } from './store'
 import type { GameBomb, GameMe, GamePos } from './game-types'
 import { BOMB_SECONDS } from './bomb-core'
 import { pushTrail } from './trail'
+import { clockStep, detectThrow, NO_CLOCK, T as NADE_T, type Nade } from './nades-core'
 
 /** Game events from the account socket (`{ t: 'game', ev, ... }`), sent by the server from CS2's state integration. */
 export type GameLive = GameMe & { ev: 'live' }
@@ -26,9 +27,15 @@ interface GameState {
   seenAt: number
   /** The map of the last known state, kept for naming clips. */
   map: string
+  /** My grenades thrown this round (see nades-core.ts). Times are local ms. */
+  nades: Nade[]
+  /** The round clock's memory (local ms): see nades-core.ts. */
+  roundStartedAt: number | null
+  freezeStartedAt: number | null
+  lastFreezeMs: number | null
 }
 
-export const gameStore = createStore<GameState>({ live: null, pos: null, trail: [], diedAt: null, bomb: null, last: null, seenAt: 0, map: '' })
+export const gameStore = createStore<GameState>({ live: null, pos: null, trail: [], diedAt: null, bomb: null, last: null, seenAt: 0, map: '', nades: [], ...NO_CLOCK })
 
 export const useGame = <T>(select: (s: GameState) => T) => useStore(gameStore, select)
 
@@ -45,14 +52,21 @@ export function handleGame(m: { [k: string]: unknown }) {
   if (m.ev === 'live') {
     // The server names the T score tScore: `t` is the message type.
     const { tScore, ...rest } = m
-    const live = { ...(rest as unknown as GameLive), t: Number(tScore ?? 0), grenades: Array.isArray(m.grenades) ? (m.grenades as string[]) : [], wins: Array.isArray(m.wins) ? (m.wins as ('CT' | 'T')[]) : [] }
+    const live = { ...(rest as unknown as GameLive), t: Number(tScore ?? 0), grenades: Array.isArray(m.grenades) ? (m.grenades as string[]) : [], wins: Array.isArray(m.wins) ? (m.wins as ('CT' | 'T')[]) : [], mode: typeof m.mode === 'string' ? m.mode : '', history: Array.isArray(m.history) ? (m.history as string[]) : [] }
     const prev = gameStore.get()
     // A new round or map clears what belonged to the last one.
     const fresh = !prev.live || prev.live.round !== live.round || prev.live.map !== live.map
+    const clock = clockStep({ roundStartedAt: prev.roundStartedAt, freezeStartedAt: prev.freezeStartedAt, lastFreezeMs: prev.lastFreezeMs }, prev.live, live, seenAt)
+    // A grenade left my hand: remember where I stood (my newest position).
+    const kind = detectThrow(prev.live, live)
+    const p = prev.pos
+    const nades = fresh ? [] : kind && p ? [...prev.nades, { id: `${live.round}-${seenAt}`, kind, x: p.x, y: p.y, yaw: p.yaw, at: seenAt }].slice(-NADE_T.maxNades) : prev.nades
     gameStore.patch({
       live,
       seenAt,
       map: live.map || prev.map,
+      nades,
+      ...clock,
       ...(fresh ? { trail: [], diedAt: null, bomb: null } : {}),
     })
     return
