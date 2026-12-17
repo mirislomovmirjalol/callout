@@ -1,7 +1,8 @@
 import { saveClip, type Clip } from './clips'
 import { gameStore } from './game'
-import { clipRange, windowRange, fitSize, nextProfile, shouldDrop, trimCount, wantKeyframe, PROFILES, RING_SECONDS, type Piece } from './recorder-core'
+import { clipRange, startIndex, windowRange, fitSize, nextProfile, shouldDrop, trimCount, wantKeyframe, PROFILES, RING_SECONDS, type Piece } from './recorder-core'
 import { createStore, useStore } from './store'
+import { LOW, LOW_CODECS, LOW_RING_SECONDS, lowFrameDue, type LiveCfg, type LiveChunk } from './live-video-core'
 
 /**
  * Keeps the last ~32 s of the screen as encoded video, nothing more. Frames go from the capture track straight into
@@ -123,6 +124,7 @@ async function pumpVideo(track: MediaStreamTrack, run: number) {
     const { value: frame, done } = await reader.read()
     if (done || !frame) break
     try {
+      if (run === running) encodeLow(frame)
       if (!venc || run !== running) continue
       if (shouldDrop(venc.encodeQueueSize)) continue
       const w = frame.displayWidth
@@ -175,6 +177,7 @@ function teardown() {
   stream = null
   for (const e of [venc, aenc]) if (e && e.state !== 'closed') try { e.close() } catch { /* already closed */ }
   venc = aenc = null
+  stopLow()
   profile = 0
   video = []
   audio = []
@@ -269,6 +272,7 @@ export async function startRecording(): Promise<void> {
   }
   // The user stopped sharing from the browser bar.
   track.onended = () => run === running && stopRecording()
+  void startLow(run)
   recorderStore.set({ state: 'on', sound: s.getAudioTracks().length > 0 })
   // A held lock keeps Chrome from freezing this tab while it is hidden behind the game.
   void navigator.locks?.request('callout-recording', () => new Promise<void>((r) => (releaseLock = r))).catch(() => undefined)
@@ -289,7 +293,7 @@ function snapshot(seconds: number, window?: { endAgoMs: number; ms: number }) {
   const t0 = v[0].ts
   const end = v[v.length - 1].ts + v[v.length - 1].dur
   const a = audioMeta ? audio.filter((p) => p.ts >= t0 && p.ts < end) : []
-  return { v, a, cfg, t0, ms: Math.round((end - t0) / 1000), audioMeta, audioInfo }
+  return { v, a, cfg, t0, ms: Math.round((end - t0) / 1000), audioMeta, audioInfo, fps: 30 as number | undefined }
 }
 
 /** Waits `afterSeconds`, then cuts the last `seconds` (from the keyframe before them) into an MP4. Null when not recording. */
@@ -314,7 +318,7 @@ async function mux(snap: ReturnType<typeof snapshot>): Promise<{ blob: Blob; ms:
     target,
     fastStart: 'in-memory',
     firstTimestampBehavior: 'offset',
-    video: { codec: 'avc', width: snap.cfg.w, height: snap.cfg.h, frameRate: 30 },
+    video: { codec: 'avc', width: snap.cfg.w, height: snap.cfg.h, ...(snap.fps ? { frameRate: snap.fps } : {}) },
     audio: withAudio ? { codec: 'opus', numberOfChannels: snap.audioInfo.channels, sampleRate: snap.audioInfo.rate } : undefined,
   })
   snap.v.forEach((p, i) => muxer.addVideoChunkRaw(p.data, p.key ? 'key' : 'delta', p.ts - snap.t0, p.dur, i === 0 ? snap.cfg.meta! : undefined))
@@ -335,4 +339,149 @@ export async function clipNow(): Promise<Clip | null> {
   const g = gameStore.get()
   const round = g.live?.round ?? 0
   return saveClip({ kind: 'manual', blob: c.blob, at: Date.now(), map: g.map, round, title: round ? `Clip, round ${round}` : 'Clip', ms: c.ms })
+}
+
+// ---- the small stream for phones ------------------------------------------------------------------------------
+// A second encoder, ~480x270 at 15 fps and 600 kbps, fed the same frames (the encoder scales them). It is what phones
+// see after a death: streamed live to them (deck-rtc.ts), or cut and pushed through the relay as a fallback. If the
+// browser cannot run a second encoder, it is simply not there and phones get no video.
+
+let lenc: VideoEncoder | null = null
+let low: VPiece[] = []
+let lowCfgs = new Map<number, Cfg>()
+let lowCfgId = 0
+let lowLive: LiveCfg | null = null
+let lowCodec = ''
+let lowHw: HardwareAcceleration = 'prefer-hardware'
+let lowSrcW = 0
+let lowSrcH = 0
+let lowLastTs: number | null = null
+let lowLastKey: number | null = null
+let lowSeq = 0
+
+export type LowEvent = { cfg: LiveCfg } | { chunk: LiveChunk }
+const lowListeners = new Set<(e: LowEvent) => void>()
+
+/** Every config and chunk of the small stream as it is made. Returns the unsubscribe. */
+export function onLowVideo(fn: (e: LowEvent) => void): () => void {
+  lowListeners.add(fn)
+  return () => lowListeners.delete(fn)
+}
+/** The small stream's current decoder setup, null while it has none (not recording, or no second encoder). */
+export const lowConfig = (): LiveCfg | null => (lenc ? lowLive : null)
+
+/** The last `seconds` of the small stream from a keyframe, within its current setup: what a phone that just connected gets. */
+export function lowBacklog(seconds: number): LiveChunk[] {
+  if (!low.length) return []
+  const last = low[low.length - 1]
+  const start = startIndex(low, last.ts - seconds * 1_000_000)
+  if (start < 0) return []
+  const out: LiveChunk[] = []
+  const firstSeq = lowSeq - (low.length - start)
+  for (let i = start; i < low.length; i++) if (low[i].cfg === lowCfgId) out.push({ seq: firstSeq + (i - start), ts: low[i].ts, dur: low[i].dur, key: low[i].key, data: low[i].data })
+  // A backlog must start at a keyframe of the current setup.
+  const k = out.findIndex((c) => c.key)
+  return k < 0 ? [] : out.slice(k)
+}
+
+async function startLow(run: number) {
+  if (lenc) return
+  for (const hw of ['prefer-hardware', 'no-preference'] as HardwareAcceleration[]) {
+    for (const c of LOW_CODECS) {
+      try {
+        const r = await VideoEncoder.isConfigSupported({ codec: c, width: LOW.maxW, height: LOW.maxH, bitrate: LOW.bitrate, framerate: LOW.fps, hardwareAcceleration: hw, latencyMode: 'realtime' })
+        if (run !== running) return
+        if (r.supported) {
+          lowCodec = c
+          lowHw = hw
+          try {
+            const enc: VideoEncoder = new VideoEncoder({ output: onLow, error: () => lenc === enc && stopLow() })
+            lenc = enc
+          } catch {
+            lenc = null
+          }
+          return
+        }
+      } catch {
+        // try the next one
+      }
+    }
+  }
+}
+
+function configureLow(w: number, h: number) {
+  const size = fitSize(w, h, LOW.maxW, LOW.maxH)
+  lenc!.configure({ codec: lowCodec, width: size.w, height: size.h, bitrate: LOW.bitrate, framerate: LOW.fps, hardwareAcceleration: lowHw, latencyMode: 'realtime', bitrateMode: 'constant', avc: { format: 'avc' } })
+  lowSrcW = w
+  lowSrcH = h
+  lowCfgs.set(++lowCfgId, { w: size.w, h: size.h, meta: null })
+  lowLastKey = null
+}
+
+/** Never lets the small stream hurt the main one: any trouble and it is gone until the next recording. */
+function encodeLow(frame: VideoFrame) {
+  if (!lenc) return
+  try {
+    if (lenc.state === 'closed') return stopLow()
+    if (!lowFrameDue(frame.timestamp, lowLastTs) || lenc.encodeQueueSize > 2) return
+    if (frame.displayWidth !== lowSrcW || frame.displayHeight !== lowSrcH) configureLow(frame.displayWidth, frame.displayHeight)
+    lowLastTs = frame.timestamp
+    const keyFrame = wantKeyframe(frame.timestamp, lowLastKey)
+    if (keyFrame) lowLastKey = frame.timestamp
+    lenc.encode(frame, { keyFrame })
+  } catch {
+    stopLow()
+  }
+}
+
+function onLow(chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata) {
+  const data = new Uint8Array(chunk.byteLength)
+  chunk.copyTo(data)
+  const cfg = lowCfgs.get(lowCfgId)
+  const dc = meta?.decoderConfig
+  if (cfg && dc && !cfg.meta) {
+    cfg.meta = meta!
+    let desc: Uint8Array | undefined
+    if (dc.description) {
+      const d = dc.description
+      desc = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice() : new Uint8Array(d).slice()
+    }
+    lowLive = { codec: dc.codec, w: dc.codedWidth ?? cfg.w, h: dc.codedHeight ?? cfg.h, ...(desc ? { desc } : {}) }
+    for (const fn of lowListeners) fn({ cfg: lowLive })
+  }
+  const piece: VPiece = { ts: chunk.timestamp, dur: chunk.duration ?? Math.round(1_000_000 / LOW.fps), key: chunk.type === 'key', cfg: lowCfgId, data }
+  low.push(piece)
+  const cut = trimCount(low, chunk.timestamp, LOW_RING_SECONDS)
+  if (cut > 0) {
+    low = low.slice(cut)
+    const live = new Set(low.map((p) => p.cfg))
+    for (const id of [...lowCfgs.keys()]) if (!live.has(id) && id !== lowCfgId) lowCfgs.delete(id)
+  }
+  const out: LiveChunk = { seq: lowSeq++, ts: piece.ts, dur: piece.dur, key: piece.key, data }
+  for (const fn of lowListeners) fn({ chunk: out })
+}
+
+function stopLow() {
+  const e = lenc
+  lenc = null
+  if (e && e.state !== 'closed') try { e.close() } catch { /* already closed */ }
+  low = []
+  lowCfgs = new Map()
+  lowLive = null
+  lowSrcW = lowSrcH = 0
+  lowLastTs = lowLastKey = null
+}
+
+/** The small stream's last `seconds` and `afterSeconds` more, as an MP4 for a phone. Null without a small stream. */
+export async function cutLow(seconds: number, afterSeconds = 0): Promise<{ blob: Blob; ms: number } | null> {
+  if (recorderStore.get().state !== 'on' || !lenc) return null
+  if (afterSeconds > 0) await sleep(afterSeconds * 1000)
+  const range = clipRange(low, seconds)
+  if (!range) return null
+  const v = low.slice(range.start, range.end)
+  const cfg = lowCfgs.get(v[0].cfg)
+  if (!cfg?.meta) return null
+  const t0 = v[0].ts
+  const end = v[v.length - 1].ts + v[v.length - 1].dur
+  return mux({ v, a: [], cfg, t0, ms: Math.round((end - t0) / 1000), audioMeta: null, audioInfo, fps: undefined })
 }

@@ -1,6 +1,7 @@
 // "How I died", full screen, once, half speed: the death clip when it arrives in time, else the map replay. A tap anywhere closes it.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clips, deck } from './client'
+import { buildDeathClip, hasLive, startDeathBuffer } from './death-buffer'
 import { gameOf } from './game-core'
 import { SquadMap } from './SquadMap'
 import type { SquadMember } from '@/lib/game-types'
@@ -57,6 +58,9 @@ export function DeathReplay() {
   const prev = useRef<boolean | undefined>(undefined)
   const alive = game?.me.alive
   const round = game?.me.round
+  // The clip this phone cut from its own live stream; revoked when the next one is made.
+  const ownUrl = useRef<string | null>(null)
+  useEffect(() => startDeathBuffer(), [])
 
   // Alive to dead: start. Alive again or a new round: stop.
   useEffect(() => {
@@ -67,7 +71,17 @@ export function DeathReplay() {
     // Only with something to show: my own path in the last few seconds (else the map replay would be an empty black screen).
     else if (was === true && on && game && game.ago <= 10 && (rec || hasPath(game.squad))) {
       // The map replay starts at once; the video takes the screen if it arrives while this is open.
-      setView({ at: Date.now(), round: game.me.round, map: game.me.map, squad: game.squad, mode: hasPath(game.squad) ? 'map' : 'wait' })
+      const at = Date.now()
+      setView({ at, round: game.me.round, map: game.me.map, squad: game.squad, mode: hasPath(game.squad) ? 'map' : 'wait' })
+      // With the live stream here, the clip is cut on this phone half a second from now: nothing to wait for.
+      if (hasLive()) {
+        void buildDeathClip().then((url) => {
+          if (!url) return
+          if (ownUrl.current) URL.revokeObjectURL(ownUrl.current)
+          ownUrl.current = url
+          setView((v) => (v && v.at === at && v.mode !== 'clip' ? { ...v, mode: 'clip', url } : v))
+        })
+      }
     }
   }, [alive]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setView((v) => (v && round !== undefined && round !== v.round ? null : v)), [round])

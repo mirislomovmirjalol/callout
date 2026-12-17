@@ -10,6 +10,7 @@ import { mmss } from '@/lib/nades-core'
 import { SquadMap } from './SquadMap'
 import { colorOf, tick } from './util'
 import { useStore } from '@/lib/store'
+import { liveLink } from './death-buffer'
 
 const money = (n: number) => `$${n.toLocaleString('en-US')}`
 
@@ -258,10 +259,17 @@ function Top({ game, now, offset }: { game: DeckGameState; now: number; offset: 
         <u aria-hidden="true">-</u>
         <span>T</span>
         <b className={`num t${me.team === 'T' ? ' mine' : ''}`}>{me.t}</b>
+        <LiveDot />
       </div>
       {game.bomb && <Bomb bomb={game.bomb} offset={offset} />}
     </div>
   )
+}
+
+/** A small dot while the PC streams its video straight to this phone (the death clip is then instant). */
+function LiveDot() {
+  const up = useStore(liveLink, (s) => s.up)
+  return up ? <i className="g-live" role="img" aria-label="Live link" title="Live link" /> : null
 }
 
 /** The current time, ticking while there is something to count down. */

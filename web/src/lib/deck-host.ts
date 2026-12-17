@@ -5,6 +5,8 @@ import { chatStore } from './chat'
 import { clipNow, keepMoment } from './clip-actions'
 import { PIECES_PER_TICK, backlog, canSendPiece } from './clip-send-core'
 import { clipsStore, deleteClip, type Clip } from './clips'
+import { phoneDeathClip } from './clips-auto'
+import { drop as dropRtc, dropAll as dropAllRtc, initDeckRtc, rtcSignal, streamingTo } from './deck-rtc'
 import { gameStore } from './game'
 import type { DeckGameState } from './game-types'
 import { clockView } from './nades-core'
@@ -117,6 +119,7 @@ export function removeLocalPhone(id: string): void {
 
 /** Back to nothing asked for, except the local decks: they live on this tab, not on the room socket. */
 function resetRemote() {
+  dropAllRtc()
   deckStore.set({ ...IDLE, phones: deckStore.get().phones.filter((p) => p.local) })
   if (!deckStore.get().phones.length) stopLevels()
 }
@@ -445,6 +448,9 @@ export function applyCommand(action: string, args: unknown, from?: string): bool
       queueClip(c, from, true)
       return true
     }
+    case 'rtc':
+      // The phone's direct video link (deck-rtc.ts). Deck tabs get the video over a BroadcastChannel instead.
+      return !!from && !isLocalPhone(from) && rtcSignal(from, a)
     case 'clip_keep':
       if (typeof a.id !== 'string' || typeof a.saved !== 'boolean') return false
       void keepMoment(a.id, a.saved).then(() => sendClipList(from))
@@ -529,6 +535,7 @@ function onServerMessage(m: ServerMessage) {
     }
     case 'deck_left': {
       const phones = deckStore.get().phones.filter((p) => p.id !== m.phone)
+      dropRtc(m.phone)
       deckStore.patch({ phones })
       sentTo.delete(m.phone)
       if (phones.length === 0) stopLevels()
@@ -714,10 +721,28 @@ function sendBacklog(phone: string) {
 clipsStore.subscribe(() => {
   const phones = deckStore.get().phones
   if (!phones.length) return
-  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart && !c.parent)
+  // Full-quality death clips stay in Moments: the phones got the small one at once (below), or cut it themselves.
+  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart && !c.parent && c.kind !== 'death')
   for (const c of fresh.reverse()) {
     const lacking = phones.filter((p) => !sentTo.get(p.id)?.has(c.id))
     if (lacking.length === phones.length) queueClip(c)
     else lacking.forEach((p) => queueClip(c, p.id))
   }
 })
+
+// ---- the death clip, small and at once ---------------------------------------------------------------------------
+
+// Phones that stream the live video build the clip themselves; the others get the small clip, sent at once (not behind
+// a bigger clip in the queue: the phone keeps two clips in flight).
+phoneDeathClip.subscribe(() => {
+  const d = phoneDeathClip.get().clip
+  if (!d) return
+  const c = { ...d, kind: 'death' } as Clip
+  for (const p of deckStore.get().phones) {
+    if (streamingTo(p.id)) continue
+    sentTo.set(p.id, (sentTo.get(p.id) ?? new Set()).add(c.id))
+    void sendClip({ c, to: p.id, req: false, cancel: false }).catch(() => undefined)
+  }
+})
+
+initDeckRtc((to, msg) => out({ ...msg, to }))
