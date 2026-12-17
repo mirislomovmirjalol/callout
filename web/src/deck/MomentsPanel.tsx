@@ -54,7 +54,7 @@ function Item({ id }: { id: string }) {
       </div>
       {shown && (
         <div className="mo-play">
-          {open.url ? <video key={open.url} src={open.url} autoPlay muted loop playsInline controls /> : <div className="mo-load">Loading…</div>}
+          {open.url ? <SoundVideo key={open.url} src={open.url} /> : <div className="mo-load">Loading…</div>}
           {angles.length > 0 && (
             <div className="cchips" role="group" aria-label="Angles">
               {[{ id, owner: 'Mine' }, ...angles.map((a) => ({ id: a.id, owner: a.owner || 'Mate' }))].map((a) => (
@@ -119,5 +119,26 @@ export function MomentsEntry({ compact }: { compact?: boolean } = {}) {
       </button>
       {open && <MomentsSheet onClose={() => setOpen(false)} />}
     </>
+  )
+}
+
+/** Plays with sound when the phone allows it (the user just tapped), else muted; the controls can unmute. */
+function SoundVideo({ src }: { src: string }) {
+  return (
+    <video
+      src={src}
+      loop
+      playsInline
+      controls
+      ref={(v) => {
+        if (!v || v.dataset.tried) return
+        v.dataset.tried = '1'
+        v.muted = false
+        v.play().catch(() => {
+          v.muted = true
+          void v.play().catch(() => undefined)
+        })
+      }}
+    />
   )
 }

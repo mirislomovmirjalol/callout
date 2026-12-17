@@ -12,6 +12,8 @@ import { createStore, useStore } from './store'
 interface RecorderState {
   state: 'off' | 'asking' | 'on' | 'error'
   error?: string
+  /** Recording with the game's sound (the share included system audio). */
+  sound?: boolean
 }
 export const recorderStore = createStore<RecorderState>({ state: 'off' })
 export const useRecorder = <T>(select: (s: RecorderState) => T) => useStore(recorderStore, select)
@@ -237,6 +239,8 @@ export async function startRecording(): Promise<void> {
     s = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: 30, width: 1280, height: 720 },
       audio: true,
+      // Chrome: offer "Share system audio" (on by default) so the game's sound is in the clips. Only Entire screen has it on Windows.
+      systemAudio: 'include',
       preferCurrentTab: false,
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
@@ -265,7 +269,7 @@ export async function startRecording(): Promise<void> {
   }
   // The user stopped sharing from the browser bar.
   track.onended = () => run === running && stopRecording()
-  recorderStore.set({ state: 'on' })
+  recorderStore.set({ state: 'on', sound: s.getAudioTracks().length > 0 })
   // A held lock keeps Chrome from freezing this tab while it is hidden behind the game.
   void navigator.locks?.request('callout-recording', () => new Promise<void>((r) => (releaseLock = r))).catch(() => undefined)
   void pumpVideo(track, run)

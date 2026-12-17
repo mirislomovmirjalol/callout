@@ -137,7 +137,7 @@ export function MomentsSettingsBody() {
   const death = useSetting('deathReplay')
   const auto = useSetting('autoDelete')
   const on = rec.state === 'on'
-  const hint = rec.state === 'asking' ? 'Pick your game screen' : rec.state === 'error' ? (rec.error ?? 'Could not record') : on ? 'Keeping the last 30 seconds' : 'Keeps the last 30 seconds of your screen'
+  const hint = rec.state === 'asking' ? 'Pick your game screen' : rec.state === 'error' ? (rec.error ?? 'Could not record') : on ? (rec.sound ? 'Keeping the last 30 seconds, with sound' : 'No game sound: stop, then pick Entire screen and turn on "Share system audio"') : 'Pick Entire screen and turn on "Share system audio" for game sound'
   return (
     <div className="onepage">
       <div className="stack">

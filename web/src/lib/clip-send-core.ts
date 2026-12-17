@@ -4,7 +4,7 @@ export const KEEP_OTHERS = 3
 /** Hold the next piece while this much is still waiting in the socket, so voice messages behind it are never late. */
 export const MAX_BUFFERED = 64 * 1024
 /** Pieces sent per tick. */
-export const PIECES_PER_TICK = 2
+export const PIECES_PER_TICK = 4
 
 export const canSendPiece = (buffered: number) => buffered <= MAX_BUFFERED
 
