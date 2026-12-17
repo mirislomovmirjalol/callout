@@ -110,7 +110,8 @@ function pieces(pts: P2[], shown: Floor): { d: string; o: number }[] {
   return out.filter((c) => c.p.length > 1).map((c) => ({ d: c.p.join(' '), o: (0.12 + 0.85 * ((c.b + 1) / CHUNKS)) * (c.dim ? 0.2 : 1) }))
 }
 
-export function SquadMap({ map, squad, meAlive, marks }: { map: string; squad: SquadMember[]; meAlive: boolean; marks?: MapMark[] }) {
+/** `replay`: play the last 10 s once on its own at this speed (the death replay), then call `onDone`. */
+export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; squad: SquadMember[]; meAlive: boolean; marks?: MapMark[]; replay?: { speed: number; onDone: () => void } }) {
   const base = useMemo(() => mapFor(map), [map])
   const trails = squad.map((m) => m.trail)
   const win = replayWindow(trails)
@@ -134,10 +135,11 @@ export function SquadMap({ map, squad, meAlive, marks }: { map: string; squad: S
   useEffect(() => {
     if (t0 === null) return
     const step = () => {
-      const t = performance.now() - t0
+      const t = (performance.now() - t0) * (replay?.speed ?? 1)
       if (t >= REPLAY_MS) {
         setT0(null)
         setRt(0)
+        replay?.onDone()
         return
       }
       setRt(t)
@@ -146,6 +148,14 @@ export function SquadMap({ map, squad, meAlive, marks }: { map: string; squad: S
     raf.current = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf.current)
   }, [t0])
+  // The death replay starts by itself, once; with no trail to show it is over at once.
+  const auto = useRef(false)
+  useEffect(() => {
+    if (!replay || auto.current) return
+    auto.current = true
+    if (win) setT0(performance.now())
+    else replay.onDone()
+  })
   // Alive again (new round): the replay is over.
   useEffect(() => {
     if (meAlive) setT0(null)
@@ -246,12 +256,12 @@ export function SquadMap({ map, squad, meAlive, marks }: { map: string; squad: S
         </g>
       </svg>
       <span className="gm-name">{base.name}</span>
-      <div className="gm-tools">
+      {!replay && <div className="gm-tools">
         {base.lower && <button type="button" onClick={() => setFlip(!flip)} aria-label="Switch floor">{shown === 'upper' ? 'Upper' : 'Lower'}</button>}
         <button type="button" onClick={turn} aria-pressed={rot} aria-label="Turn the map around">180°</button>
         <button type="button" onClick={() => setZoom(!zoom)} aria-pressed={zoom} aria-label="Zoom">{zoom ? '1x' : '2x'}</button>
-      </div>
-      {!meAlive && win && (
+      </div>}
+      {!replay && !meAlive && win && (
         <button type="button" className="gm-replay" onClick={() => (replaying ? (setT0(null), setRt(0)) : setT0(performance.now()))}>
           {replaying ? `${Math.ceil((REPLAY_MS - rt) / 1000)} s` : 'Replay'}
         </button>

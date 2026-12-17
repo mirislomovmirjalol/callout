@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { DeckGameState } from '@/lib/game-types'
 import { ClipCard } from './ClipCard'
+import { MomentsEntry } from './MomentsPanel'
 import { command, deck } from './client'
 import { Filled } from './icons'
 import { bombView, buyCall, clockOffset, gameOf, grenadeList, gunName, historyCells, lossBonus, lossStreak, nadeChips, nextRound, type NadeChip, type RoundReason } from './game-core'
@@ -298,6 +299,7 @@ export function GameView({ game, rec, onClip }: { game: DeckGameState; rec: bool
             <small>{rec ? 'Save the last 30 seconds' : 'Turn on Record on the PC'}</small>
           </span>
         </button>
+        <MomentsEntry />
       </div>
     </div>
     </div>
@@ -310,9 +312,12 @@ export function GamePanel() {
   if (!st) return <div className="loading">Loading…</div>
   if (!game) {
     return (
-      <p className="hint g-none" role="note">
-        Connect CS2 on the PC (Settings, Game)
-      </p>
+      <>
+        <p className="hint g-none" role="note">
+          Connect CS2 on the PC (Settings, Game)
+        </p>
+        <MomentsEntry />
+      </>
     )
   }
   return (

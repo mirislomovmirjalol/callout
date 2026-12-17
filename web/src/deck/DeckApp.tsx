@@ -5,6 +5,7 @@ import { useAlerts } from './alerts'
 import { AudioPanel } from './AudioPanel'
 import { ChatPanel } from './ChatPanel'
 import { EdgePulse } from './EdgePulse'
+import { DeathReplay } from './DeathReplay'
 import { connect, deck, reconnectIfStale, retryNow, type GoneReason, type TimelineItem } from './client'
 import { gameOf } from './game-core'
 import { GamePanel } from './GamePanel'
@@ -202,6 +203,7 @@ export function DeckApp() {
 
       {state && !gone && <EdgePulse />}
       {state && !gone && <Toasts />}
+      {state && !gone && <DeathReplay />}
       {gone && <Gone reason={gone} />}
     </div>
   )

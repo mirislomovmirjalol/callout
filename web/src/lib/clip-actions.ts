@@ -1,5 +1,7 @@
 // What the Record and Clip buttons do, for the dock, the K key, the tray and the phone.
 import { clipNow as cutAndSave, recorderStore, startRecording, stopRecording } from './recorder'
+import { clipsStore, keepClip } from './clips'
+import { requestAngles } from './clip-angles'
 import { pushNotice } from './notices'
 
 /** Screen capture and the encoder: a desktop browser. Phones never record. */
@@ -31,4 +33,11 @@ export async function clipNow(): Promise<boolean> {
   } finally {
     busy = false
   }
+}
+
+/** Keep or let go of a clip. Keeping one asks the teammates for their angles of the same moment. */
+export async function keepMoment(id: string, saved: boolean): Promise<void> {
+  await keepClip(id, saved)
+  const c = clipsStore.get().clips.find((x) => x.id === id)
+  if (saved && c) requestAngles(c)
 }

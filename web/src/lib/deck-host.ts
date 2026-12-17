@@ -2,9 +2,9 @@
 // commands into calls of the same functions the UI uses (mute, deafen, move, volume, sound, chat, settings).
 // The server only relays; pairing codes and phone tokens live with this socket (see docs/protocol.md).
 import { chatStore } from './chat'
-import { clipNow } from './clip-actions'
+import { clipNow, keepMoment } from './clip-actions'
 import { PIECES_PER_TICK, backlog, canSendPiece } from './clip-send-core'
-import { clipsStore, type Clip } from './clips'
+import { clipsStore, deleteClip, type Clip } from './clips'
 import { gameStore } from './game'
 import type { DeckGameState } from './game-types'
 import { clockView } from './nades-core'
@@ -12,6 +12,8 @@ import { squadMembers, squadNades, squadStore } from './squad-game'
 import { recorderStore } from './recorder'
 import {
   CLIP_CHUNK_BYTES,
+  CLIP_LIST_ID,
+  type DeckClipInfo,
   DECK_CHAT_KEEP,
   DECK_CHAT_TEXT_MAX,
   type DeckChannel,
@@ -332,7 +334,7 @@ function personName(id: string): string | null {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 
 /** Applies one command through the functions the UI itself uses. Returns false when it was not understood. */
-export function applyCommand(action: string, args: unknown): boolean {
+export function applyCommand(action: string, args: unknown, from?: string): boolean {
   const a = isRecord(args) ? args : {}
   const s = sessionStore.get()
   switch (action) {
@@ -371,6 +373,23 @@ export function applyCommand(action: string, args: unknown): boolean {
       return typeof a.sound === 'string' && SOUNDS.some((x) => x.id === a.sound) && sendSound(a.sound)
     case 'clip':
       void clipNow()
+      return true
+    case 'clips_list':
+      sendClipList(from)
+      return true
+    case 'clip_get': {
+      const c = typeof a.id === 'string' ? clipsStore.get().clips.find((x) => x.id === a.id) : undefined
+      if (!c) return false
+      queueClip(c, from, true)
+      return true
+    }
+    case 'clip_keep':
+      if (typeof a.id !== 'string' || typeof a.saved !== 'boolean') return false
+      void keepMoment(a.id, a.saved).then(() => sendClipList(from))
+      return true
+    case 'clip_delete':
+      if (typeof a.id !== 'string') return false
+      void deleteClip(a.id).then(() => sendClipList(from))
       return true
     case 'chat':
       return typeof a.text === 'string' && sendChat(a.text)
@@ -454,7 +473,7 @@ function onServerMessage(m: ServerMessage) {
       return
     }
     case 'deck_cmd':
-      applyCommand(m.action, m.args)
+      applyCommand(m.action, m.args, m.from)
       return
   }
 }
@@ -552,7 +571,7 @@ function toBase64(bytes: Uint8Array): string {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Sends one clip in order, a few pieces per tick, holding back while the socket is backed up so voice messages are never late. */
-export async function sendClip(c: Clip, to?: string): Promise<void> {
+export async function sendClip(c: Clip, to?: string, req = false): Promise<void> {
   const total = Math.max(1, Math.ceil(c.blob.size / CLIP_CHUNK_BYTES))
   for (let seq = 0; seq < total; seq++) {
     while (!canSendPiece(deckBuffered())) {
@@ -561,7 +580,7 @@ export async function sendClip(c: Clip, to?: string): Promise<void> {
     }
     if (!deckStore.get().phones.length) return
     const bytes = new Uint8Array(await c.blob.slice(seq * CLIP_CHUNK_BYTES, (seq + 1) * CLIP_CHUNK_BYTES).arrayBuffer())
-    const meta = seq === 0 ? { kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, mime: c.blob.type || 'video/mp4' } : undefined
+    const meta = seq === 0 ? { kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, mime: c.blob.type || 'video/mp4', ms: c.ms, ...(req ? { req: true } : c.kind === 'death' ? { death: true } : {}) } : undefined
     if (!sendDeck({ t: 'deck_clip', id: c.id, seq, total, d: toBase64(bytes), ...(meta ? { meta } : {}), ...(to ? { to } : {}) })) return
     if ((seq + 1) % PIECES_PER_TICK === 0) await sleep(16)
   }
@@ -569,22 +588,28 @@ export async function sendClip(c: Clip, to?: string): Promise<void> {
 
 /** One clip at a time, so pieces of two clips never mix on the phone. */
 let clipQueue: Promise<void> = Promise.resolve()
-function queueClip(c: Clip, to?: string) {
+function queueClip(c: Clip, to?: string, req = false) {
   const targets = to ? [to] : deckStore.get().phones.map((p) => p.id)
-  targets.forEach((id) => sentTo.set(id, (sentTo.get(id) ?? new Set()).add(c.id)))
-  clipQueue = clipQueue.then(() => sendClip(c, to)).catch(() => undefined)
+  if (!req) targets.forEach((id) => sentTo.set(id, (sentTo.get(id) ?? new Set()).add(c.id)))
+  clipQueue = clipQueue.then(() => sendClip(c, to, req)).catch(() => undefined)
+}
+
+/** The Moments list (no video): every clip's facts, newest first. */
+function sendClipList(to?: string) {
+  const list: DeckClipInfo[] = clipsStore.get().clips.map((c) => ({ id: c.id, kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, ms: c.ms, saved: !!c.saved, match: c.match ?? '', ...(c.parent ? { parent: c.parent } : {}), ...(c.owner ? { owner: c.owner } : {}) }))
+  sendDeck({ t: 'deck_clip', id: CLIP_LIST_ID, seq: 0, total: 1, d: toBase64(new TextEncoder().encode(JSON.stringify(list))), ...(to ? { to } : {}) })
 }
 
 /** A phone just joined: the newest death clip and the last 3 others it does not have yet. */
 function sendBacklog(phone: string) {
   const has = sentTo.get(phone) ?? new Set<string>()
-  for (const c of backlog(clipsStore.get().clips, has)) queueClip(c, phone)
+  for (const c of backlog(clipsStore.get().clips.filter((x) => !x.parent), has)) queueClip(c, phone)
 }
 
 clipsStore.subscribe(() => {
   const phones = deckStore.get().phones
   if (!phones.length) return
-  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart)
+  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart && !c.parent)
   for (const c of fresh.reverse()) {
     const lacking = phones.filter((p) => !sentTo.get(p.id)?.has(c.id))
     if (lacking.length === phones.length) queueClip(c)

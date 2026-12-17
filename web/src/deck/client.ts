@@ -1,7 +1,7 @@
 // The phone's end of the deck: one WebSocket to the PC's space, state mirrored from the PC,
 // commands sent back. Reconnects by itself; a dead token ends in the "gone" state.
 import { keepClips } from '@/lib/clip-send-core'
-import type { DeckState, DeckCommand, DeckClipKind, DeckClipMessage } from '@/lib/deck-protocol'
+import { CLIP_LIST_ID, type DeckState, type DeckCommand, type DeckClipKind, type DeckClipMessage, type DeckClipInfo } from '@/lib/deck-protocol'
 import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
 import { handleTac, tacConnected } from '@/lib/tactics'
@@ -58,6 +58,10 @@ export interface PhoneClip {
   round: number
   at: number
   url: string
+  /** Sent on its own after a death (not fetched from Moments). */
+  death?: boolean
+  /** When it finished arriving here (phone clock). */
+  arrived: number
 }
 
 /** Newest first. Only the newest death clip and the last 3 others are kept. */
@@ -68,6 +72,26 @@ interface Partial_ {
   got: number
   meta?: DeckClipMessage['meta']
 }
+/** The Moments list from the PC, and the one clip opened from it (fetched on demand, one at a time). */
+export const moments = createStore<{ list: DeckClipInfo[]; loaded: boolean }>({ list: [], loaded: false })
+export const opened = createStore<{ id: string | null; url: string | null }>({ id: null, url: null })
+
+export function requestMoments() {
+  command({ action: 'clips_list' })
+}
+export function openMoment(id: string) {
+  if (opened.get().id === id && opened.get().url) return
+  const old = opened.get().url
+  if (old) URL.revokeObjectURL(old)
+  opened.set({ id, url: null })
+  command({ action: 'clip_get', args: { id } })
+}
+export function closeMoment() {
+  const old = opened.get().url
+  if (old) URL.revokeObjectURL(old)
+  opened.set({ id: null, url: null })
+}
+
 const incoming = new Map<string, Partial_>()
 
 function fromBase64(b64: string): Uint8Array {
@@ -86,6 +110,15 @@ function keepNewest(items: PhoneClip[]): PhoneClip[] {
 
 function onClipPiece(m: DeckClipMessage) {
   if (typeof m.id !== 'string' || typeof m.d !== 'string' || !(m.total > 0 && m.total <= 400) || !(m.seq >= 0 && m.seq < m.total)) return
+  if (m.id === CLIP_LIST_ID) {
+    try {
+      const list = JSON.parse(new TextDecoder().decode(fromBase64(m.d)))
+      if (Array.isArray(list)) moments.set({ list: list as DeckClipInfo[], loaded: true })
+    } catch {
+      // a bad list is ignored: the old one stays
+    }
+    return
+  }
   let p = incoming.get(m.id)
   if (!p) {
     // One clip in flight at a time: a newer one starting drops the unfinished older one.
@@ -105,9 +138,17 @@ function onClipPiece(m: DeckClipMessage) {
   if (p.got < m.total || !p.meta) return
   incoming.delete(m.id)
   const blob = new Blob(p.parts as BlobPart[], { type: p.meta.mime || 'video/mp4' })
+  if (p.meta.req) {
+    // Asked for from Moments: it is shown there, not as a new "How I died".
+    if (opened.get().id !== m.id) return
+    const prev = opened.get().url
+    if (prev) URL.revokeObjectURL(prev)
+    opened.set({ id: m.id, url: URL.createObjectURL(blob) })
+    return
+  }
   const old = clips.get().items.find((c) => c.id === m.id)
   if (old) URL.revokeObjectURL(old.url)
-  const item: PhoneClip = { id: m.id, kind: p.meta.kind, title: p.meta.title, map: p.meta.map, round: p.meta.round, at: p.meta.at, url: URL.createObjectURL(blob) }
+  const item: PhoneClip = { id: m.id, kind: p.meta.kind, title: p.meta.title, map: p.meta.map, round: p.meta.round, at: p.meta.at, url: URL.createObjectURL(blob), death: !!p.meta.death, arrived: Date.now() }
   clips.set({ items: keepNewest([item, ...clips.get().items.filter((c) => c.id !== m.id)]) })
 }
 

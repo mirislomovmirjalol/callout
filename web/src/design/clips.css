@@ -24,3 +24,12 @@
 .dbtn .recdot { position: absolute; right: 8px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--tile); animation: recpulse 1.6s ease-in-out infinite; }
 @keyframes recpulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .dbtn .recdot { animation: none; } }
+
+/* Moments: groups by match, keep, angles */
+.cgroup { display: flex; flex-direction: column; gap: 8px; }
+.cangles { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 2px; }
+.cangles button { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12px; font-weight: 600; background: var(--tile, rgba(127, 127, 127, .15)); color: inherit; }
+.cangles button[aria-pressed=true] { background: var(--btn, #fff); color: var(--btn-t, #000); }
+.cacts .keep { display: inline-flex; align-items: center; gap: 4px; }
+.cacts .keep[aria-pressed=true] { font-weight: 700; }
+.cacts .keep[aria-pressed=true] svg { fill: currentColor; }
