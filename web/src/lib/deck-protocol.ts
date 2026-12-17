@@ -83,6 +83,21 @@ export interface DeckState {
  */
 // 40 KiB of video is about 54 KiB of base64: under the 64 KiB frame cap of the room socket.
 export const CLIP_CHUNK_BYTES = 40 * 1024
+/** A `deck_clip` with this id carries the Moments list: total 1, `d` is base64 of the JSON of a DeckClipInfo[]. (It rides the clip relay so the server needs no new message type.) */
+export const CLIP_LIST_ID = '@list'
+export interface DeckClipInfo {
+  id: string
+  kind: DeckClipKind
+  title: string
+  map: string
+  round: number
+  at: number
+  ms: number
+  saved: boolean
+  match: string
+  parent?: string
+  owner?: string
+}
 export type DeckClipKind = 'death' | 'moment' | 'manual'
 export interface DeckClipMessage {
   t: 'deck_clip'
@@ -92,7 +107,7 @@ export interface DeckClipMessage {
   /** base64 of this piece. */
   d: string
   /** Only with seq 0. */
-  meta?: { kind: DeckClipKind; title: string; map: string; round: number; at: number; mime: string }
+  meta?: { kind: DeckClipKind; title: string; map: string; round: number; at: number; mime: string; ms?: number; death?: boolean; req?: boolean }
   to?: string
 }
 
@@ -117,6 +132,10 @@ export type DeckCommand =
   | { action: 'sound'; args: { sound: string } }
   | { action: 'chat'; args: { text: string } }
   | { action: 'clip' }
+  | { action: 'clips_list' }
+  | { action: 'clip_get'; args: { id: string } }
+  | { action: 'clip_keep'; args: { id: string; saved: boolean } }
+  | { action: 'clip_delete'; args: { id: string } }
   | { action: 'setting'; args: { key: DeckSettingKey; value: string | number | boolean } }
 
 /** Phone-side view of the chat: the PC trims long texts to keep frames small. */

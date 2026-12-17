@@ -147,7 +147,7 @@ export function Dock(): ReactNode {
         {lay !== 'compact' && lay !== 'side' && chip}
         <DockButton icon="sound" label="Sounds" hotkey="S" pressed={lay === 'wide' ? panel === 'sounds' : undefined} onClick={toggleSounds} />
         <DockButton icon="chat" label="Chat" hotkey="C" pressed={lay === 'wide' ? panel === 'chat' : undefined} count={unread} onClick={toggleChat} />
-        {canRecord() && <DockButton icon="film" label={recording ? 'Clips, recording' : 'Clips'} hotkey="K" rec={recording} onClick={() => tray.toggle('clips')} />}
+        {canRecord() && <DockButton icon="film" label={recording ? 'Moments, recording' : 'Moments'} hotkey="K" rec={recording} onClick={() => tray.toggle('clips')} />}
         <DockButton icon="plan" label="Plan" pressed={planOpen} onClick={togglePlan} />
         <DockButton icon="sliders" label="Settings" onClick={() => tray.toggle('settings')} />
         <DockButton icon="leave" label="Leave" leave onClick={leaveToHome} />

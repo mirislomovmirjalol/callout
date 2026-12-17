@@ -5,10 +5,11 @@ import { Icon } from '@/components/Icon'
 import { tray } from '@/components/tray/tray-store'
 import { Btn, Row, ToggleRow } from '@/components/tray/ui'
 import { useAccount } from '@/lib/account'
-import { canRecord, clipNow, toggleRecording } from '@/lib/clip-actions'
+import { canRecord, clipNow, keepMoment, toggleRecording } from '@/lib/clip-actions'
 import { clipsStore, deleteClip, listClips, type Clip } from '@/lib/clips'
 import { gameStore } from '@/lib/game'
 import { canPickFolder, CFG_FILE, connectCs2, downloadCfg, pickFolder, STEAM_PATH, useGsi } from '@/lib/gsi'
+import { anglesOf, groupByMatch, lengthText, mapName } from '@/lib/moments-core'
 import { recorderStore } from '@/lib/recorder'
 import { useStore } from '@/lib/store'
 import { updateSettings, useSetting } from '@/lib/settings'
@@ -42,20 +43,36 @@ function Thumb({ clip, playing }: { clip: Clip; playing: boolean }) {
   return playing ? <video src={url} autoPlay controls playsInline loop /> : <video src={`${url}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} />
 }
 
-function ClipTile({ clip, playing, onPlay }: { clip: Clip; playing: boolean; onPlay: () => void }) {
-  const sub = [clip.round ? `Round ${clip.round}` : '', clip.map.replace(/^de_/, ''), ago(clip.at)].filter(Boolean).join(' · ')
+function ClipTile({ clip, all }: { clip: Clip; all: Clip[] }) {
+  const [playing, setPlaying] = useState(false)
+  const [angle, setAngle] = useState(clip.id)
+  const angles = anglesOf(all, clip.id)
+  const shown = angle === clip.id ? clip : (angles.find((a) => a.id === angle) ?? clip)
+  const sub = [clip.round ? `Round ${clip.round}` : '', lengthText(clip.ms), ago(clip.at)].filter(Boolean).join(' · ')
   return (
     <div className={`ctile${playing ? ' playing' : ''}`}>
-      <button type="button" className="cthumb" aria-label={`Play ${clip.title}`} onClick={onPlay}>
-        <Thumb clip={clip} playing={playing} />
+      <button type="button" className="cthumb" aria-label={`Play ${clip.title}`} onClick={() => setPlaying(!playing)}>
+        <Thumb key={shown.id} clip={shown} playing={playing} />
         {!playing && <Icon name="film" size={26} />}
       </button>
       <div className="cmeta">
         <b>{clip.title}</b>
         <small>{sub}</small>
       </div>
+      {angles.length > 0 && (
+        <div className="cangles" role="group" aria-label="Angles">
+          {[{ id: clip.id, name: 'Mine' }, ...angles.map((a) => ({ id: a.id, name: a.owner || 'Mate' }))].map((a) => (
+            <button key={a.id} type="button" aria-pressed={angle === a.id} onClick={() => setAngle(a.id)}>
+              {a.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="cacts">
-        <button type="button" onClick={() => saveFile(clip)}>
+        <button type="button" className="keep" aria-pressed={!!clip.saved} onClick={() => void keepMoment(clip.id, !clip.saved)}>
+          <Icon name="star" size={16} /> {clip.saved ? 'Kept' : 'Keep'}
+        </button>
+        <button type="button" onClick={() => saveFile(shown)}>
           Save .mp4
         </button>
         <button type="button" className="del" onClick={() => void deleteClip(clip.id)}>
@@ -66,11 +83,11 @@ function ClipTile({ clip, playing, onPlay }: { clip: Clip; playing: boolean; onP
   )
 }
 
-/** The Clips tray: turn recording on, clip the last 30 seconds, play, save or delete. */
+/** The Moments tray: turn recording on, clip the last 30 seconds, then every clip by match: play, keep, switch angles, save or delete. */
 export function ClipsBody() {
   const rec = useStore(recorderStore, (s) => s)
   const clips = useStore(clipsStore, (s) => s.clips)
-  const [playing, setPlaying] = useState<string | null>(null)
+  const groups = useMemo(() => groupByMatch(clips), [clips])
   useEffect(() => void listClips(), [])
   if (!canRecord()) {
     return (
@@ -90,13 +107,20 @@ export function ClipsBody() {
         <Btn label="Clip the last 30 seconds" disabled={!on} onClick={() => void clipNow()} />
       </div>
       {clips.length === 0 ? (
-        <p className="note">Clips of your deaths and best rounds show up here. Press K to clip any time.</p>
+        <p className="note">Your deaths and best rounds show up here. Keep the ones you want: the rest go when the match ends. Press K to clip any time.</p>
       ) : (
-        <div className="cgrid">
-          {clips.map((c) => (
-            <ClipTile key={c.id} clip={c} playing={playing === c.id} onPlay={() => setPlaying(playing === c.id ? null : c.id)} />
-          ))}
-        </div>
+        groups.map((g) => (
+          <div key={g.match} className="cgroup">
+            <h3 className="lbl">
+              {mapName(g.map)} · {new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+            </h3>
+            <div className="cgrid">
+              {g.items.map((c) => (
+                <ClipTile key={c.id} clip={c} all={clips} />
+              ))}
+            </div>
+          </div>
+        ))
       )}
       <Row icon="sliders" label="Game settings" onClick={() => tray.go('settings.game')} />
     </div>

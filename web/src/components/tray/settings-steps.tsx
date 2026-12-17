@@ -158,7 +158,7 @@ export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'p
   settings: def('Settings', SettingsList),
   doctor: def('Check my mic', DoctorBody),
   phone: def('Phone remote', PhoneBody),
-  clips: def('Clips', ClipsStep),
+  clips: def('Moments', ClipsStep),
   'settings.game': def('Game', GameStep),
   'settings.sound': def('Sound', SoundSection),
   'settings.place': def('Sound place', PlaceStep, { title: (p) => (p.id ? 'Sound place' : 'Save this place') }),

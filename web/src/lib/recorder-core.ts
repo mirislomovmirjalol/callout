@@ -118,7 +118,7 @@ const plural = (n: number) => `${n} kill${n === 1 ? '' : 's'}`
 
 /** The automatic rules: what to clip for a game event, if anything. */
 export function autoPlan(e: AutoEvent): ClipPlan | null {
-  if (e.ev === 'death') return { kind: 'death', seconds: 7, after: 2, title: `How you died, round ${e.round}` }
+  if (e.ev === 'death') return { kind: 'death', seconds: 8, after: 1, title: `How you died, round ${e.round}` }
   if (e.ev === 'round' && ((e.won && e.roundKills >= 2) || e.roundKills >= 3)) {
     return { kind: 'moment', seconds: 25, after: 1, title: `${plural(e.roundKills)}, round ${e.round}` }
   }

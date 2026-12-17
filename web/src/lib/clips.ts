@@ -1,4 +1,6 @@
 import { MAX_BYTES, MAX_CLIPS, pruneIds } from './clips-core'
+import { currentMatchId, onMatchStart } from './match'
+import { staleIds } from './moments-core'
 import { createStore, useStore } from './store'
 
 export type ClipKind = 'death' | 'moment' | 'manual'
@@ -74,9 +76,10 @@ export async function listClips(): Promise<Clip[]> {
 
 /** Saves a clip, then drops the oldest ones past 30 clips or 400 MB. Still returns the clip when storage fails. */
 export async function saveClip(input: Omit<Clip, 'id'> & { id?: string }): Promise<Clip> {
-  const clip: Clip = { ...input, id: input.id ?? crypto.randomUUID() }
+  const match = input.match ?? (currentMatchId() || undefined)
+  const clip: Clip = { ...input, id: input.id ?? crypto.randomUUID(), ...(match ? { match } : {}) }
   const next = [clip, ...clipsStore.get().clips.filter((c) => c.id !== clip.id)].sort((a, b) => b.at - a.at)
-  const drop = new Set(pruneIds(next.map((c) => ({ id: c.id, size: c.blob.size })), MAX_CLIPS, MAX_BYTES))
+  const drop = new Set(pruneIds(next.map((c) => ({ id: c.id, size: c.blob.size, saved: c.saved })), MAX_CLIPS, MAX_BYTES))
   clipsStore.set({ clips: next.filter((c) => !drop.has(c.id)), loaded: true })
   try {
     const db = await open()
@@ -91,14 +94,38 @@ export async function saveClip(input: Omit<Clip, 'id'> & { id?: string }): Promi
   return clip
 }
 
+/** Deletes a clip and the other angles of it. */
 export async function deleteClip(id: string): Promise<void> {
-  clipsStore.patch({ clips: clipsStore.get().clips.filter((c) => c.id !== id) })
+  const gone = new Set(clipsStore.get().clips.filter((c) => c.id === id || c.parent === id).map((c) => c.id))
+  gone.add(id)
+  clipsStore.patch({ clips: clipsStore.get().clips.filter((c) => !gone.has(c.id)) })
   try {
     const db = await open()
     const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).delete(id)
+    gone.forEach((g) => tx.objectStore(STORE).delete(g))
     await done(tx)
   } catch {
     // gone from the list anyway
   }
 }
+
+/** Keep a clip (never deleted automatically) or let it go with its match. */
+export async function keepClip(id: string, saved: boolean): Promise<void> {
+  const clip = clipsStore.get().clips.find((c) => c.id === id)
+  if (!clip) return
+  const next = { ...clip, saved }
+  clipsStore.patch({ clips: clipsStore.get().clips.map((c) => (c.id === id ? next : c)) })
+  try {
+    const db = await open()
+    const tx = db.transaction(STORE, 'readwrite')
+    tx.objectStore(STORE).put(next)
+    await done(tx)
+  } catch {
+    // kept for this session
+  }
+}
+
+// A new match started: unsaved clips of the matches before it go.
+onMatchStart((current) => {
+  void listClips().then((clips) => staleIds(clips, current).forEach((id) => void deleteClip(id)))
+})
