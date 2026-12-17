@@ -3,6 +3,7 @@ import type { GlyphName } from '@/lib/identity'
 
 /** Outline icons for rows and the dock: 1.75 stroke, rounded. Paths come from the approved prototype. */
 const PATHS = {
+  plan: '<path d="M4 6.5l5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.5v13M15 6.5v13"/>',
   record: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/>',
   film: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 9.5v5l4.2-2.5z"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',

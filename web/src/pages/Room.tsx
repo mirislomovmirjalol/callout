@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { Dock } from '@/components/Dock'
 import { Icon } from '@/components/Icon'
 import { SidePanel } from '@/components/SidePanel'
+import { PlanSheet } from '@/components/tactics/PlanSheet'
 import { MicRow } from '@/components/MicRow'
 import { PersonCircle } from '@/components/PersonCircle'
 import { RoomHeader } from '@/components/RoomCard'
@@ -357,6 +358,7 @@ export function Room() {
         <Dock />
       </div>
       <SidePanel />
+      <PlanSheet />
     </main>
   )
 }

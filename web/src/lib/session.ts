@@ -4,6 +4,7 @@ import { Mesh } from './mesh'
 import { pushNotice } from './notices'
 import type { ChannelInfo, ClientMessage, ServerMessage, SignalData } from './protocol'
 import { Signaling } from './signaling'
+import { handleTac, tacConnected } from './tactics'
 import {
   getVolume,
   isLocalMuted,
@@ -487,11 +488,16 @@ function onServerMessage(message: ServerMessage) {
         preloadSounds()
       }
       hasWelcomed = true
+      tacConnected((m) => sendDeck(m as ClientMessage))
       deckHandler?.(message)
       return
     }
     case 'game': {
       roomGameHandler?.(message)
+      return
+    }
+    case 'tac': {
+      handleTac(message)
       return
     }
     case 'deck_ready':

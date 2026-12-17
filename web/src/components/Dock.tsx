@@ -17,6 +17,7 @@ import { navigate } from '@/lib/router'
 import { useRenderProbe } from '@/lib/ui-store'
 import { tap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+import { planStore, togglePlan } from '@/components/tactics/PlanSheet'
 
 let lastTip = 0
 
@@ -113,6 +114,7 @@ export function Dock(): ReactNode {
   const unread = useUnread()
   const mode = useSetting('transmitMode')
   const recording = useStore(recorderStore, (s) => s.state === 'on')
+  const planOpen = useStore(planStore, (s) => s.open)
   const micOff = muted || deafened
   const chip = <TalkChip mode={mode} transmitting={transmitting} muted={micOff} float={lay === 'compact' || lay === 'side'} />
   return (
@@ -146,6 +148,7 @@ export function Dock(): ReactNode {
         <DockButton icon="sound" label="Sounds" hotkey="S" pressed={lay === 'wide' ? panel === 'sounds' : undefined} onClick={toggleSounds} />
         <DockButton icon="chat" label="Chat" hotkey="C" pressed={lay === 'wide' ? panel === 'chat' : undefined} count={unread} onClick={toggleChat} />
         {canRecord() && <DockButton icon="film" label={recording ? 'Clips, recording' : 'Clips'} hotkey="K" rec={recording} onClick={() => tray.toggle('clips')} />}
+        <DockButton icon="plan" label="Plan" pressed={planOpen} onClick={togglePlan} />
         <DockButton icon="sliders" label="Settings" onClick={() => tray.toggle('settings')} />
         <DockButton icon="leave" label="Leave" leave onClick={leaveToHome} />
       </div>

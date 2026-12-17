@@ -4,6 +4,7 @@ import { keepClips } from '@/lib/clip-send-core'
 import type { DeckState, DeckCommand, DeckClipKind, DeckClipMessage } from '@/lib/deck-protocol'
 import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
+import { handleTac, tacConnected } from '@/lib/tactics'
 
 export type Link = 'connecting' | 'open' | 'reconnecting' | 'gone'
 /**
@@ -198,6 +199,7 @@ function open() {
   sock.onclose = () => {
     if (ws !== sock) return
     ws = null
+    tacConnected(null)
     // A half-received clip cannot continue on a new socket.
     incoming.clear()
     window.clearInterval(ping)
@@ -256,6 +258,8 @@ function onMessage(raw: string, sock: WebSocket) {
         history.replaceState(null, '', `/d/${route.space}`)
       }
       pcLostAt = 0
+      // The tactics board talks to the Space object straight from this socket, not through the PC.
+      tacConnected((msg) => (sock.readyState === WebSocket.OPEN ? (sock.send(JSON.stringify(msg)), true) : false))
       deck.patch({ link: 'open', gone: null, pcLost: false })
       window.clearTimeout(syncTimer)
       // The PC answers our arrival by itself; ask again if it stays quiet.
@@ -268,6 +272,9 @@ function onMessage(raw: string, sock: WebSocket) {
       return
     case 'deck_levels':
       if (deck.get().state && m.n === deck.get().state!.n) levels.set({ l: m.l as number[] })
+      return
+    case 'tac':
+      handleTac(m as never)
       return
     case 'deck_clip':
       onClipPiece(m as unknown as DeckClipMessage)
