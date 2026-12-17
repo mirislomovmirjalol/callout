@@ -84,7 +84,7 @@ A grid, not absolute layers: the dock has its own track, so it can never cover p
 
 **Dock**: mic, deafen, sounds, chat, settings, leave. 48 px buttons (44 when the dock would not fit), mic first. There is no rail any more: settings live here, rooms live on Home.
 
-**Side panel** (`wide`): one card with a two-way switch, Chat and Sounds. Open by default, closable, remembered. The dock's chat and sounds buttons switch it; in the other layouts they open trays. Same keys as today (C, S, T, Enter).
+**Side panel** (`wide`): one card with a two-way switch, Chat and Sounds. Open by default, and **it can always be closed**, at every width (today the desktop chat cannot: that is a bug to fix): its close button, the dock button of the tab that is showing, and Escape while the focus is inside. Closed or open is remembered, and when closed the room takes the whole width. The dock's chat and sounds buttons switch it; in the other layouts they open trays. Same keys as today (C, S, T, Enter).
 
 Screen stays awake during a call on touch devices (Screen Wake Lock, re-acquired on return).
 
@@ -144,8 +144,18 @@ GET  /peek?rooms=a,b          { rooms: { a: { n, people: [{ name, color }], lock
 - `peek`: locked rooms give only `n`. Squad rooms answer only to members. Limited per IP.
 - New rooms start with one channel, Lobby, on both servers. Joining may carry `glyph`; members carry it back, so others see the glyph you chose.
 
-## Voice changer
-Off by default and then not in the audio graph at all. Voices: Normal, Deep, High, Radio, Robot, Giant. One AudioWorklet after the gate, only on what you send. Radio and Robot add no delay; the pitch voices add at most 20 ms and the picker says so. Lives at the top of Sounds as one row of round tiles. Others hear it; you can hear yourself through Voice lab. Leaving the room turns it back to Normal.
+## Fun audio (Rust to WebAssembly)
+One small Rust crate, `web/fx/`, no_std, no allocation while running, compiled to `web/public/worklets/fx.wasm` (committed, with a build script) and run
+inside AudioWorklets. Nothing of it loads until it is used.
+
+**Voice changer.** Off by default and then not in the audio graph at all. Voices: Normal, Deep, High, Giant, Radio, Robot. One worklet after the gate, only on
+what you send. Radio and Robot add no delay; the pitch voices add at most 20 ms and the picker says so. It is a row of round
+tiles at the top of Sounds ("Your voice"). Others hear it; picking one plays a one-second sample of your own voice back to you only if that is cheap, otherwise Voice lab does it. Leaving the room turns it back to Normal.
+
+**Replay.** Somebody said something worth hearing again: the "Replay" tile, first in Sounds, key R. Everyone in the channel hears the last 8 seconds of *talking*
+(silence is skipped, edges are faded) once more. No audio is sent: each browser keeps the last 20 seconds of its own room in memory,
+in a ring buffer in the worklet, and the server only relays "replay", with who pressed it, under the soundboard's rate limit. The buffer dies with the call, is never stored or
+uploaded, and does not include anyone you muted. The listening tap is beside the playback path, never in it, so voices keep their delay. A notice says "Gʻayrat replayed that". It obeys the sounds volume and "Mute their sounds".
 
 ## Out
 The rail, the two-step new room, the Rooms grid, setting a password on a room, "Open in app" links on every page (they move to More), Team 1 / Team 2 / AFK made in advance.
