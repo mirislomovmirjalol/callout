@@ -8,8 +8,12 @@ export const CFG_FOLDER = 'Counter-Strike Global Offensive/game/csgo/cfg'
 export const STEAM_PATH = `C:\\Program Files (x86)\\Steam\\steamapps\\common\\${CFG_FOLDER.replaceAll('/', '\\')}`
 
 export interface GsiState {
-  /** idle: nothing yet. working: asking. done: file written. manual: file downloaded, the user places it. error: could not even get a token. */
-  phase: 'idle' | 'working' | 'done' | 'manual' | 'error'
+  /** idle: nothing yet. working: asking. command: the PowerShell line is ready (and copied). done: file written. manual: file downloaded, the user places it. error: could not even get a token. */
+  phase: 'idle' | 'working' | 'command' | 'done' | 'manual' | 'error'
+  /** The one PowerShell line that writes the file. */
+  command?: string
+  /** It went to the clipboard. */
+  copied?: boolean
   /** The folder the file was written to. */
   folder?: string
   /** The folder was not named cfg. */
@@ -43,36 +47,68 @@ function download(cfg: string) {
   setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
+/** The config text of this connect, kept for the other ways to place it. */
+let lastCfg = ''
+
+/**
+ * One PowerShell line: find Steam (registry), every Steam library (libraryfolders.vdf), the first one with CS2, and write
+ * our file there. Chrome cannot write under Program Files, so this is the main way. It runs nothing it downloads.
+ */
+export function psCommand(cfg: string): string {
+  const flat = cfg.replace(/\s*\n\s*/g, ' ').trim().replaceAll("'", "''")
+  return [
+    `$c='${flat}'`,
+    `$s=(gp HKCU:\\Software\\Valve\\Steam -ea 0).SteamPath`,
+    `$l=@($s)`,
+    `$v="$s/steamapps/libraryfolders.vdf"`,
+    `if(Test-Path $v){$l+=(sls '"path"\\s+"(.+)"' $v).Matches|%{$_.Groups[1].Value -replace '\\\\\\\\','\\'}}`,
+    `$d=$l|%{"$_/steamapps/common/${CFG_FOLDER}"}|?{Test-Path $_}|select -f 1`,
+    `if($d){Set-Content "$d/${CFG_FILE}" $c -enc ascii;'Callout: done. Restart CS2.'}else{'Callout: CS2 not found. Use Pick folder instead.'}`,
+  ].join(';')
+}
+
 export async function connectCs2(): Promise<void> {
   if (gsiStore.get().phase === 'working') return
   gsiStore.set({ phase: 'working' })
-  let cfg: string
   try {
-    cfg = (await api<{ token: string; cfg: string }>('/gsi/token', 'POST', {})).cfg
+    lastCfg = (await api<{ token: string; cfg: string }>('/gsi/token', 'POST', {})).cfg
   } catch {
     gsiStore.set({ phase: 'error', error: 'Could not get a key. Check that you are signed in, then try again.' })
     return
   }
-  if (!canPickFolder()) {
-    download(cfg)
-    gsiStore.set({ phase: 'manual' })
-    return
+  const command = psCommand(lastCfg)
+  let copied = false
+  try {
+    await navigator.clipboard.writeText(command)
+    copied = true
+  } catch {
+    // shown with a copy button instead
   }
+  gsiStore.set({ phase: 'command', command, copied })
+}
+
+/** CS2 on a drive Chrome may write to (not under Program Files): pick its cfg folder. */
+export async function pickFolder(): Promise<void> {
+  if (!lastCfg || !canPickFolder()) return
+  const keep = gsiStore.get()
   try {
     const dir = await window.showDirectoryPicker!({ id: 'cs2cfg', mode: 'readwrite', startIn: 'documents' })
     const w = await (await dir.getFileHandle(CFG_FILE, { create: true })).createWritable()
-    await w.write(cfg)
+    await w.write(lastCfg)
     await w.close()
     handle = dir
     gsiStore.set({ phase: 'done', folder: dir.name, warn: dir.name !== 'cfg' })
-  } catch (e) {
-    // Closing the picker is not a problem; a refused folder falls back to the file.
-    if (e instanceof DOMException && e.name === 'AbortError') gsiStore.set({ phase: 'idle' })
-    else {
-      download(cfg)
-      gsiStore.set({ phase: 'manual' })
-    }
+  } catch {
+    // Closed, or Chrome refused the folder: the command is still there.
+    gsiStore.set(keep)
   }
+}
+
+/** Last resort: the file itself, placed by hand. */
+export function downloadCfg(): void {
+  if (!lastCfg) return
+  download(lastCfg)
+  gsiStore.set({ ...gsiStore.get(), phase: 'manual' })
 }
 
 /** Any device signing out: the server forgets the key. The file stays; it is useless without it. */

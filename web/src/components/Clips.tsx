@@ -8,7 +8,7 @@ import { useAccount } from '@/lib/account'
 import { canRecord, clipNow, toggleRecording } from '@/lib/clip-actions'
 import { clipsStore, deleteClip, listClips, type Clip } from '@/lib/clips'
 import { gameStore } from '@/lib/game'
-import { CFG_FILE, CFG_FOLDER, connectCs2, STEAM_PATH, useGsi } from '@/lib/gsi'
+import { canPickFolder, CFG_FILE, connectCs2, downloadCfg, pickFolder, STEAM_PATH, useGsi } from '@/lib/gsi'
 import { recorderStore } from '@/lib/recorder'
 import { useStore } from '@/lib/store'
 
@@ -159,21 +159,37 @@ export function GameBody() {
     )
   }
   const connected = gsi.phase === 'done' || gsi.phase === 'manual' || !!seen
+  const ready = gsi.phase === 'command' || gsi.phase === 'manual'
   return (
     <div className="onepage">
       <p className="note">Callout learns from CS2 when you die and when you do well. It adds one small file and never touches the game itself.</p>
       <Status connected={connected} />
-      <Btn label={gsi.phase === 'working' ? 'Connecting' : connected ? 'Connect again' : 'Connect CS2'} disabled={gsi.phase === 'working'} onClick={() => void connectCs2()} />
+      <Btn label={gsi.phase === 'working' ? 'Connecting' : connected || ready ? 'Connect again' : 'Connect CS2'} disabled={gsi.phase === 'working'} onClick={() => void connectCs2()} />
+      {gsi.phase === 'error' && <p className="note bad">{gsi.error}</p>}
+      {ready && gsi.command && (
+        <div className="grp">
+          <h3 className="lbl">{gsi.copied ? 'Copied. Now:' : 'Copy this, then:'}</h3>
+          <ol className="note" style={{ margin: '0 4px 8px', paddingLeft: 18 }}>
+            <li>Press Win + R, type powershell, press Enter</li>
+            <li>Paste with Ctrl + V, press Enter</li>
+            <li>Restart CS2 once</li>
+          </ol>
+          <CopyLine text={gsi.command} />
+          <p className="note" style={{ margin: '0 4px' }}>It finds CS2 through Steam and writes {CFG_FILE}. Nothing else.</p>
+        </div>
+      )}
       {gsi.phase === 'done' && <p className="note">Added {CFG_FILE}. Restart CS2 once.</p>}
       {gsi.phase === 'done' && gsi.warn && <p className="note warn">That folder is not named cfg. If CS2 stays quiet, pick the cfg folder.</p>}
       {gsi.phase === 'manual' && <p className="note">The file is in your downloads. Put it in the cfg folder below, then restart CS2 once.</p>}
-      {gsi.phase === 'error' && <p className="note bad">{gsi.error}</p>}
-      <div className="grp">
-        <h3 className="lbl">Pick this folder</h3>
-        <CopyLine text={CFG_FOLDER} />
-        <p className="note" style={{ margin: '0 4px' }}>Usual place on Windows:</p>
-        <CopyLine text={STEAM_PATH} />
-      </div>
+      {ready && (
+        <div className="grp">
+          <h3 className="lbl">PowerShell blocked?</h3>
+          {canPickFolder() && <Btn tone="quiet" label="Pick the cfg folder" onClick={() => void pickFolder()} />}
+          <Btn tone="quiet" label="Download the file" onClick={downloadCfg} />
+          <CopyLine text={STEAM_PATH} />
+          <p className="note" style={{ margin: '0 4px' }}>Picking only works when CS2 is not under Program Files. Otherwise put the file in the folder above.</p>
+        </div>
+      )}
     </div>
   )
 }
