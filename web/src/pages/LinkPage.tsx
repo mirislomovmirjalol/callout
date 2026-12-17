@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
-import { LookForm, Notice, say, SignInOptions, startingLook } from '@/components/account/account-ui'
+import { Notice, say } from '@/components/account/account-ui'
+import { AuthForm, type AuthMode } from '@/components/account/AuthForm'
 import { Btn } from '@/components/tray/ui'
 import { api, loadAccount, refreshFriends, refreshSquads, useAccount } from '@/lib/account'
 import { colorVar, GLYPHS, OBJECT_COLORS, type GlyphName, type ObjectColor } from '@/lib/identity'
@@ -24,7 +25,6 @@ export default function LinkPage({ kind, code }: { kind: 'q' | 's' | 'f'; code: 
   if (!loaded) body = null
   else if (!available) body = <Done title="Accounts are off" text="This server has no accounts." />
   else if (!user) body = <SignedOut kind={kind} here={here} />
-  else if (!user.color || !user.glyph) body = <NewAccount />
   else if (kind === 'q') body = <Approve code={code} />
   else if (kind === 's') body = <SquadInvite code={code} />
   else body = <FriendInvite code={code} />
@@ -63,12 +63,13 @@ function Done({ title, text, icon = 'check', action }: { title: string; text: st
 }
 
 const WHY = {
-  q: { h: 'Sign in on your phone', t: 'Then you can approve the computer that showed you this code.' },
+  q: { h: 'Sign in on your phone', t: 'Then you can approve the computer that showed you this code. No account yet? Create one here.' },
   s: { h: 'You are invited to a squad', t: 'Sign in to join it. Your name stays yours.' },
   f: { h: 'A friend invite', t: 'Sign in to accept it.' },
 } as const
 
 function SignedOut({ kind, here }: { kind: 'q' | 's' | 'f'; here: string }) {
+  const [mode, setMode] = useState<AuthMode>('in')
   const [info, setInfo] = useState<{ label: string; city: string } | null>(null)
   useEffect(() => {
     if (kind !== 'q') return
@@ -78,8 +79,8 @@ function SignedOut({ kind, here }: { kind: 'q' | 's' | 'f'; here: string }) {
   }, [kind, here])
   return (
     <div>
-      <h1>{WHY[kind].h}</h1>
-      <p className="lead">{WHY[kind].t}</p>
+      <h1>{mode === 'up' ? 'Create an account' : WHY[kind].h}</h1>
+      <p className="lead">{mode === 'up' ? 'It takes a username and a password, then the next step opens.' : WHY[kind].t}</p>
       {info && (
         <div className="who">
           <Icon name="monitor" />
@@ -89,20 +90,7 @@ function SignedOut({ kind, here }: { kind: 'q' | 's' | 'f'; here: string }) {
           </div>
         </div>
       )}
-      <SignInOptions next={here} kind="phone" />
-    </div>
-  )
-}
-
-function NewAccount() {
-  const user = useAccount((s) => s.user)!
-  const [done, setDone] = useState(false)
-  if (done) return null
-  return (
-    <div>
-      <h1>Welcome</h1>
-      <p className="lead">Pick how you look. Friends see this circle.</p>
-      <LookForm initial={startingLook(user.name)} label="Continue" onSaved={() => setDone(true)} />
+      <AuthForm mode={mode} onMode={setMode} next={here} onDone={() => undefined} />
     </div>
   )
 }

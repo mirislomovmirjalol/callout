@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { QrDots } from '@/components/tray/QrDots'
 import { Btn } from '@/components/tray/ui'
 import { Notice } from '@/components/account/account-ui'
-import { api, signedIn } from '@/lib/account'
+import { api, markKept, signedIn } from '@/lib/account'
 import { pushNotice } from '@/lib/notices'
 import { success } from '@/lib/haptics'
 import { tray } from '@/components/tray/tray-store'
@@ -43,6 +43,7 @@ export function QrSignIn() {
       setPhase('claiming')
       try {
         await api('/qr/claim', 'POST', { id: cur.id, pollKey: cur.pollKey })
+        markKept(false)
         await signedIn()
         success()
         pushNotice('info', 'Signed in.')

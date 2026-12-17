@@ -3,7 +3,7 @@ import { useState, type CSSProperties } from 'react'
 import { Glyph } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { Btn, Row, TextField } from '@/components/tray/ui'
-import { api, ApiError, devSignIn, personIndex, providerUrl, saveLook, useAccount } from '@/lib/account'
+import { api, ApiError, devSignIn, markKept, personIndex, providerUrl, saveLook, useAccount } from '@/lib/account'
 import { colorVar, GLYPHS, OBJECT_COLORS, type GlyphName, type ObjectColor } from '@/lib/identity'
 import { settingsStore } from '@/lib/settings'
 import { select, success, warn } from '@/lib/haptics'
@@ -28,7 +28,7 @@ export const SAY: Record<string, string> = {
 export const say = (e: unknown) => (e instanceof ApiError ? (SAY[e.code] ?? 'That did not work. Try again.') : 'The server could not be reached.')
 
 /** Telegram and Google (whichever the server has set up), and the dev sign-in on a dev server. Nothing at all when none is on. */
-export function SignInOptions({ next, kind, onDone }: { next: string; kind?: 'phone' | 'pc'; onDone?: () => void }) {
+export function SignInOptions({ next, kind, onDone, quiet }: { next: string; kind?: 'phone' | 'pc'; onDone?: () => void; quiet?: boolean }) {
   const providers = useAccount((s) => s.providers)
   const [busy, setBusy] = useState(false)
   const [bad, setBad] = useState('')
@@ -42,13 +42,14 @@ export function SignInOptions({ next, kind, onDone }: { next: string; kind?: 'ph
     setBad('')
     try {
       await devSignIn(settingsStore.get().nickname.trim() || 'Tester', kind)
+      markKept(kind !== 'pc')
       onDone?.()
     } catch (e) {
       setBad(say(e))
     }
     setBusy(false)
   }
-  if (!any) return <p className="note" style={{ margin: '0 4px' }}>Signing in is not set up on this server.</p>
+  if (!any) return quiet ? null : <p className="note" style={{ margin: '0 4px' }}>Signing in is not set up on this server.</p>
   return (
     <div className="stack">
       {providers.telegram && <Row icon="send" label="Continue with Telegram" onClick={() => go(providerUrl('telegram', next, kind))} />}

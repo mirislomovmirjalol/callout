@@ -32,7 +32,6 @@ const RETRY_MS = 30_000
 const MAX_ROOMS = 8
 
 type Key = 'rooms' | 'places' | 'prefs'
-const KEYS: readonly Key[] = ['rooms', 'places', 'prefs']
 
 interface Meta {
   uid: string | null
