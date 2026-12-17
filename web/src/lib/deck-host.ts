@@ -6,13 +6,14 @@ import { clipNow } from './clip-actions'
 import { PIECES_PER_TICK, backlog, canSendPiece } from './clip-send-core'
 import { clipsStore, type Clip } from './clips'
 import { gameStore } from './game'
+import type { DeckGameState } from './game-types'
+import { squadMembers, squadStore } from './squad-game'
 import { recorderStore } from './recorder'
 import {
   CLIP_CHUNK_BYTES,
   DECK_CHAT_KEEP,
   DECK_CHAT_TEXT_MAX,
   type DeckChannel,
-  type DeckGame,
   type DeckDevice,
   type DeckLevels,
   type DeckNoise,
@@ -153,12 +154,11 @@ function trimChat(m: ChatMessage): ChatMessage {
   return m.text.length > DECK_CHAT_TEXT_MAX ? { ...m, text: m.text.slice(0, DECK_CHAT_TEXT_MAX) } : m
 }
 
-/** The live strip: the game's last numbers, while they are fresh. */
-function buildGame(): DeckGame | null {
-  const { live, seenAt } = gameStore.get()
+/** What the phone's Game tab gets: my state, the squad, the bomb. Null while the game has been quiet for 30 s. */
+function buildGame(): DeckGameState | null {
+  const { live, seenAt, bomb } = gameStore.get()
   if (!live || !seenAt || Date.now() - seenAt > 30_000) return null
-  const { map, phase, round, ct, t, health, money, alive } = live
-  return { map, phase, round, ct, t, health, money, alive, ago: Math.round((Date.now() - seenAt) / 1000) }
+  return { me: live, squad: squadMembers(), bomb, ago: Math.round((Date.now() - seenAt) / 1000) }
 }
 
 export function buildState(): DeckState {
@@ -440,8 +440,25 @@ sessionStore.subscribe(() => {
   scheduleState()
 })
 settingsStore.subscribe(scheduleState)
-// The live strip changes about twice a second at most; the 30 ms limit in scheduleState keeps it cheap.
-gameStore.subscribe(scheduleState)
+// Game data reaches the phone at most 4 a second, and only when it changed (`ago` alone does not count).
+let gameSig = ''
+let gameSentAt = 0
+let gameTimer = 0
+function gameChanged() {
+  if (deckStore.get().phones.length === 0 || gameTimer) return
+  const wait = Math.max(0, 250 - (performance.now() - gameSentAt))
+  gameTimer = window.setTimeout(() => {
+    gameTimer = 0
+    const g = buildGame()
+    const sig = g ? JSON.stringify({ ...g, ago: 0 }) : ''
+    if (sig === gameSig) return
+    gameSig = sig
+    gameSentAt = performance.now()
+    scheduleState()
+  }, wait)
+}
+gameStore.subscribe(gameChanged)
+squadStore.subscribe(gameChanged)
 recorderStore.subscribe(scheduleState)
 noticeStore.subscribe(scheduleState)
 

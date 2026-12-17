@@ -53,6 +53,12 @@ export interface ChatMessage {
   at: number
 }
 
+/** What a PC shares with its room while CS2 is live. */
+export interface SquadGameShare {
+  me: { team: 'CT' | 'T' | ''; alive: boolean; health: number; money: number; primary: string }
+  pos: { x: number; y: number; z: number; yaw: number; at: number } | null
+}
+
 export type ServerMessage =
   | {
       t: 'welcome'
@@ -83,6 +89,8 @@ export type ServerMessage =
   | { t: 'deck_joined'; phone: string; count: number; token?: string }
   | { t: 'deck_left'; phone: string; count: number }
   | { t: 'deck_cmd'; from: string; action: string; args?: unknown }
+  /** A room member's game state, relayed by the server (see lib/squad-game.ts). */
+  | ({ t: 'game'; from: string } & SquadGameShare)
 
 export type ClientMessage =
   | {
@@ -104,6 +112,7 @@ export type ClientMessage =
   | { t: 'state'; muted: boolean; deafened: boolean; ptt?: boolean; away?: boolean }
   | { t: 'chat'; text: string }
   | { t: 'sound'; sound: string }
+  | ({ t: 'game' } & SquadGameShare)
   | { t: 'ping' }
   | { t: 'kick'; to: string }
   | { t: 'lock'; locked: boolean }

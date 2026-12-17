@@ -1,6 +1,7 @@
 // What the PC (deck-host.ts) and the phone page (src/deck) say to each other through the server.
 // The server never looks inside any of this.
 import type { GlyphName, ObjectColor } from './identity'
+import type { DeckGameState } from './game-types'
 import type { ChatMessage } from './protocol'
 
 export interface DeckPerson {
@@ -71,22 +72,9 @@ export interface DeckState {
   look: { color: ObjectColor; glyph: GlyphName }
   notices: DeckNotice[]
   /** Counter-Strike, when Callout is getting its data. Older PCs do not send it. */
-  game?: DeckGame | null
+  game?: DeckGameState | null
   /** The PC is recording its screen. */
   rec?: boolean
-}
-
-/** The live strip on the phone. Numbers come from the game; `ago` is how old they are, in seconds. */
-export interface DeckGame {
-  map: string
-  phase: string
-  round: number
-  ct: number
-  t: number
-  health: number
-  money: number
-  alive: boolean
-  ago: number
 }
 
 /**

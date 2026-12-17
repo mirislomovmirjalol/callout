@@ -4,10 +4,11 @@ import { clips, type PhoneClip } from './client'
 import { Icon } from './icons'
 import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
-import type { DeckGame } from '@/lib/deck-protocol'
+import type { DeckGameState } from '@/lib/game-types'
 
 /** HP, money, round and score, from the game. Fades when the game has been quiet. */
-export function LiveStrip({ game }: { game: DeckGame }) {
+export function LiveStrip({ game: state }: { game: DeckGameState }) {
+  const game = { ...state.me, ago: state.ago }
   const stale = game.ago > 10
   return (
     <div className={`live${stale ? ' stale' : ''}${game.alive ? '' : ' dead'}`} role="group" aria-label={`Game, round ${game.round}`}>
