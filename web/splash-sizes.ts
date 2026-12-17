@@ -20,6 +20,8 @@ export const SPLASH_SIZES: SplashSize[] = [
   { w: 402, h: 874, ratio: 3 }, // 16 Pro, 17, 17 Pro
   { w: 420, h: 912, ratio: 3 }, // Air
   { w: 440, h: 956, ratio: 3 }, // 16 Pro Max, 17 Pro Max
+  { w: 820, h: 1180, ratio: 2, landscape: true }, // iPad 10th gen, Air 11"
+  { w: 1024, h: 1366, ratio: 2, landscape: true }, // iPad Pro 12.9"
   // The foldable iPhone Duo has two displays, and a folded or unfolded launch can be on its side.
   { w: 466, h: 678, ratio: 3, landscape: true },
   { w: 669, h: 951, ratio: 3, landscape: true },
