@@ -270,20 +270,20 @@ impl Hub {
             self.gsi.borrow_mut().tok = Some(None);
             return Response::ok("ok");
         }
-        let mut out: Vec<serde_json::Value> = Vec::new();
-        {
+        let out = {
             let mut g = self.gsi.borrow_mut();
             // About 30 per second per user; the rest is dropped.
             if !g.bucket.take(now as f64, 30.0, 1000.0 / 30.0) {
                 return Response::ok("ok");
             }
             let Some(cur) = gsi::parse(&body) else { return Response::ok("ok") };
-            out = gsi::events(g.prev.as_ref(), &cur, now);
+            let mut out = gsi::events(g.prev.as_ref(), &cur, now);
             if g.gate.pass(&cur.live(), now) {
                 out.insert(0, gsi::live_event(&cur.live(), now));
             }
             g.prev = Some(cur);
-        }
+            out
+        };
         for mut ev in out {
             ev["t"] = "game".into();
             self.send_all(&ev);

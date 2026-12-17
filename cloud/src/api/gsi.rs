@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::json;
 use worker::*;
 
-use super::{err, ok, Ctx, R};
+use super::{ok, Ctx, R};
 use crate::authcore::Kind;
 use crate::util::{new_id, now_ms, sha256_hex};
 
