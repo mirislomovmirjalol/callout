@@ -49,7 +49,7 @@ function bottomPx(): number {
 }
 const topPx = () => {
   const sa = safeInsets()
-  return layout() === 'side' ? Math.max(8, sa.t) : Math.max(16, sa.t + 8)
+  return layout() === 'side' && inputKind() === 'touch' ? Math.max(8, sa.t) : Math.max(16, sa.t + 8)
 }
 
 /** The scroll fades: the top 16px fade once scrolled, the bottom 24px while there is more. */

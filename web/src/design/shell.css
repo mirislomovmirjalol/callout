@@ -53,6 +53,7 @@
 .chans::-webkit-scrollbar { display: none; }
 .chans button { position: relative; flex: none; height: 30px; padding: 0 13px; border-radius: 15px; background: color-mix(in srgb, #fff 16%, var(--c)); color: rgba(255, 255, 255, .88); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 7px; transition: background-color 160ms, transform 120ms var(--ease); white-space: nowrap; }
 .chans button::before { content: ''; position: absolute; inset: -7px -3px; }
+.chans button.add::before { inset: -7px; }
 .chans button i { font-style: normal; opacity: .62; }
 .chans button.add { width: 30px; padding: 0; justify-content: center; }
 .chans button:active:not(:disabled) { transform: scale(.96); }
@@ -61,6 +62,8 @@
 @media (hover: hover) and (pointer: fine) { .chans button:not(.on):not(:disabled):hover { background: color-mix(in srgb, #fff 26%, var(--c)); } }
 @media (max-height: 619px) {
   .l-room .rg { top: 16px; } .l-room .rn { top: 15px; } .l-room .rsub { top: 43px; } .chan { top: 42px; } .chans { top: 48px; }
+  /* Only the strip under the pills is left for the voice line. */
+  .vline { height: 18px; }
 }
 
 /* The header, large form: a regular or wide window with room to spare. */
@@ -89,7 +92,7 @@
   padding: max(var(--rp), var(--safe-t)) max(var(--rp), var(--safe-r)) max(var(--rp), var(--safe-b)) max(var(--rp), var(--safe-l)); }
 :root[data-layout=wide] .room[data-panel=open] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 @media (min-width: 1100px) { :root[data-layout=wide] .room[data-panel=open] { grid-template-columns: minmax(0, 1fr) 360px; } }
-.room-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; row-gap: var(--rp); min-width: 0; min-height: 0; }
+.room-main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; row-gap: var(--rp); min-width: 0; min-height: 0; }
 .hdr-slot { height: var(--hh); width: 100%; max-width: var(--hmax, none); margin-inline: auto; min-width: 0; }
 :root[data-layout=regular] .room { --hmax: 640px; }
 :root[data-layout=wide] .room { --hmax: 760px; }
@@ -213,14 +216,14 @@
 :root[data-layout=side] .home { max-width: none; height: 100%; min-height: 0; }
 .top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; }
 .top .grow { flex: 1; }
-.me-c { position: relative; flex: none; width: 44px; height: 44px; margin-left: -6px; display: grid; place-items: center; border-radius: 50%; }
+.me-c { position: relative; flex: none; width: 44px; height: 44px; margin-left: calc(-1 * min(6px, max(20px, var(--safe-l)) - var(--safe-l))); display: grid; place-items: center; border-radius: 50%; }
 button.me-c { transition: transform 120ms var(--ease); }
 button.me-c:active { transform: scale(.96); }
 .me { display: flex; align-items: center; flex: 1; min-width: 0; }
 .me input { flex: 1; min-width: 0; height: 44px; background: none; border: 0; outline: 0; font-weight: 500; font-size: 17px; letter-spacing: -.01em; border-radius: 10px; }
 .me input::placeholder, .first-name::placeholder { color: var(--text2); opacity: 1; font-weight: 400; }
 .me:focus-within { border-radius: 10px; }
-.ibtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-right: -10px; color: var(--text); transition: transform 120ms var(--ease), background-color 120ms; flex: none; position: relative; }
+.ibtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-right: calc(-1 * min(10px, max(20px, var(--safe-r)) - var(--safe-r))); color: var(--text); transition: transform 120ms var(--ease), background-color 120ms; flex: none; position: relative; }
 .ibtn:active { transform: scale(.96); background: var(--tile); }
 .top .pill-btn { height: 40px; position: relative; }
 .top .pill-btn::before { content: ''; position: absolute; inset: -2px -4px; }
@@ -292,7 +295,7 @@ button.me-c:active { transform: scale(.96); }
 .pg-home[data-first] .hblocks { gap: 32px; }
 
 /* The invite page */
-.back { display: inline-flex; align-items: center; gap: 6px; height: 44px; border-radius: 22px; padding: 0 12px 0 8px; margin-left: -8px; font-weight: 500; font-size: 16px; color: var(--text); transition: transform 120ms var(--ease); }
+.back { display: inline-flex; align-items: center; gap: 6px; height: 44px; border-radius: 22px; padding: 0 12px 0 8px; margin-left: calc(-1 * min(8px, max(20px, var(--safe-l)) - var(--safe-l))); font-weight: 500; font-size: 16px; color: var(--text); transition: transform 120ms var(--ease); }
 .back:active { transform: scale(.97); }
 .inv-b { gap: 12px; }
 .as-row { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 6px 0 18px; border-radius: 18px; background: var(--tile); font-size: 16px; }
@@ -313,3 +316,10 @@ button.me-c:active { transform: scale(.96); }
 html, body { overscroll-behavior: none; }
 button, [role=button], [role=radio], a, .rcard, .person, .dbtn, .ptt-chip, .t-head { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 input, textarea, select { font-size: max(16px, 1em); }
+
+/* Touch: every control is 44 high. */
+:root[data-input=touch] .pill-btn, :root[data-input=touch] .seg button { height: 44px; }
+:root[data-input=touch] .top .pill-btn { height: 44px; }
+:root[data-input=touch] .gpick { grid-template-columns: repeat(4, 1fr); }
+:root[data-input=touch] .cpick { grid-template-columns: repeat(5, 1fr); }
+:root[data-input=touch] .gp, :root[data-input=touch] .cp { aspect-ratio: auto; height: 44px; border-radius: 22px; }
