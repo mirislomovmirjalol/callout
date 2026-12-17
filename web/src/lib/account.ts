@@ -1,3 +1,4 @@
+import { handleGame } from './game'
 import { GLYPHS, OBJECT_COLORS, registerSquadTitle, roomOfSquad, type GlyphName, type ObjectColor } from './identity'
 import { getMyColor, rememberMyColor } from './me'
 import { pushNotice } from './notices'
@@ -401,6 +402,9 @@ function onSocketMessage(m: { t?: string; [k: string]: unknown }) {
       if (user) accountStore.patch({ user: { ...user, invisible: Boolean(m.on) } })
       return
     }
+    case 'game':
+      handleGame(m)
+      return
     case 'signed_out': {
       const club = isClubDevice()
       clearUser()

@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './lib/theme'
 import { installKeyboard } from './lib/keyboard'
+import { startAutoClips } from './lib/clips-auto'
 import App from './App.tsx'
 
 installKeyboard()
+startAutoClips()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
