@@ -47,6 +47,8 @@ pub struct Space {
     chat: RefCell<Option<Chat>>,
     /// Rate limit for `deck_levels` per PC. Lost on hibernation, which only resets the budget.
     levels: RefCell<HashMap<String, Bucket>>,
+    /// Rate limit for `game` per member. Lost on hibernation, which only resets the budget.
+    game: RefCell<HashMap<String, Bucket>>,
     /// Every pairing attempt in this space is charged here. Kept in storage (`pair_guard`) so an evicted object
     /// does not hand out a fresh budget to someone guessing codes; `None` until read.
     pair_guard: RefCell<Option<Bucket>>,
@@ -99,7 +101,7 @@ impl DurableObject for Space {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), pair_guard: RefCell::new(None), turn: RefCell::new(None) }
+        Space { state, env, meta: RefCell::new(None), chat: RefCell::new(None), levels: RefCell::new(HashMap::new()), game: RefCell::new(HashMap::new()), pair_guard: RefCell::new(None), turn: RefCell::new(None) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -158,6 +160,11 @@ impl DurableObject for Space {
         }
         if msg.t.as_deref().is_some_and(|t| t.starts_with("deck_")) {
             return self.deck_member_message(&ws, &me, my_id.as_deref(), &msg, &bytes);
+        }
+
+        if msg.t.as_deref() == Some("game") {
+            self.game_message(my_id.as_deref(), &bytes);
+            return Ok(());
         }
 
         if my_id.is_some() && matches!(msg.t.as_deref(), Some("kick" | "lock")) {
@@ -530,6 +537,20 @@ impl Space {
             _ => {}
         }
         Ok(())
+    }
+
+    /// `{t:"game", ...}` from a member: sent on, with `from` set, to every other member of the room (all channels).
+    /// Not stored. Dropped silently when too big or too often.
+    fn game_message(&self, my_id: Option<&str>, raw: &[u8]) {
+        let Some(id) = my_id else { return };
+        let Some(text) = core::game_relay(raw, id) else { return };
+        if !self.game.borrow_mut().entry(id.to_string()).or_default().take(now_ms() as f64, core::GAME_PER_SEC, 1000.0 / core::GAME_PER_SEC) {
+            return;
+        }
+        let (sockets, _) = self.load_members();
+        for (ws, _) in sockets.iter().filter(|(_, other)| other != id) {
+            let _ = ws.send_with_str(&text);
+        }
     }
 
     /// `deck_open`, `deck_close` and the relayed `deck_state`/`deck_levels`/`deck_chat` from a PC.

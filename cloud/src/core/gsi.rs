@@ -31,6 +31,30 @@ pub struct Snap {
     pub money: u64,
     pub round_kills: u64,
     pub round_hs: u64,
+    /// `planted`, `defused`, `exploded` or empty.
+    pub bomb: String,
+    pub helmet: bool,
+    pub defuse_kit: bool,
+    pub flashed: u64,
+    pub round_damage: u64,
+    pub kills: u64,
+    pub assists: u64,
+    pub deaths: u64,
+    pub mvps: u64,
+    /// Short name of the weapon in hand and its clip and reserve.
+    pub weapon: String,
+    pub ammo: u64,
+    pub reserve: u64,
+    pub primary: String,
+    pub secondary: String,
+    /// One entry per grenade.
+    pub grenades: Vec<String>,
+    /// Last 10 round winners, `CT` or `T`, in round order.
+    pub wins: Vec<String>,
+    /// `x, y, z` of the player on screen.
+    pub pos: Option<[f64; 3]>,
+    /// Facing angle in degrees (0 = +x, counter-clockwise).
+    pub yaw: Option<f64>,
 }
 
 /// The part of a snap the phone shows. Sent only when it changed.
@@ -39,18 +63,74 @@ pub struct Live {
     pub map: String,
     pub phase: String,
     pub round: u64,
+    pub round_phase: String,
+    pub bomb: String,
+    pub team: String,
     pub ct: u64,
     pub t: u64,
     pub health: u64,
     pub armor: u64,
+    pub helmet: bool,
+    pub defuse_kit: bool,
     pub money: u64,
+    pub flashed: u64,
     pub round_kills: u64,
+    pub round_damage: u64,
+    pub kills: u64,
+    pub assists: u64,
+    pub deaths: u64,
+    pub mvps: u64,
+    pub weapon: String,
+    pub ammo: u64,
+    pub reserve: u64,
+    pub primary: String,
+    pub secondary: String,
+    pub grenades: Vec<String>,
+    pub wins: Vec<String>,
 }
 
 impl Snap {
     pub fn live(&self) -> Live {
-        Live { map: self.map.clone(), phase: self.phase.clone(), round: self.round, ct: self.ct, t: self.t, health: self.health, armor: self.armor, money: self.money, round_kills: self.round_kills }
+        Live {
+            map: self.map.clone(),
+            phase: self.phase.clone(),
+            round: self.round,
+            round_phase: self.round_phase.clone(),
+            bomb: self.bomb.clone(),
+            team: self.team.clone(),
+            ct: self.ct,
+            t: self.t,
+            health: self.health,
+            armor: self.armor,
+            helmet: self.helmet,
+            defuse_kit: self.defuse_kit,
+            money: self.money,
+            flashed: self.flashed,
+            round_kills: self.round_kills,
+            round_damage: self.round_damage,
+            kills: self.kills,
+            assists: self.assists,
+            deaths: self.deaths,
+            mvps: self.mvps,
+            weapon: self.weapon.clone(),
+            ammo: self.ammo,
+            reserve: self.reserve,
+            primary: self.primary.clone(),
+            secondary: self.secondary.clone(),
+            grenades: self.grenades.clone(),
+            wins: self.wins.clone(),
+        }
     }
+
+    /// A position sample worth sending: it is me, alive, in a live map.
+    pub fn pos_event(&self, at: u64) -> Option<Value> {
+        let ([x, y, z], yaw) = (self.pos?, self.yaw?);
+        (self.me && self.health > 0 && self.phase == "live").then(|| json!({ "ev": "pos", "x": r1(x), "y": r1(y), "z": r1(z), "yaw": r1(yaw), "at": at }))
+    }
+}
+
+fn r1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
 }
 
 /// Longest text we keep from a payload (names, phases, ids), so what the Hub holds in memory stays small.
@@ -61,6 +141,62 @@ fn s(v: &Value, path: &[&str]) -> String {
 }
 fn n(v: &Value, path: &[&str]) -> u64 {
     path.iter().try_fold(v, |v, k| v.get(*k)).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn b(v: &Value, path: &[&str]) -> bool {
+    path.iter().try_fold(v, |v, k| v.get(*k)).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// `"1.5, -2, 3"` -> numbers. `None` unless there are exactly three finite ones.
+fn vec3(v: &Value, path: &[&str]) -> Option<[f64; 3]> {
+    let text = path.iter().try_fold(v, |v, k| v.get(*k))?.as_str()?;
+    let mut it = text.split(',').map(|p| p.trim().parse::<f64>().ok().filter(|x| x.is_finite()));
+    let out = [it.next()??, it.next()??, it.next()??];
+    it.next().is_none().then_some(out)
+}
+
+/// Weapons by type: (active name, clip, reserve), primary, secondary, grenades.
+fn weapons(v: &Value) -> (String, u64, u64, String, String, Vec<String>) {
+    let (mut active, mut clip, mut reserve) = (String::new(), 0, 0);
+    let (mut primary, mut secondary, mut grenades) = (String::new(), String::new(), Vec::new());
+    let Some(map) = v.get("player").and_then(|p| p.get("weapons")).and_then(Value::as_object) else {
+        return (active, clip, reserve, primary, secondary, grenades);
+    };
+    let mut list: Vec<(&String, &Value)> = map.iter().collect();
+    list.sort_by_key(|(k, _)| k.trim_start_matches("weapon_").parse::<u32>().unwrap_or(u32::MAX));
+    for (_, w) in list.into_iter().take(16) {
+        let kind = s(w, &["type"]);
+        let raw = s(w, &["name"]);
+        let name = if kind == "Knife" { "knife".to_string() } else { raw.strip_prefix("weapon_").unwrap_or(&raw).to_string() };
+        if s(w, &["state"]) == "active" {
+            active = name.clone();
+            clip = n(w, &["ammo_clip"]);
+            reserve = n(w, &["ammo_reserve"]);
+        }
+        match kind.as_str() {
+            "Rifle" | "SniperRifle" | "SubmachineGun" | "Shotgun" | "Machine Gun" => primary = name,
+            "Pistol" => secondary = name,
+            "Grenade" => {
+                // The game gives the count in ammo_reserve; a flashbang is the only one you can hold twice.
+                let count = n(w, &["ammo_reserve"]).clamp(1, if name == "flashbang" { 2 } else { 1 });
+                grenades.extend(std::iter::repeat_n(name, count as usize));
+            }
+            _ => {}
+        }
+    }
+    (active, clip, reserve, primary, secondary, grenades)
+}
+
+/// `map.round_wins` is `{"1": "ct_win_elimination", "2": "t_win_bomb", ...}`: the last 10 winners in round order.
+fn round_wins(v: &Value) -> Vec<String> {
+    let Some(m) = v.get("map").and_then(|m| m.get("round_wins")).and_then(Value::as_object) else { return Vec::new() };
+    let mut rounds: Vec<(u32, &str)> = m.iter().filter_map(|(k, w)| Some((k.parse().ok()?, w.as_str()?))).collect();
+    rounds.sort_by_key(|(k, _)| *k);
+    let wins: Vec<String> = rounds
+        .into_iter()
+        .filter_map(|(_, w)| if w.starts_with("ct_") { Some("CT".to_string()) } else if w.starts_with("t_") { Some("T".to_string()) } else { None })
+        .collect();
+    wins[wins.len().saturating_sub(10)..].to_vec()
 }
 
 const ID_ALPHABET: &str = "abcdefghijkmnpqrstuvwxyz23456789";
@@ -112,6 +248,8 @@ pub fn parse(v: &Value) -> Option<Snap> {
         return None;
     }
     let player = s(v, &["player", "steamid"]);
+    let (weapon, ammo, reserve, primary, secondary, grenades) = weapons(v);
+    let forward = vec3(v, &["player", "forward"]);
     Some(Snap {
         map: s(v, &["map", "name"]),
         phase: s(v, &["map", "phase"]),
@@ -127,6 +265,24 @@ pub fn parse(v: &Value) -> Option<Snap> {
         money: n(v, &["player", "state", "money"]),
         round_kills: n(v, &["player", "state", "round_kills"]),
         round_hs: n(v, &["player", "state", "round_killhs"]),
+        bomb: Some(s(v, &["round", "bomb"])).filter(|b| matches!(b.as_str(), "planted" | "defused" | "exploded")).unwrap_or_default(),
+        helmet: b(v, &["player", "state", "helmet"]),
+        defuse_kit: b(v, &["player", "state", "defusekit"]),
+        flashed: n(v, &["player", "state", "flashed"]),
+        round_damage: n(v, &["player", "state", "round_totaldmg"]),
+        kills: n(v, &["player", "match_stats", "kills"]),
+        assists: n(v, &["player", "match_stats", "assists"]),
+        deaths: n(v, &["player", "match_stats", "deaths"]),
+        mvps: n(v, &["player", "match_stats", "mvps"]),
+        weapon,
+        ammo,
+        reserve,
+        primary,
+        secondary,
+        grenades,
+        wins: round_wins(v),
+        pos: vec3(v, &["player", "position"]),
+        yaw: forward.map(|f| f[1].atan2(f[0]).to_degrees()),
     })
 }
 
@@ -136,6 +292,10 @@ pub fn events(prev: Option<&Snap>, cur: &Snap, at: u64) -> Vec<Value> {
     let map_changed = prev.map_or(!cur.map.is_empty(), |p| p.map != cur.map && !cur.map.is_empty());
     if map_changed || prev.is_some_and(|p| p.phase != "gameover") && cur.phase == "gameover" {
         out.push(json!({ "ev": "map", "map": cur.map, "phase": cur.phase }));
+    }
+    // The bomb is the round's, whoever is on screen.
+    if !cur.bomb.is_empty() && prev.is_none_or(|p| p.bomb != cur.bomb) {
+        out.push(json!({ "ev": "bomb", "state": cur.bomb, "at": at }));
     }
     let Some(p) = prev else { return out };
     // Same player on screen both times, and it is me: only then do health and kills mean anything.
@@ -173,8 +333,33 @@ impl LiveGate {
     }
 }
 
+/// At most `POS_EVERY_MS` between two `pos` events.
+pub const POS_EVERY_MS: u64 = 250;
+
+#[derive(Default, Debug)]
+pub struct PosGate {
+    last_at: Option<u64>,
+}
+
+impl PosGate {
+    pub fn pass(&mut self, now: u64) -> bool {
+        if self.last_at.is_some_and(|l| now < l + POS_EVERY_MS) {
+            return false;
+        }
+        self.last_at = Some(now);
+        true
+    }
+}
+
 pub fn live_event(l: &Live, at: u64) -> Value {
-    json!({ "ev": "live", "map": l.map, "phase": l.phase, "round": l.round, "ct": l.ct, "tScore": l.t, "health": l.health, "armor": l.armor, "money": l.money, "roundKills": l.round_kills, "alive": l.health > 0, "at": at })
+    json!({
+        "ev": "live", "map": l.map, "phase": l.phase, "round": l.round, "roundPhase": l.round_phase, "bomb": l.bomb,
+        "team": l.team, "ct": l.ct, "tScore": l.t, "health": l.health, "armor": l.armor, "helmet": l.helmet,
+        "defuseKit": l.defuse_kit, "money": l.money, "flashed": l.flashed, "roundKills": l.round_kills,
+        "roundDamage": l.round_damage, "kills": l.kills, "assists": l.assists, "deaths": l.deaths, "mvps": l.mvps,
+        "alive": l.health > 0, "weapon": l.weapon, "ammo": l.ammo, "reserve": l.reserve, "primary": l.primary,
+        "secondary": l.secondary, "grenades": l.grenades, "wins": l.wins, "at": at
+    })
 }
 
 #[cfg(test)]
@@ -323,5 +508,139 @@ mod tests {
         assert_eq!(e["ev"], "live");
         assert_eq!(e["alive"], json!(true));
         assert_eq!(e["roundKills"], json!(0));
+    }
+
+    /// A trimmed CS2 payload: me (T side), AK in hand, a pistol, a flashbang and a smoke, bomb planted.
+    fn cs2() -> Value {
+        json!({
+            "provider": { "name": "Counter-Strike 2", "appid": 730, "steamid": "76561198000000001", "timestamp": 1700000000 },
+            "map": { "name": "de_mirage", "phase": "live", "round": 12, "team_ct": { "score": 7 }, "team_t": { "score": 4 },
+                "round_wins": { "3": "t_win_bomb", "1": "ct_win_elimination", "2": "ct_win_defuse", "4": "t_win_elimination", "5": "ct_win_time" } },
+            "round": { "phase": "live", "bomb": "planted" },
+            "player": { "steamid": "76561198000000001", "name": "me", "team": "T",
+                "position": "-1234.5, 678.25, -10.0", "forward": "0.0, 1.0, 0.0",
+                "state": { "health": 87, "armor": 100, "helmet": true, "defusekit": false, "flashed": 12, "money": 3400, "round_kills": 1, "round_killhs": 1, "round_totaldmg": 142 },
+                "match_stats": { "kills": 14, "assists": 3, "deaths": 9, "score": 40, "mvps": 2 },
+                "weapons": {
+                    "weapon_0": { "name": "weapon_knife_t", "type": "Knife", "state": "holstered" },
+                    "weapon_1": { "name": "weapon_glock", "type": "Pistol", "ammo_clip": 20, "ammo_clip_max": 20, "ammo_reserve": 120, "state": "holstered" },
+                    "weapon_2": { "name": "weapon_ak47", "type": "Rifle", "ammo_clip": 22, "ammo_clip_max": 30, "ammo_reserve": 90, "state": "active" },
+                    "weapon_3": { "name": "weapon_flashbang", "type": "Grenade", "ammo_reserve": 2, "state": "holstered" },
+                    "weapon_4": { "name": "weapon_smokegrenade", "type": "Grenade", "ammo_reserve": 1, "state": "holstered" },
+                    "weapon_5": { "name": "weapon_c4", "type": "C4", "state": "holstered" }
+                } }
+        })
+    }
+
+    #[test]
+    fn parses_a_cs2_payload() {
+        let c = parse(&cs2()).unwrap();
+        assert_eq!((c.team.as_str(), c.bomb.as_str(), c.helmet, c.defuse_kit, c.flashed, c.round_damage), ("T", "planted", true, false, 12, 142));
+        assert_eq!((c.kills, c.assists, c.deaths, c.mvps), (14, 3, 9, 2));
+        assert_eq!((c.weapon.as_str(), c.ammo, c.reserve, c.primary.as_str(), c.secondary.as_str()), ("ak47", 22, 90, "ak47", "glock"));
+        assert_eq!(c.grenades, ["flashbang", "flashbang", "smokegrenade"]);
+        assert_eq!(c.wins, ["CT", "CT", "T", "T", "CT"]);
+        assert_eq!(c.pos, Some([-1234.5, 678.25, -10.0]));
+        assert_eq!(c.yaw, Some(90.0));
+        let e = live_event(&c.live(), 5);
+        assert_eq!(e["tScore"], json!(4));
+        assert_eq!(e["roundPhase"], json!("live"));
+        assert_eq!(e["defuseKit"], json!(false));
+        assert_eq!(e["grenades"], json!(["flashbang", "flashbang", "smokegrenade"]));
+    }
+
+    #[test]
+    fn knife_in_hand_and_only_last_ten_wins() {
+        let mut v = cs2();
+        v["player"]["weapons"]["weapon_2"]["state"] = json!("holstered");
+        v["player"]["weapons"]["weapon_0"]["state"] = json!("active");
+        let wins: serde_json::Map<String, Value> = (1..=14).map(|i| (i.to_string(), json!(if i % 2 == 0 { "t_win_bomb" } else { "ct_win_elimination" }))).collect();
+        v["map"]["round_wins"] = Value::Object(wins);
+        let c = parse(&v).unwrap();
+        assert_eq!(c.weapon, "knife");
+        assert_eq!(c.wins.len(), 10);
+        assert_eq!(c.wins[0], "CT");
+        assert_eq!(c.wins[9], "T");
+        // No weapons, no position: empty, not an error.
+        let bare = parse(&json!({ "provider": { "steamid": "1" } })).unwrap();
+        assert!((bare.weapon.as_str(), bare.pos, bare.yaw, bare.grenades.len()) == ("", None, None, 0));
+    }
+
+    #[test]
+    fn yaw_is_atan2_in_degrees() {
+        let mut v = cs2();
+        for (f, want) in [("1.0, 0.0, 0.0", 0.0), ("-1.0, 0.0, 0.0", 180.0), ("0.0, -1.0, 0.5", -90.0)] {
+            v["player"]["forward"] = json!(f);
+            assert_eq!(parse(&v).unwrap().yaw, Some(want));
+        }
+        v["player"]["forward"] = json!("1, 2");
+        assert_eq!(parse(&v).unwrap().yaw, None);
+    }
+
+    #[test]
+    fn pos_only_when_alive_live_and_me() {
+        let c = parse(&cs2()).unwrap();
+        assert_eq!(c.pos_event(9), Some(json!({ "ev": "pos", "x": -1234.5, "y": 678.3, "z": -10.0, "yaw": 90.0, "at": 9 })));
+        let mut dead = c.clone();
+        dead.health = 0;
+        assert!(dead.pos_event(9).is_none());
+        let mut spec = c.clone();
+        spec.me = false;
+        assert!(spec.pos_event(9).is_none());
+        let mut warm = c.clone();
+        warm.phase = "warmup".into();
+        assert!(warm.pos_event(9).is_none());
+    }
+
+    #[test]
+    fn pos_is_four_a_second() {
+        let mut g = PosGate::default();
+        assert!(g.pass(1000));
+        assert!(!g.pass(1100));
+        assert!(!g.pass(1249));
+        assert!(g.pass(1250));
+        assert_eq!((0..1000).step_by(10).filter(|i| g.pass(5000 + i)).count(), 4);
+    }
+
+    #[test]
+    fn bomb_event_on_change() {
+        let mut a = parse(&cs2()).unwrap();
+        a.bomb = String::new();
+        let planted = parse(&cs2()).unwrap();
+        assert_eq!(events(Some(&a), &planted, 7), vec![json!({ "ev": "bomb", "state": "planted", "at": 7 })]);
+        assert!(events(Some(&planted), &planted, 8).is_empty());
+        let mut defused = planted.clone();
+        defused.bomb = "defused".into();
+        assert_eq!(events(Some(&planted), &defused, 9)[0]["state"], json!("defused"));
+        // Leaving the state (new round) says nothing; a spectated player still gets it.
+        assert!(events(Some(&defused), &a, 10).is_empty());
+        let mut spec = planted.clone();
+        spec.me = false;
+        assert_eq!(names(&events(Some(&a), &spec, 1)), ["bomb"]);
+        // First payload of a connection that finds the bomb already planted.
+        assert_eq!(names(&events(None, &planted, 1)), ["map", "bomb"]);
+    }
+
+    #[test]
+    fn live_changes_with_new_fields() {
+        let mut g = LiveGate::default();
+        let a = parse(&cs2()).unwrap().live();
+        let mut b = a.clone();
+        b.ammo -= 1;
+        assert!(g.pass(&a, 1000));
+        assert!(g.pass(&b, 2000));
+        let mut c = b.clone();
+        c.wins.push("T".into());
+        assert!(g.pass(&c, 3000));
+    }
+
+    #[test]
+    fn game_relay_sets_from_and_limits_size() {
+        let out = crate::core::game_relay(br#"{"t":"game","from":"evil","me":{"hp":5},"pos":{"x":1}}"#, "abc").unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), json!({ "t": "game", "from": "abc", "me": { "hp": 5 }, "pos": { "x": 1 } }));
+        assert!(crate::core::game_relay(br#"{"t":"chat"}"#, "abc").is_none());
+        assert!(crate::core::game_relay(b"[1]", "abc").is_none());
+        let big = format!(r#"{{"t":"game","x":"{}"}}"#, "a".repeat(2100));
+        assert!(crate::core::game_relay(big.as_bytes(), "abc").is_none());
     }
 }
