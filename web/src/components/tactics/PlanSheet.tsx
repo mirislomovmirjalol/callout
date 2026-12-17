@@ -1,8 +1,10 @@
 // The PC's way into the tactics board: a large sheet over the room, opened by the Plan button in the dock.
 import './tactics.css'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Icon } from '@/components/Icon'
-import { Board } from './Board'
+import { PlanView } from './PlanView'
+import { plans } from '@/lib/tactics'
+import { sessionStore } from '@/lib/session-state'
 import { gameStore } from '@/lib/game'
 import { createStore, useStore } from '@/lib/store'
 
@@ -12,6 +14,18 @@ export const togglePlan = () => planStore.patch({ open: !planStore.get().open })
 export function PlanSheet() {
   const open = useStore(planStore, (s) => s.open)
   const map = useStore(gameStore, (s) => s.live?.map ?? '')
+  const selfId = useStore(sessionStore, (s) => s.selfId)
+  const channels = useStore(sessionStore, (s) => s.channels)
+  const shownAt = useStore(plans, (s) => s.shown?.at ?? 0)
+  const seen = useRef(shownAt)
+  // Somebody pressed "Show to team": open the sheet on it.
+  useEffect(() => {
+    if (shownAt === seen.current) return
+    seen.current = shownAt
+    planStore.patch({ open: true })
+  }, [shownAt])
+  const ids = new Set<string>()
+  const people = channels.flatMap((c) => c.members).filter((p) => !ids.has(p.id) && ids.add(p.id)).map((p) => ({ id: p.id, name: p.name }))
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && planStore.patch({ open: false })
@@ -25,7 +39,7 @@ export function PlanSheet() {
         <button type="button" className="plan-x" aria-label="Close plan" onClick={() => planStore.patch({ open: false })}>
           <Icon name="x" size={20} />
         </button>
-        <Board gameMap={map} />
+        <PlanView gameMap={map} selfId={selfId} people={people} />
       </div>
     </div>
   )
