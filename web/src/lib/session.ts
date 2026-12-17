@@ -510,6 +510,7 @@ function onServerMessage(message: ServerMessage) {
     }
     case 'tac': {
       handleTac(message)
+      deckHandler?.(message) // deck tabs of this browser have no room socket: deck-host relays to them
       return
     }
     case 'deck_ready':

@@ -10,11 +10,17 @@ export default defineConfig({
     tailwindcss(),
     tokensPlugin(),
     {
-      // The phone deck page (/d/<space>/<code>) is its own entry, not the main app.
+      // The phone deck page (/d/<space>/<code>) and the deck tab (/deck-tab) are their own entry, not the main app.
       name: 'deck-route',
       configureServer(server) {
         server.middlewares.use((req, _res, next) => {
-          if (req.url?.startsWith('/d/')) req.url = '/deck.html'
+          if (req.url?.startsWith('/d/') || req.url === '/deck-tab') req.url = '/deck.html'
+          next()
+        })
+      },
+      configurePreviewServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url === '/deck-tab') req.url = '/deck.html'
           next()
         })
       },
