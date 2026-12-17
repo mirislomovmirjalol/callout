@@ -10,6 +10,7 @@ import { prettySpace, tick } from './util'
 import { colorVar, GLYPHS, roomLook } from '@/lib/identity'
 import { useStore } from '@/lib/store'
 import type { DeckPerson } from '@/lib/deck-protocol'
+import { stayInNormalApp } from '@/lib/deck-optout'
 
 function PersonSheet({ person, onClose }: { person: DeckPerson | null; onClose: () => void }) {
   // Keep showing the last person while the sheet slides out.
@@ -150,6 +151,9 @@ export function RoomPanel() {
           <h1 className="rn">{prettySpace(st.space)}</h1>
           <span className="rs">{people.length} here</span>
         </header>
+        <a className="note" href="/" onClick={() => stayInNormalApp()}>
+          Use as a normal app
+        </a>
         {several && (
           <div className="chips" role="group" aria-label="Channels">
             {st.channels.map((c) => (

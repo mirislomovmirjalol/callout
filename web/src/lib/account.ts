@@ -365,6 +365,24 @@ function openSocket() {
   }
 }
 
+/** A message from another device of this account (`{t:"dev"}`, relayed by the server with `fromDevice` and `fromKind`). */
+export interface DevMessage {
+  fromDevice: string
+  fromKind: 'pc' | 'phone' | ''
+  [k: string]: unknown
+}
+const devListeners = new Set<(m: DevMessage) => void>()
+export function onDevMessage(fn: (m: DevMessage) => void): () => void {
+  devListeners.add(fn)
+  return () => void devListeners.delete(fn)
+}
+/** Send to the account's other devices. `to`: "pc", "phone" or a device id; nothing: all. False when the socket is not open. */
+export function sendDev(msg: Record<string, unknown>): boolean {
+  if (!sock || sock.readyState !== WebSocket.OPEN) return false
+  sock.send(JSON.stringify({ ...msg, t: 'dev' }))
+  return true
+}
+
 function closeSocket() {
   wantSocket = false
   window.clearTimeout(retryTimer)
@@ -405,6 +423,9 @@ function onSocketMessage(m: { t?: string; [k: string]: unknown }) {
     }
     case 'game':
       handleGame(m)
+      return
+    case 'dev':
+      for (const fn of devListeners) fn(m as unknown as DevMessage)
       return
     case 'signed_out': {
       const club = isClubDevice()

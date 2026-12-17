@@ -217,7 +217,7 @@ pub async fn account_ws(ctx: &mut Ctx) -> R {
         &ctx.env,
         &format!("user-{}", s.user_id),
         &format!("/user/ws?u={}", s.user_id),
-        &[("x-callout-device", &s.device_id), ("x-callout-friends", &friends.join(",")), ("x-callout-invisible", if invisible { "1" } else { "0" })],
+        &[("x-callout-device", &s.device_id), ("x-callout-kind", s.kind.as_str()), ("x-callout-friends", &friends.join(",")), ("x-callout-invisible", if invisible { "1" } else { "0" })],
     )
     .await?;
     Ok(res)

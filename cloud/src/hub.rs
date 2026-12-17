@@ -122,6 +122,8 @@ pub struct Hub {
     user: RefCell<Option<UserState>>,
     last_pushed: RefCell<Option<Vis>>,
     gsi: RefCell<GsiState>,
+    /// Device-to-device relay limits, per sending device (in memory only).
+    dev_buckets: RefCell<HashMap<String, Bucket>>,
 }
 
 /// The Game State token of an account: its hash, and when it stops working (club PCs).
@@ -171,6 +173,9 @@ struct UserState {
 #[derive(Serialize, Deserialize, Default)]
 struct Sock {
     device: String,
+    /// `"pc"` or `"phone"` (empty on sockets opened before this field existed).
+    #[serde(default)]
+    kind: String,
 }
 
 impl DurableObject for Hub {
@@ -178,7 +183,7 @@ impl DurableObject for Hub {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Hub { state, env, buckets: RefCell::new(HashMap::new()), pw_busy: Cell::new(false), user: RefCell::new(None), last_pushed: RefCell::new(None), gsi: RefCell::new(GsiState::default()) }
+        Hub { state, env, buckets: RefCell::new(HashMap::new()), pw_busy: Cell::new(false), user: RefCell::new(None), last_pushed: RefCell::new(None), gsi: RefCell::new(GsiState::default()), dev_buckets: RefCell::new(HashMap::new()) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -231,7 +236,10 @@ impl DurableObject for Hub {
         Response::ok("ok")
     }
 
-    async fn websocket_message(&self, _ws: WebSocket, _message: WebSocketIncomingMessage) -> Result<()> {
+    async fn websocket_message(&self, ws: WebSocket, message: WebSocketIncomingMessage) -> Result<()> {
+        if let WebSocketIncomingMessage::String(text) = message {
+            self.relay(&ws, &text);
+        }
         Ok(())
     }
     async fn websocket_close(&self, ws: WebSocket, _code: usize, _reason: String, _clean: bool) -> Result<()> {
@@ -244,6 +252,31 @@ impl DurableObject for Hub {
 }
 
 impl Hub {
+    /// `{t:"dev", to?, ...}` from one account socket goes to the user's other sockets. Nothing is stored.
+    fn relay(&self, from: &WebSocket, text: &str) {
+        if !text.contains("\"dev\"") {
+            return;
+        }
+        let Some(me) = from.deserialize_attachment::<Sock>().ok().flatten() else { return };
+        let allowed = {
+            let mut m = self.dev_buckets.borrow_mut();
+            if m.len() > 64 {
+                m.clear();
+            }
+            m.entry(me.device.clone()).or_default().take(now_ms() as f64, DEV_BURST, DEV_EVERY_MS)
+        };
+        if !allowed {
+            return;
+        }
+        let Some((to, out)) = dev_plan(text, &me.device, &me.kind) else { return };
+        for w in self.live_sockets(Some(from)) {
+            let Some(s) = w.deserialize_attachment::<Sock>().ok().flatten() else { continue };
+            if s.device != me.device && dev_wants(&to, &s.device, &s.kind) {
+                let _ = w.send_with_str(&out);
+            }
+        }
+    }
+
     /// `POST /user/gsi/set`: a body `{hash, exp}` replaces the token, `null` forgets it.
     async fn gsi_set(&self, mut req: Request) -> Result<Response> {
         let tok: Option<GsiTok> = req.json().await?;
@@ -403,6 +436,7 @@ impl Hub {
         match path {
             "/user/ws" => {
                 let device = req.headers().get("x-callout-device")?.unwrap_or_default();
+                let kind = req.headers().get("x-callout-kind")?.unwrap_or_default();
                 let friends: Vec<String> = req.headers().get("x-callout-friends")?.unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
                 let invisible = req.headers().get("x-callout-invisible")?.as_deref() == Some("1");
                 let (old_friends, was) = (u.friends.clone(), self.visible(&u, socks));
@@ -412,7 +446,7 @@ impl Hub {
                 self.state.storage().put("me", &me).await?;
                 let pair = WebSocketPair::new()?;
                 self.state.accept_web_socket(&pair.server);
-                pair.server.serialize_attachment(Sock { device })?;
+                pair.server.serialize_attachment(Sock { device, kind })?;
                 // The roster: every friend's visible state, and mine to them in the same round trip.
                 let mine = self.visible(&u, socks + 1);
                 *self.last_pushed.borrow_mut() = Some(mine.clone());
@@ -659,5 +693,86 @@ impl Hub {
         let Some(phc) = password::hash(&b.password, &random_bytes(16)) else { return pw_err(500, "server_error") };
         db::exec(db, "UPDATE identities SET data = ? WHERE provider = 'password' AND provider_id = ? AND user_id = ?", &args![phc, b.u, b.user_id]).await?;
         pw_reply(200, serde_json::json!({ "ok": true }))
+    }
+}
+
+// ---- device-to-device relay ---------------------------------------------------------------------------------------
+
+/// At most 2 messages a second per sending device, 2 KiB each.
+const DEV_BURST: f64 = 2.0;
+const DEV_EVERY_MS: f64 = 500.0;
+const DEV_MAX_BYTES: usize = 2048;
+
+/// Who a relayed message is for.
+#[derive(Debug, PartialEq)]
+enum DevTo {
+    All,
+    Kind(String),
+    Device(String),
+}
+
+fn dev_wants(to: &DevTo, device: &str, kind: &str) -> bool {
+    match to {
+        DevTo::All => true,
+        DevTo::Kind(k) => k == kind,
+        DevTo::Device(d) => d == device,
+    }
+}
+
+/// Validate a `dev` message and build what the receivers get: the same object without `to`, plus `fromDevice` and
+/// `fromKind` (set by the server, never taken from the sender).
+fn dev_plan(text: &str, device: &str, kind: &str) -> Option<(DevTo, String)> {
+    if text.len() > DEV_MAX_BYTES {
+        return None;
+    }
+    let mut v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let o = v.as_object_mut()?;
+    if o.get("t")?.as_str()? != "dev" {
+        return None;
+    }
+    let to = match o.remove("to") {
+        None | Some(serde_json::Value::Null) => DevTo::All,
+        Some(serde_json::Value::String(s)) if s == "pc" || s == "phone" => DevTo::Kind(s),
+        Some(serde_json::Value::String(s)) if !s.is_empty() => DevTo::Device(s),
+        _ => return None,
+    };
+    o.insert("fromDevice".into(), device.into());
+    o.insert("fromKind".into(), kind.into());
+    Some((to, v.to_string()))
+}
+
+#[cfg(test)]
+mod dev_tests {
+    use super::*;
+
+    #[test]
+    fn plan_sets_sender_and_strips_to() {
+        let (to, out) = dev_plan(r#"{"t":"dev","to":"pc","ask":"deck","fromDevice":"evil"}"#, "d1", "phone").unwrap();
+        assert_eq!(to, DevTo::Kind("pc".into()));
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["fromDevice"], "d1");
+        assert_eq!(v["fromKind"], "phone");
+        assert_eq!(v["ask"], "deck");
+        assert!(v.get("to").is_none());
+    }
+
+    #[test]
+    fn plan_targets() {
+        assert_eq!(dev_plan(r#"{"t":"dev"}"#, "a", "pc").unwrap().0, DevTo::All);
+        assert_eq!(dev_plan(r#"{"t":"dev","to":"xyz"}"#, "a", "pc").unwrap().0, DevTo::Device("xyz".into()));
+        assert!(dev_plan(r#"{"t":"dev","to":5}"#, "a", "pc").is_none());
+        assert!(dev_plan(r#"{"t":"ping"}"#, "a", "pc").is_none());
+        assert!(dev_plan("nope", "a", "pc").is_none());
+        let big = format!(r#"{{"t":"dev","x":"{}"}}"#, "a".repeat(2100));
+        assert!(dev_plan(&big, "a", "pc").is_none());
+    }
+
+    #[test]
+    fn wants() {
+        assert!(dev_wants(&DevTo::All, "a", "pc"));
+        assert!(dev_wants(&DevTo::Kind("pc".into()), "a", "pc"));
+        assert!(!dev_wants(&DevTo::Kind("pc".into()), "a", "phone"));
+        assert!(dev_wants(&DevTo::Device("a".into()), "a", "pc"));
+        assert!(!dev_wants(&DevTo::Device("b".into()), "a", "pc"));
     }
 }
