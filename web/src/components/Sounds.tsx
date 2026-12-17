@@ -1,3 +1,5 @@
+import { ReplayTile } from '@/components/Replay'
+import { VoiceFxRow } from '@/components/VoiceFx'
 import { Icon } from '@/components/Icon'
 import { PillSlider } from '@/components/tray/ui'
 import { colorVar, type ObjectColor } from '@/lib/identity'
@@ -25,10 +27,10 @@ export function SoundsBody() {
   const volume = useSetting('soundVolume')
   return (
     <div className="sounds">
-      {/* SLOT (audio agent): <VoiceFxRow /> goes here, first thing in Sounds ("Your voice"). */}
+      <VoiceFxRow />
       <p className="note sounds-note">Plays for everyone in your channel.</p>
       <div className="stiles">
-        {/* SLOT (audio agent): <ReplayTile /> is the first tile of this grid. */}
+        <ReplayTile />
         {SOUNDS.map(({ id, label, color }) => (
           <button
             key={id}

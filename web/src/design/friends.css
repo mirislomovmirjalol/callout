@@ -13,4 +13,4 @@
 .fr .join { font-size: 12px; font-weight: 600; background: var(--btn); color: var(--btn-t); height: 22px; line-height: 22px; border-radius: 11px; padding: 0 10px; margin-top: -2px; }
 .dot { position: relative; }
 .dot::after { content: ''; position: absolute; right: 8px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-red); box-shadow: 0 0 0 2px var(--page); }
-@media (max-width: 640px) { .frow { margin: 0 -20px; } }
+@media (max-width: 599px) { .frow { margin: 0 -20px; } }

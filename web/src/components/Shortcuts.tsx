@@ -22,6 +22,8 @@ export function ShortcutList() {
     { keys: ['D'], action: 'Deafen or undeafen' },
     { keys: [keyLabel(inPageKey)], action: 'Hold to talk', note: transmitMode === 'ptt' ? 'While this tab is focused' : 'Needs push to talk' },
     { keys: ['1', 'to', '9'], action: 'Jump to a channel' },
+    { keys: ['S'], action: 'Open the sounds' },
+    { keys: ['R'], action: 'Replay the last thing said' },
     { keys: ['T'], action: 'Write in the chat', note: 'Enter does the same when nothing else is focused. Esc leaves it.' },
     { keys: ['?'], action: 'Show this list' },
     { keys: ['Esc'], action: 'Close' },

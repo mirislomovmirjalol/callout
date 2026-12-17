@@ -18,6 +18,7 @@ import { useLayout, type Layout } from '@/lib/layout'
 import { focusChat, panelStore, toggleChat, toggleSounds } from '@/lib/panel'
 import { resetChatDraft } from '@/components/ChatPanel'
 import '@/lib/debug'
+import { requestReplay } from '@/lib/replay'
 import { fromDb, useStoreLevel } from '@/lib/level'
 import { CHANNEL_CAPACITY } from '@/lib/limits'
 import { usePresence } from '@/lib/presence'
@@ -298,6 +299,7 @@ export function Room() {
       t: focusChat,
       c: toggleChat,
       s: toggleSounds,
+      r: () => void requestReplay(),
       '?': () => tray.toggle('settings.keys'),
       ...Object.fromEntries(channels.slice(0, 9).map((c, i) => [String(i + 1), () => c.id !== channel && moveToChannel(c.id)])),
     },
