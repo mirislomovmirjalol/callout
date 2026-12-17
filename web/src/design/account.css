@@ -56,3 +56,20 @@
 .memrow .act:active { transform: scale(.96); }
 .memrow .act:disabled { opacity: .4; }
 
+
+/* Sign in and create account: labelled fields with their note right under, the show-password control inside. */
+.auth form { display: flex; flex-direction: column; }
+.afield { display: flex; flex-direction: column; }
+.afield label { font-size: 14px; line-height: 18px; font-weight: 500; color: var(--text2); margin: 0 4px 6px; }
+.afield .field { padding-right: 6px; }
+.afield .eye { flex: none; height: 44px; padding: 0 12px; border-radius: 16px; font-size: 14px; font-weight: 600; color: var(--text2); transition: color 120ms, transform 120ms var(--ease); }
+.afield .eye:active { transform: scale(.96); }
+.anote { min-height: 18px; margin: 2px 4px 8px; font-size: 14px; line-height: 18px; color: var(--text2); text-wrap: pretty; }
+.anote.bad { color: var(--bad); }
+.auth form .row { margin-top: 2px; }
+.auth form .go { margin-top: 16px; }
+.auth .mt { margin-top: 10px; }
+@media (hover: hover) and (pointer: fine) { .afield .eye:hover { color: var(--text); } }
+/* Present for a password manager, not for the eye. */
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+.lcard .auth { margin-top: 4px; }

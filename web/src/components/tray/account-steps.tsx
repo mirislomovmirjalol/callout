@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
-import { LookForm, Notice, say, SignInOptions, startingLook } from '@/components/account/account-ui'
+import { LookForm, Notice, say } from '@/components/account/account-ui'
+import { AuthField, AuthForm, authProblem, type AuthMode } from '@/components/account/AuthForm'
 import { QrSignIn } from '@/components/account/QrSignIn'
 import { QrDots } from '@/components/tray/QrDots'
-import { tray } from '@/components/tray/tray-store'
+import { tray, trayState } from '@/components/tray/tray-store'
 import { Btn, Row, ToggleRow } from '@/components/tray/ui'
-import { api, isPhoneDevice, personIndex, refreshFriends, refreshSquads, setInvisible, signOut, useAccount, type Friend } from '@/lib/account'
+import { api, ApiError, changePassword, defaultLook, isClubDevice, isPhoneDevice, personIndex, refreshFriends, refreshSquads, setInvisible, signOut, useAccount, type Friend } from '@/lib/account'
+import { pushNotice } from '@/lib/notices'
 import { colorVar } from '@/lib/identity'
 import { leaveSession } from '@/lib/join'
 import { navigate } from '@/lib/router'
@@ -17,30 +19,37 @@ import { timeAgo } from '@/lib/recent'
 
 /* ------------------------------------------------------------------ sign in */
 
-function SignInBody() {
-  const user = useAccount((s) => s.user)
-  const providers = useAccount((s) => s.providers)
-  const phone = isPhoneDevice()
-  const others = providers.telegram || providers.google || providers.test
-  // Signed in while this step was open (a provider, the dev sign-in): show the account instead.
-  useEffect(() => {
-    if (user) tray.go('account')
-  }, [user])
+/** One tray: sign in, and the same tray swaps to create an account. On a club PC a QR for a phone is one row away. */
+function SignInBody({ mode = 'in' }: { mode?: AuthMode }) {
+  const swap = (m: AuthMode) => {
+    // Create was reached from Sign in: the back arrow already knows the way.
+    if (m === 'in' && trayState.get().depth > 1) tray.back()
+    else tray.go('signin', { mode: m })
+  }
+  return (
+    <AuthForm
+      mode={mode}
+      onMode={swap}
+      next="/"
+      onPhone={() => tray.go('signin.phone')}
+      onDone={() => {
+        pushNotice('info', mode === 'up' ? 'Account created.' : 'Signed in.')
+        tray.close()
+      }}
+    />
+  )
+}
+
+function PhoneSignInBody() {
   return (
     <div>
-      {!phone && <QrSignIn />}
-      {phone && <p className="note" style={{ margin: '-4px 4px 14px' }}>Keep your squads and friends, on this phone for a year.</p>}
-      {!phone && others && <div className="sep">or</div>}
-      {(phone || others) && <SignInOptions next="/" kind={phone ? 'phone' : 'pc'} />}
-      {!phone && <p className="note" style={{ margin: '14px 4px 0', textAlign: 'center' }}>On a shared computer you stay signed in for 12 hours.</p>}
+      <p className="note" style={{ margin: '-4px 4px 14px' }}>Your phone must be signed in to Callout. Scan the code with its camera.</p>
+      <QrSignIn />
     </div>
   )
 }
 
 /* ------------------------------------------------------------------ account */
-
-/** A new account is sent to the look picker once; backing out of it must not bounce it there again. */
-let askedLook = false
 
 function AccountBody() {
   const user = useAccount((s) => s.user)
@@ -49,25 +58,21 @@ function AccountBody() {
   const kind = useAccount((s) => s.deviceKind)
   useEffect(() => {
     if (!user) tray.go('signin')
-    // A new account picks its name, colour and glyph first.
-    else if ((!user.color || !user.glyph) && !askedLook) {
-      askedLook = true
-      tray.go('profile')
-    }
   }, [user])
   if (!user) return null
+  const club = isClubDevice()
   return (
     <div>
       <div className="ptop">
         <PersonCircle name={user.name} color={personIndex(user.color)} glyph={user.glyph} size={72} />
         <div className="nm">{user.name}</div>
-        <div className="sub">{kind === 'pc' ? 'Signed in on this computer for 12 hours' : 'Signed in on this phone'}</div>
+        <div className="sub">{user.username ? `@${user.username}` : kind === 'pc' ? 'Signed in on this computer for 12 hours' : 'Signed in on this phone'}</div>
       </div>
       <div className="stack">
         <Row icon="user" label="Name and look" onClick={() => tray.go('profile')} />
         <Row icon="users" label="Friends" value={incoming > 0 ? `${incoming} new` : friends > 0 ? String(friends) : ''} onClick={() => tray.go('friends')} />
         <Row icon="monitor" label="Devices" onClick={() => tray.go('devices')} />
-        <ToggleRow icon="moon" label="Appear offline" hint="Friends do not see when you are online" on={user.invisible} onChange={(v) => void setInvisible(v)} />
+        {user.username && <Row icon="lock" label="Password" onClick={() => tray.go('password')} />}
         <Row
           icon="leave"
           label="Sign out"
@@ -78,6 +83,7 @@ function AccountBody() {
           }}
         />
       </div>
+      {club && <p className="note" style={{ margin: '12px 4px 0' }}>This is a shared computer. Signing out also clears your rooms, places and name from it.</p>}
     </div>
   )
 }
@@ -85,10 +91,58 @@ function AccountBody() {
 function ProfileBody() {
   const user = useAccount((s) => s.user)
   if (!user) return null
-  const start = user.color && user.glyph ? { name: user.name, color: user.color, glyph: user.glyph } : startingLook(user.name)
+  const start = user.color && user.glyph ? { name: user.name, color: user.color, glyph: user.glyph } : { name: user.name, ...defaultLook(user) }
   return <LookForm initial={start} label="Save" onSaved={() => (trayBackOrClose(), undefined)} />
 }
 const trayBackOrClose = () => tray.back()
+
+/* ------------------------------------------------------------------ password */
+
+function PasswordBody() {
+  const user = useAccount((s) => s.user)
+  const club = isClubDevice()
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<{ field: 'current' | 'next' | 'form'; text: string } | null>(null)
+  if (!user?.username) return null
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (club && !current) return setProblem({ field: 'current', text: 'Type your current password.' })
+    if (next.length < 8) return setProblem({ field: 'next', text: 'Use at least 8 characters.' })
+    setBusy(true)
+    setProblem(null)
+    try {
+      await changePassword(next, club ? current : undefined)
+      success()
+      pushNotice('info', 'Password changed. Your other devices are signed out.')
+      tray.back()
+    } catch (err) {
+      warn()
+      const code = err instanceof ApiError ? err.code : ''
+      if (code === 'wrong_login' || code === 'wrong_password') setProblem({ field: 'current', text: 'That is not your current password.' })
+      else if (code === 'weak_password') setProblem({ field: 'next', text: 'Use at least 8 characters.' })
+      else setProblem({ field: 'form', text: authProblem(err).text })
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="auth" onSubmit={submit} noValidate aria-label="Change password">
+      {/* Lets a password manager update the right entry. */}
+      <input className="vh" type="text" name="username" autoComplete="username" value={user.username} readOnly tabIndex={-1} aria-hidden="true" />
+      {club && <AuthField label="Current password" name="current-password" value={current} onChange={setCurrent} autoComplete="current-password" maxLength={128} enterKeyHint="next" password error={problem?.field === 'current' ? problem.text : undefined} />}
+      <AuthField label="New password" name="new-password" value={next} onChange={setNext} autoComplete="new-password" maxLength={128} enterKeyHint="go" password error={problem?.field === 'next' ? problem.text : undefined} hint="At least 8 characters" />
+      {problem?.field === 'form' && (
+        <p className="anote bad" role="alert" style={{ margin: '0 4px 8px' }}>
+          {problem.text}
+        </p>
+      )}
+      <Btn type="submit" label={busy ? 'Changing password' : 'Change password'} disabled={busy} aria-busy={busy || undefined} />
+      <p className="note" style={{ margin: '14px 4px 0' }}>Every other device you are signed in on is signed out.</p>
+    </form>
+  )
+}
 
 /* ------------------------------------------------------------------ devices */
 
@@ -147,7 +201,7 @@ function DevicesBody() {
   }
   return (
     <div>
-      <p className="note" style={{ margin: '-4px 4px 14px' }}>Your phone stays signed in for a year. A shared computer lasts 12 hours. Sign out any of them here.</p>
+      <p className="note" style={{ margin: '-4px 4px 14px' }}>A phone stays signed in for a year, a shared computer for 12 hours. Sign out any of them here.</p>
       {bad && <Notice kind="bad" text={bad} />}
       <div className="stack">
         {(list ?? []).map((d) => (
@@ -176,6 +230,7 @@ function DevicesBody() {
 /* ------------------------------------------------------------------ friends */
 
 function FriendsBody() {
+  const invisible = useAccount((s) => s.user?.invisible ?? false)
   const friends = useAccount((s) => s.friends)
   const incoming = useAccount((s) => s.incoming)
   const [link, setLink] = useState('')
@@ -206,6 +261,9 @@ function FriendsBody() {
   return (
     <div>
       {bad && <Notice kind="bad" text={bad} />}
+      <div className="stack" style={{ marginBottom: 14 }}>
+        <ToggleRow icon="moon" label="Appear offline" hint="Friends do not see when you are online" on={invisible} onChange={(v) => void setInvisible(v)} />
+      </div>
       {incoming.length > 0 && (
         <div className="stack" style={{ marginBottom: 14 }}>
           {incoming.map((f) => (
@@ -241,7 +299,7 @@ function FriendsBody() {
             </div>
           </div>
         ))}
-        {friends.length === 0 && incoming.length === 0 && <p className="note" style={{ margin: '0 4px 8px' }}>No friends yet. People in your squads can be added from the squad, or send your link.</p>}
+        {friends.length === 0 && incoming.length === 0 && <p className="note" style={{ margin: '0 4px 8px' }}>No friends yet. Send your link, or add people from a squad you share.</p>}
       </div>
       <Btn className="mt" label={copied ? 'Copied' : 'Copy my friend link'} onClick={() => void copy()} aria-live="polite" />
       {link && <p className="note num" style={{ margin: '10px 4px 0', textAlign: 'center', wordBreak: 'break-all' }}>{link.replace(/^https?:\/\//, '')}</p>}
@@ -403,4 +461,4 @@ function SquadInviteBody({ space }: { space: string }) {
 }
 
 /** Loaded on first use by account-defs.tsx, so none of this is in the first download. */
-export const BODIES = { signin: SignInBody, account: AccountBody, profile: ProfileBody, devices: DevicesBody, friends: FriendsBody, squad: SquadBody, squadinvite: SquadInviteBody }
+export const BODIES = { signin: SignInBody, 'signin.phone': PhoneSignInBody, account: AccountBody, profile: ProfileBody, password: PasswordBody, devices: DevicesBody, friends: FriendsBody, squad: SquadBody, squadinvite: SquadInviteBody }

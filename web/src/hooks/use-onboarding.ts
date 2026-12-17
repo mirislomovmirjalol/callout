@@ -12,11 +12,11 @@ function read(): boolean {
   }
 }
 
-const store = createStore({ done: read() })
+const store = createStore({ done: read(), placeHere: false })
 
-/** True once the Club check card was used or dismissed on this device. */
+/** True once the "Loud room?" nudge was used or dismissed on this device, or a sound place already exists for where you are. */
 export function useClubCheckDone(): boolean {
-  return useStore(store, (s) => s.done)
+  return useStore(store, (s) => s.done || s.placeHere)
 }
 
 export function setClubCheckDone() {
@@ -26,4 +26,19 @@ export function setClubCheckDone() {
     // private mode: the card shows again next visit
   }
   store.patch({ done: true })
+}
+
+/** places.ts says whether a saved place remembers the network you are on. */
+export function setPlaceHere(placeHere: boolean) {
+  store.patch({ placeHere })
+}
+
+/** A club PC that signed out forgets the nudge too, so the next player gets it. */
+export function resetClubCheck() {
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    // nothing to remove
+  }
+  store.patch({ done: false, placeHere: false })
 }

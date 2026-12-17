@@ -55,11 +55,28 @@ function load(): RecentSpace[] {
   }
 }
 
-const store = createStore<{ list: RecentSpace[] }>({ list: load() })
+/** A room taken off the list is remembered for a while, so syncing does not bring it back from another device. */
+export interface Removed {
+  space: string
+  at: number
+}
+const GONE_KEY = 'callout.recent.gone.v1'
+function loadGone(): Removed[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(GONE_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((r): r is Removed => typeof r?.space === 'string' && typeof r?.at === 'number').slice(0, 40)
+  } catch {
+    return []
+  }
+}
+
+const store = createStore<{ list: RecentSpace[]; gone: Removed[] }>({ list: load(), gone: loadGone() })
 
 store.subscribe(() => {
   try {
     localStorage.setItem(KEY, JSON.stringify(store.get().list))
+    localStorage.setItem(GONE_KEY, JSON.stringify(store.get().gone))
   } catch {
     // storage may be unavailable; the list then lasts for the session only
   }
@@ -74,7 +91,7 @@ export function addRecent(space: string, name: string, look?: RoomLook) {
   const entry: RecentSpace = old
     ? { ...old, name, at: Date.now() }
     : { space, name, at: Date.now(), glyph: base.glyph, color: look ? look.color : freeColor(base.color, rest) }
-  store.patch({ list: [entry, ...rest].slice(0, MAX) })
+  store.patch({ list: [entry, ...rest].slice(0, MAX), gone: store.get().gone.filter((g) => g.space !== space) })
 }
 
 /** A colour for a room about to be saved: the wanted one, or the next free one. */
@@ -99,8 +116,28 @@ export function useRoomLook(space: string): RoomLook {
 }
 
 export function removeRecent(space: string) {
-  store.patch({ list: store.get().list.filter((r) => r.space !== space) })
+  const { list, gone } = store.get()
+  store.patch({ list: list.filter((r) => r.space !== space), gone: [{ space, at: Date.now() }, ...gone.filter((g) => g.space !== space)].slice(0, 40) })
 }
+
+/** Everything sync needs of the saved rooms: the rooms, and the ones that were removed. Squad rooms come with the account. */
+export function recentSnapshot(): { list: RecentSpace[]; gone: Removed[] } {
+  const { list, gone } = store.get()
+  return { list, gone }
+}
+
+/** Takes over a merged list from sync, without making a removal of its own. */
+export function replaceRecent(list: RecentSpace[], gone: Removed[]) {
+  store.patch({ list: list.slice(0, MAX), gone: gone.slice(0, 40) })
+}
+
+/** This device forgets every room (a club PC that signed out). */
+export function forgetRecent() {
+  store.patch({ list: [], gone: [] })
+}
+
+/** The look and name of a saved room by name, for places that need to know if it is saved. */
+export const subscribeRecent = (fn: () => void) => store.subscribe(fn)
 
 export function useRecent(): RecentSpace[] {
   return useStore(store, (s) => s.list)

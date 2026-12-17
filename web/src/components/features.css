@@ -39,3 +39,9 @@
 .va-body .lbl { margin: 8px 4px 0; }
 @media (prefers-reduced-motion: reduce) { .va-body { animation: none; } }
 .pos-name { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); max-width: 72px; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+
+.dr-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 8px; }
+.dr-steps li { counter-increment: s; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px; border-radius: 18px; background: var(--tile); font-size: 16px; font-weight: 500; }
+.dr-steps li::before { content: counter(s); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--tile-p); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+.dr-n { font-size: 14px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.dr-save { display: flex; flex-direction: column; }

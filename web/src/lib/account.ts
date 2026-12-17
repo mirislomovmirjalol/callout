@@ -1,5 +1,5 @@
 import { GLYPHS, OBJECT_COLORS, registerSquadTitle, roomOfSquad, type GlyphName, type ObjectColor } from './identity'
-import { rememberMyColor } from './me'
+import { getMyColor, rememberMyColor } from './me'
 import { pushNotice } from './notices'
 import { settingsStore, updateSettings } from './settings'
 import { createStore, useStore } from './store'
@@ -17,6 +17,8 @@ export interface Look {
 export interface AccountUser {
   id: string
   name: string
+  /** The sign-in name of a password account, or null (a provider account has none). */
+  username: string | null
   invisible: boolean
   /** Null until the person has picked a look (a new account is asked once). */
   color: ObjectColor | null
@@ -45,6 +47,8 @@ export interface Providers {
   telegram: boolean
   steam: boolean
   test: boolean
+  /** Username and password. */
+  password: boolean
 }
 
 interface AccountState {
@@ -62,7 +66,7 @@ interface AccountState {
   live: boolean
 }
 
-const NONE: Providers = { google: false, telegram: false, steam: false, test: false }
+const NONE: Providers = { google: false, telegram: false, steam: false, test: false, password: false }
 export const accountStore = createStore<AccountState>({
   loaded: false,
   available: false,
@@ -133,7 +137,7 @@ export function loadAccount(force = false): Promise<void> {
     await refreshMe()
     // No way to sign in and nobody signed in: the account controls would lead nowhere, so they stay hidden.
     const { providers, user } = accountStore.get()
-    if (!user && !(providers.google || providers.telegram || providers.test)) accountStore.patch({ available: false })
+    if (!user && !(providers.google || providers.telegram || providers.test || providers.password)) accountStore.patch({ available: false })
     accountStore.patch({ loaded: true })
   })()
   return loading
@@ -141,20 +145,35 @@ export function loadAccount(force = false): Promise<void> {
 
 async function refreshMe() {
   try {
-    const me = await api<{ user: { id: string; name: string; invisible: boolean; color?: string | null; glyph?: string | null }; device: { kind: 'phone' | 'pc' } }>('/me')
-    const user: AccountUser = { id: me.user.id, name: me.user.name, invisible: me.user.invisible, color: asColor(me.user.color), glyph: asGlyph(me.user.glyph) }
+    const me = await api<{ user: { id: string; name: string; username?: string | null; invisible: boolean; color?: string | null; glyph?: string | null }; device: { kind: 'phone' | 'pc' } }>('/me')
+    const user: AccountUser = {
+      id: me.user.id,
+      name: me.user.name,
+      username: typeof me.user.username === 'string' ? me.user.username : null,
+      invisible: me.user.invisible,
+      color: asColor(me.user.color),
+      glyph: asGlyph(me.user.glyph),
+    }
     accountStore.patch({ user, deviceKind: me.device.kind })
+    // A new account is never asked to pick a look: it gets one, and can change it in Account.
+    if (!user.color || !user.glyph) void saveLook(defaultLook(user)).catch(() => undefined)
     // One name and one colour everywhere: the account's, unless the person typed another name on this device.
     if (!settingsStore.get().nickname.trim()) updateSettings({ nickname: user.name })
     if (user.color) rememberMyColor(personIndex(user.color))
     await Promise.all([refreshSquads(), refreshFriends()])
     openSocket()
+    // Rooms, places and settings follow the account. Loaded on its own, and never awaited: joining must not wait for it.
+    void import('./sync').then((m) => ((syncMod = m), m.startSync())).catch(() => undefined)
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) clearUser()
   }
 }
 
+/** The sync module, once a user has been found. */
+let syncMod: typeof import('./sync') | null = null
+
 function clearUser() {
+  syncMod?.stopSync()
   closeSocket()
   accountStore.patch({ user: null, deviceKind: null, squads: [], friends: [], incoming: [], presence: {}, live: false })
 }
@@ -190,19 +209,91 @@ export async function saveLook(look: Partial<Look> & { name?: string }) {
   if (look.name) updateSettings({ nickname: look.name })
 }
 
+/** The circle this device already shows, with a glyph picked at random. */
+export function defaultLook(user: { color: ObjectColor | null; glyph: GlyphName | null }): Look {
+  const hex = tokens.people[getMyColor()]?.toLowerCase()
+  const mine = OBJECT_COLORS.find((c) => HEX[c].toLowerCase() === hex)
+  return {
+    color: user.color ?? mine ?? OBJECT_COLORS[Math.floor(Math.random() * (OBJECT_COLORS.length - 1))],
+    glyph: user.glyph ?? GLYPHS[Math.floor(Math.random() * GLYPHS.length)],
+  }
+}
+
 export async function setInvisible(invisible: boolean) {
   await api('/me', 'PATCH', { invisible })
   const user = accountStore.get().user
   if (user) accountStore.patch({ user: { ...user, invisible } })
 }
 
+/* ------------------------------------------------------------------ kept device or club PC */
+
+const KEPT_KEY = 'callout.device.kept.v1'
+/** Remember how this device signed in: kept (a year) or a club session (12 hours). */
+export function markKept(kept: boolean) {
+  try {
+    localStorage.setItem(KEPT_KEY, kept ? '1' : '0')
+  } catch {
+    // private mode: the server's device kind decides
+  }
+}
+/** A club PC: it forgets rooms, places and the name when it signs out. */
+export function isClubDevice(): boolean {
+  if (accountStore.get().deviceKind === 'pc') return true
+  try {
+    return localStorage.getItem(KEPT_KEY) === '0'
+  } catch {
+    return false
+  }
+}
+
+/** Signs out. A club PC first sends what it has to the account, then forgets it all. A kept device keeps its things. */
 export async function signOut() {
+  const club = isClubDevice()
+  if (club) await syncMod?.flushNow().catch(() => undefined)
+  syncMod?.stopSync()
   try {
     await api('/logout', 'POST', {})
   } catch {
     // signed out on our side anyway
   }
   clearUser()
+  if (club) await forgetThisDevice()
+}
+
+async function forgetThisDevice() {
+  try {
+    await (await import('./forget')).forgetThisDevice()
+  } catch {
+    // nothing more to do
+  }
+}
+
+/* ------------------------------------------------------------------ username and password */
+
+export interface PasswordForm {
+  username: string
+  password: string
+  /** Stay signed in for a year instead of the 12-hour club session. */
+  keep: boolean
+}
+
+/** Creates the account (named like this device's nickname, or the username) and signs in. Throws ApiError. */
+export async function passwordSignUp(f: PasswordForm) {
+  const name = settingsStore.get().nickname.trim() || f.username
+  await api('/auth/password/signup', 'POST', { username: f.username, password: f.password, name, keep: f.keep })
+  markKept(f.keep)
+  await signedIn()
+}
+
+export async function passwordLogin(f: PasswordForm) {
+  await api('/auth/password/login', 'POST', { username: f.username, password: f.password, keep: f.keep })
+  markKept(f.keep)
+  await signedIn()
+}
+
+/** A kept device may leave `current` out. Every other device is signed out by the server. */
+export async function changePassword(password: string, current?: string) {
+  await api('/auth/password/change', 'POST', current ? { password, current } : { password })
 }
 
 /** Called once a sign-in finished (QR claimed, dev login, a redirect back from a provider). */
@@ -310,9 +401,12 @@ function onSocketMessage(m: { t?: string; [k: string]: unknown }) {
       if (user) accountStore.patch({ user: { ...user, invisible: Boolean(m.on) } })
       return
     }
-    case 'signed_out':
+    case 'signed_out': {
+      const club = isClubDevice()
       clearUser()
+      if (club) void forgetThisDevice()
       pushNotice('info', 'This device was signed out.')
       return
+    }
   }
 }
