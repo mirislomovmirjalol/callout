@@ -107,7 +107,7 @@ impl Ctx {
         if res.status_code() == 200 { Ok(()) } else { Err(err(429, "slow_down")) }
     }
     pub async fn limit_ip(&self, what: &str, burst: u32, every_ms: u32) -> R<()> {
-        self.limit(&format!("{what}:{}", self.ip), burst, every_ms).await
+        self.limit(&format!("{what}:{}", authcore::limit_net(&self.ip)), burst, every_ms).await
     }
     pub fn push_cookie(&mut self, c: String) {
         self.cookies.push(c);

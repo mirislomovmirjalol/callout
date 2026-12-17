@@ -221,6 +221,19 @@ pub fn network_of(ip: &str) -> String {
     }
 }
 
+/// What a per-visitor rate limit counts: an IPv4 address as is, an IPv6 address by its /64 (one host can use any
+/// address inside its /64, so counting full addresses would let it dodge every limit).
+pub fn limit_net(ip: &str) -> String {
+    use std::net::IpAddr;
+    match ip.trim().parse::<IpAddr>() {
+        Ok(IpAddr::V6(v6)) if v6.to_ipv4_mapped().is_none() => {
+            let s = v6.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+        _ => network_of(ip),
+    }
+}
+
 /// `here`: an opaque id of the visitor's current network that means something only to this user: the first 16 hex
 /// characters of SHA-256 over the user id and the network. The server never logs or stores it.
 pub fn here_id(user_id: &str, ip: &str) -> String {
@@ -229,6 +242,17 @@ pub fn here_id(user_id: &str, ip: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn limits_count_an_ipv6_host_by_its_64() {
+        use super::limit_net;
+        assert_eq!(limit_net("203.0.113.7"), "203.0.113.7");
+        assert_eq!(limit_net("::ffff:203.0.113.7"), "203.0.113.7");
+        assert_eq!(limit_net("2001:db8:abcd:12::1"), limit_net("2001:db8:abcd:12:ffff:eeee:dddd:cccc"));
+        assert_eq!(limit_net("2001:db8:abcd:12::1"), limit_net("2001:0DB8:ABCD:0012:0:0:0:2"));
+        assert_ne!(limit_net("2001:db8:abcd:12::1"), limit_net("2001:db8:abcd:13::1"));
+        assert_eq!(limit_net("local"), "local");
+    }
+
     #[test]
     fn here_is_per_user_and_per_network() {
         use super::{here_id, network_of};
