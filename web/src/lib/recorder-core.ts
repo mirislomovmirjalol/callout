@@ -60,6 +60,19 @@ export function clipRange(pieces: readonly Piece[], seconds: number): { start: n
   return { start, end }
 }
 
+/** Like `clipRange`, for a past window: it ended `endAgoMs` ago and was `ms` long. Starts at the keyframe before it. */
+export function windowRange(pieces: readonly Piece[], endAgoMs: number, ms: number): { start: number; end: number } | null {
+  if (!pieces.length) return null
+  const last = pieces[pieces.length - 1]
+  const endTs = last.ts + last.dur - endAgoMs * 1000
+  const start = startIndex(pieces, endTs - ms * 1000)
+  if (start < 0 || pieces[start].ts >= endTs) return null
+  let end = start + 1
+  while (end < pieces.length && pieces[end].cfg === pieces[start].cfg && pieces[end].ts < endTs) end++
+  if (spanUs(pieces.slice(start, end)) < 1_000_000) return null
+  return { start, end }
+}
+
 /** How the encoder is set up. The second one is the fallback: software, 720p30, lower bitrate. */
 export interface EncProfile {
   hw: 'prefer-hardware' | 'prefer-software'

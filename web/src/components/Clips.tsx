@@ -11,6 +11,7 @@ import { gameStore } from '@/lib/game'
 import { canPickFolder, CFG_FILE, connectCs2, downloadCfg, pickFolder, STEAM_PATH, useGsi } from '@/lib/gsi'
 import { recorderStore } from '@/lib/recorder'
 import { useStore } from '@/lib/store'
+import { updateSettings, useSetting } from '@/lib/settings'
 
 /** A Blob URL that lives as long as the component. */
 function useBlobUrl(blob: Blob): string {
@@ -78,12 +79,14 @@ export function ClipsBody() {
       </div>
     )
   }
+  const share = useSetting('shareAngles')
   const on = rec.state === 'on'
   const hint = rec.state === 'asking' ? 'Pick your game screen' : rec.state === 'error' ? (rec.error ?? 'Could not record') : on ? 'Keeping the last 30 seconds' : 'Keeps the last 30 seconds of your screen'
   return (
     <div className="onepage">
       <div className="stack">
         <ToggleRow icon="record" label="Record" hint={hint} on={on || rec.state === 'asking'} onChange={() => toggleRecording()} />
+        <ToggleRow label="Share my view when a teammate keeps a clip" hint="They get your screen for that moment. Needs Record on." on={share} onChange={(v) => updateSettings({ shareAngles: v })} />
         <Btn label="Clip the last 30 seconds" disabled={!on} onClick={() => void clipNow()} />
       </div>
       {clips.length === 0 ? (

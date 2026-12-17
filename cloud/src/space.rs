@@ -175,6 +175,11 @@ impl DurableObject for Space {
             return Ok(());
         }
 
+        if matches!(msg.t.as_deref(), Some("clip_req" | "clip_part")) {
+            self.clip_message(my_id.as_deref(), msg.t.as_deref() == Some("clip_req"), &bytes);
+            return Ok(());
+        }
+
         if my_id.is_some() && matches!(msg.t.as_deref(), Some("kick" | "lock")) {
             return self.host_action(&ws, &me, &msg).await;
         }
@@ -617,6 +622,36 @@ impl Space {
         let (sockets, _) = self.load_members();
         for (ws, _) in sockets.iter().filter(|(_, other)| other != id) {
             let _ = ws.send_with_str(&text);
+        }
+    }
+
+    /// `clip_req` (to every other member) and `clip_part` (to the member in `to`), with `from` set. Not stored.
+    /// Dropped silently when malformed or too often (see core/clip.rs).
+    fn clip_message(&self, my_id: Option<&str>, is_req: bool, raw: &[u8]) {
+        thread_local! {
+            static CLIP_RATE: RefCell<HashMap<String, (Bucket, Bucket)>> = RefCell::new(HashMap::new());
+        }
+        let Some(id) = my_id else { return };
+        let (to, text) = if is_req {
+            let Some(text) = core::clip::req_relay(raw, id) else { return };
+            (None, text)
+        } else {
+            let Some((to, text)) = core::clip::part_relay(raw, id) else { return };
+            (Some(to), text)
+        };
+        let ok = CLIP_RATE.with(|r| {
+            let mut r = r.borrow_mut();
+            let (req, part) = r.entry(id.to_string()).or_default();
+            if is_req { req.take(now_ms() as f64, core::clip::REQ_BURST, core::clip::REQ_EVERY_MS) } else { part.take(now_ms() as f64, core::clip::PART_BURST, core::clip::PART_EVERY_MS) }
+        });
+        if !ok {
+            return;
+        }
+        let (sockets, _) = self.load_members();
+        for (ws, other) in sockets.iter().filter(|(_, other)| other != id) {
+            if to.as_deref().is_none_or(|t| t == other) {
+                let _ = ws.send_with_str(&text);
+            }
         }
     }
 

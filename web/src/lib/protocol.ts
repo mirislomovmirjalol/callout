@@ -62,6 +62,14 @@ export interface SquadGameShare {
   nades?: { id: string; kind: 'smoke' | 'molotov' | 'flash' | 'he'; x: number; y: number; yaw: number; age: number }[]
 }
 
+export interface ClipPart {
+  id: string
+  seq: number
+  total: number
+  mime: string
+  data: string
+}
+
 export type ServerMessage =
   | {
       t: 'welcome'
@@ -94,6 +102,10 @@ export type ServerMessage =
   | { t: 'deck_cmd'; from: string; action: string; args?: unknown }
   /** A room member's game state, relayed by the server (see lib/squad-game.ts). */
   | ({ t: 'game'; from: string } & SquadGameShare)
+  /** A teammate kept a clip: please send your view of the same moment (see lib/clip-angles.ts). Times are relative to now. */
+  | { t: 'clip_req'; from: string; id: string; endAgoMs: number; ms: number }
+  /** One chunk (base64) of a teammate's view, sent to me only. */
+  | ({ t: 'clip_part'; from: string } & ClipPart)
   /** Tactics board change from someone else in the room (see lib/tactics.ts). */
   | ({ t: 'tac' } & TacMessage)
 
@@ -119,6 +131,8 @@ export type ClientMessage =
   | { t: 'sound'; sound: string }
   | ({ t: 'game' } & SquadGameShare)
   | { t: 'tac'; op: string; m: string; s?: unknown; id?: string }
+  | { t: 'clip_req'; id: string; endAgoMs: number; ms: number }
+  | ({ t: 'clip_part'; to: string } & ClipPart)
   | { t: 'ping' }
   | { t: 'kick'; to: string }
   | { t: 'lock'; locked: boolean }

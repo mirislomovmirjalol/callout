@@ -166,6 +166,13 @@ let deckHandler: DeckHandler | null = null
 
 let roomGameHandler: ((message: Extract<ServerMessage, { t: 'game' }>) => void) | null = null
 
+let roomClipHandler: ((message: Extract<ServerMessage, { t: 'clip_req' | 'clip_part' }>) => void) | null = null
+
+/** clip-angles.ts gets every `clip_req` and `clip_part`. */
+export function setRoomClipHandler(handler: typeof roomClipHandler) {
+  roomClipHandler = handler
+}
+
 /** squad-game.ts gets every teammate's `game` message. */
 export function setRoomGameHandler(handler: typeof roomGameHandler) {
   roomGameHandler = handler
@@ -494,6 +501,11 @@ function onServerMessage(message: ServerMessage) {
     }
     case 'game': {
       roomGameHandler?.(message)
+      return
+    }
+    case 'clip_req':
+    case 'clip_part': {
+      roomClipHandler?.(message)
       return
     }
     case 'tac': {

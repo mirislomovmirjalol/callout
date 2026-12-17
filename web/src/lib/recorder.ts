@@ -1,6 +1,6 @@
 import { saveClip, type Clip } from './clips'
 import { gameStore } from './game'
-import { clipRange, fitSize, nextProfile, shouldDrop, trimCount, wantKeyframe, PROFILES, RING_SECONDS, type Piece } from './recorder-core'
+import { clipRange, windowRange, fitSize, nextProfile, shouldDrop, trimCount, wantKeyframe, PROFILES, RING_SECONDS, type Piece } from './recorder-core'
 import { createStore, useStore } from './store'
 
 /**
@@ -276,8 +276,8 @@ export async function startRecording(): Promise<void> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** What to mux: the clip's pieces, taken now (the encoded bytes are shared, not copied). */
-function snapshot(seconds: number) {
-  const range = clipRange(video, seconds)
+function snapshot(seconds: number, window?: { endAgoMs: number; ms: number }) {
+  const range = window ? windowRange(video, window.endAgoMs, window.ms) : clipRange(video, seconds)
   if (!range) return null
   const v = video.slice(range.start, range.end)
   const cfg = cfgs.get(v[0].cfg)
@@ -292,7 +292,16 @@ function snapshot(seconds: number) {
 export async function cut(seconds: number, afterSeconds = 0): Promise<{ blob: Blob; ms: number } | null> {
   if (recorderStore.get().state !== 'on') return null
   if (afterSeconds > 0) await sleep(afterSeconds * 1000)
-  const snap = snapshot(seconds)
+  return mux(snapshot(seconds))
+}
+
+/** Cuts a past window from the ring: it ended `endAgoMs` ago and was `ms` long. Null when not recording or already gone. */
+export async function cutWindow(endAgoMs: number, ms: number): Promise<{ blob: Blob; ms: number } | null> {
+  if (recorderStore.get().state !== 'on') return null
+  return mux(snapshot(0, { endAgoMs, ms }))
+}
+
+async function mux(snap: ReturnType<typeof snapshot>): Promise<{ blob: Blob; ms: number } | null> {
   if (!snap) return null
   const { ArrayBufferTarget, Muxer } = await import('mp4-muxer')
   const target = new ArrayBufferTarget()

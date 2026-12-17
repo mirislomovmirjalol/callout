@@ -730,6 +730,7 @@ pub fn channel_slug(name: &str) -> String {
     s.trim_matches('-').to_string()
 }
 
+pub mod clip;
 pub mod deck;
 pub mod gsi;
 pub mod tac;

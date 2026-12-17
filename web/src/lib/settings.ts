@@ -5,6 +5,8 @@ export type TransmitMode = 'voice' | 'ptt' | 'open'
 export type Suppression = 'off' | 'browser' | 'rnnoise' | 'gtcrn'
 
 export interface Settings {
+  /** Send my screen's view of the moment when a teammate keeps a clip (needs Record on). Default on. */
+  shareAngles: boolean
   theme: ThemeChoice
   nickname: string
   micId: string
@@ -74,6 +76,7 @@ const defaults: Settings = {
   instantGate: false,
   lowLatencyOutput: true,
   haptics: true,
+  shareAngles: true,
   cues: true,
   cueVolume: 0.5,
   volumes: {},
@@ -101,7 +104,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   const str = (k: 'nickname' | 'micId' | 'outputId') => {
     if (typeof raw[k] === 'string') out[k] = raw[k]
   }
-  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics') => {
+  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics' | 'shareAngles') => {
     if (typeof raw[k] === 'boolean') out[k] = raw[k]
   }
   const record = <V,>(k: 'volumes' | 'localMutes' | 'soundMutes' | 'priority', type: string): void => {
@@ -120,6 +123,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   bool('lowLatencyOutput')
   bool('cues')
   bool('haptics')
+  bool('shareAngles')
   bool('micAuto')
   record<number>('volumes', 'number')
   record<boolean>('localMutes', 'boolean')
