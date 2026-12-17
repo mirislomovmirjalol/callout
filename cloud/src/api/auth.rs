@@ -17,6 +17,7 @@ pub fn config(ctx: &Ctx) -> R {
         "google": super::oidc::GOOGLE.creds(ctx).is_some(),
         "telegram": super::oidc::TELEGRAM.creds(ctx).is_some(),
         "passkey": false,
+        "password": true,
         "steam": false,
         "test": test_on(ctx),
     }}))

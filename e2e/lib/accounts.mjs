@@ -21,14 +21,15 @@ export async function until(fn, ms = 5000) {
   return false;
 }
 
-let ipCounter = 1;
+// Every run starts somewhere else, so one run does not spend the per-address limits of the next.
+let ipCounter = 1 + Math.floor(Math.random() * 8_000_000);
 export class Client {
   constructor(base, name = '', ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0 Safari/537.36') {
     this.base = base;
     this.name = name;
     this.ua = ua;
     // Cloudflare overwrites this header in production; locally it lets each test client be its own visitor.
-    this.ip = `10.${(ipCounter >> 8) & 255}.${ipCounter++ & 255}.1`;
+    this.ip = `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter++ & 255}`;
     this.jar = new Map();
     this.lastSetCookie = [];
   }

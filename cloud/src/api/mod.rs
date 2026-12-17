@@ -1,9 +1,12 @@
 //! `/api/*`: accounts. The flows are described in cloud/README.md.
 
 mod auth;
+mod data;
 mod devices;
 mod friends;
 mod oidc;
+mod password;
+mod peek;
 mod qr;
 pub mod squads;
 pub mod session;
@@ -49,6 +52,7 @@ pub struct Ctx {
 pub fn json_status(v: Value, status: u16) -> R {
     let mut res = Response::from_json(&v)?.with_status(status);
     res.headers_mut().set("Cache-Control", "no-store")?;
+    res.headers_mut().set("X-Content-Type-Options", "nosniff")?;
     Ok(res)
 }
 pub fn ok(v: Value) -> R {
@@ -75,10 +79,23 @@ impl Ctx {
             Err(err(403, "bad_origin"))
         }
     }
+    /// The JSON body, at most 16 KiB. The size is checked from `Content-Length` before anything is read, and while
+    /// reading (a body without a length is cut off as soon as it is too long), so an oversized body is never held.
     pub async fn body<T: DeserializeOwned>(&mut self) -> R<T> {
-        let bytes = self.req.bytes().await?;
-        if bytes.len() > 16 * 1024 {
+        use futures::StreamExt;
+        const MAX: usize = 16 * 1024;
+        let declared = self.req.headers().get("Content-Length").ok().flatten().and_then(|v| v.trim().parse::<usize>().ok());
+        if declared.is_some_and(|n| n > MAX) {
             return Err(err(413, "too_big"));
+        }
+        let mut bytes: Vec<u8> = Vec::new();
+        if let Ok(mut stream) = self.req.stream() {
+            while let Some(chunk) = stream.next().await {
+                bytes.extend_from_slice(&chunk?);
+                if bytes.len() > MAX {
+                    return Err(err(413, "too_big"));
+                }
+            }
         }
         serde_json::from_slice(if bytes.is_empty() { b"{}" } else { &bytes }).map_err(|_| err(400, "bad_json"))
     }
@@ -90,7 +107,7 @@ impl Ctx {
         if res.status_code() == 200 { Ok(()) } else { Err(err(429, "slow_down")) }
     }
     pub async fn limit_ip(&self, what: &str, burst: u32, every_ms: u32) -> R<()> {
-        self.limit(&format!("{what}:{}", self.ip), burst, every_ms).await
+        self.limit(&format!("{what}:{}", authcore::limit_net(&self.ip)), burst, every_ms).await
     }
     pub fn push_cookie(&mut self, c: String) {
         self.cookies.push(c);
@@ -145,11 +162,17 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
     match (method, seg.as_slice()) {
         (Method::Get, ["config"]) => auth::config(ctx),
         (Method::Get, ["me"]) => session::me(ctx).await,
+        (Method::Get, ["data"]) => data::get(ctx).await,
+        (Method::Put, ["data", key]) => data::put(ctx, key).await,
+        (Method::Get, ["peek"]) => peek::peek(ctx).await,
         (Method::Patch, ["me"]) => session::update_me(ctx).await,
         (Method::Post, ["logout"]) => session::logout(ctx).await,
         (Method::Get, ["devices"]) => devices::list(ctx).await,
         (Method::Post, ["devices", "revoke"]) => devices::revoke(ctx).await,
         (Method::Post, ["devices", "revoke-all"]) => devices::revoke_all(ctx).await,
+        (Method::Post, ["auth", "password", "signup"]) => password::signup(ctx).await,
+        (Method::Post, ["auth", "password", "login"]) => password::login(ctx).await,
+        (Method::Post, ["auth", "password", "change"]) => password::change(ctx).await,
         (Method::Get, ["auth", "steam", _]) => oidc::steam(),
         (Method::Get, ["auth", p, "start"]) => oidc::start(ctx, p).await,
         (Method::Get, ["auth", p, "callback"]) => oidc::callback(ctx, p).await,

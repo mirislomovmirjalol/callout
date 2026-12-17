@@ -3,14 +3,19 @@
 //! - `limit-<n>`: token buckets for rate limits, in memory only (a restart refills them, which is harmless).
 //! - `login-<id>`: the PC's notification socket for one QR sign-in. Nothing is stored.
 //! - `user-<id>`: a user's account socket and presence (see `presence` below).
+//! - `pw-<username>`: the password work of one username (see `pw_fetch`): hashing, checking, and its failure counter.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use worker::*;
 
 use crate::core::Bucket;
+use crate::password::{self, Fails};
+use crate::util::{new_id, now_ms, random_bytes};
+use crate::{args, db};
 
 pub async fn call(env: &Env, name: &str, url: &str, method: Method, body: Option<String>) -> Result<Response> {
     let stub = env.durable_object("HUB")?.get_by_name(name)?;
@@ -67,6 +72,10 @@ pub async fn set_invisible(env: &Env, user: &str, on: bool) {
 pub async fn close_device(env: &Env, user: &str, device: &str) {
     user_call(env, user, "/user/close", &format!("&d={}", crate::api::urlencode(device)), None).await;
 }
+/// Close the account sockets of every device except `keep` (a password change signs the others out).
+pub async fn close_other_devices(env: &Env, user: &str, keep: &str) {
+    user_call(env, user, "/user/close", &format!("&d=*&x={}", crate::api::urlencode(keep)), None).await;
+}
 /// Tell a user's open account sockets something happened (a friend request, an acceptance).
 pub async fn notify_user(env: &Env, user: &str, msg: &serde_json::Value) {
     user_call(env, user, "/user/notify", "", Some(msg.to_string())).await;
@@ -87,9 +96,11 @@ pub async fn accepted_friends(db: &D1Database, user: &str) -> Result<Vec<String>
 #[durable_object]
 pub struct Hub {
     state: State,
-    #[allow(dead_code)]
     env: Env,
     buckets: RefCell<HashMap<String, Bucket>>,
+    /// `pw-<username>` objects: one password request at a time, so a burst of parallel guesses cannot all pass the
+    /// failure check before the first failure is counted.
+    pw_busy: Cell<bool>,
     /// Presence cache (the truth is in this object's storage). Lost on hibernation, reloaded on demand.
     user: RefCell<Option<UserState>>,
     last_pushed: RefCell<Option<Vis>>,
@@ -126,7 +137,7 @@ impl DurableObject for Hub {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Hub { state, env, buckets: RefCell::new(HashMap::new()), user: RefCell::new(None), last_pushed: RefCell::new(None) }
+        Hub { state, env, buckets: RefCell::new(HashMap::new()), pw_busy: Cell::new(false), user: RefCell::new(None), last_pushed: RefCell::new(None) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -155,8 +166,21 @@ impl DurableObject for Hub {
                 Response::ok("ok")
             }
             p if p.starts_with("/user/") => self.user_fetch(req, p, &url).await,
+            p if p.starts_with("/pw/") => self.pw_fetch(req, p).await,
             _ => Response::error("not found", 404),
         }
+    }
+
+    /// A `pw-<username>` object whose failure counter has drained has nothing left to remember.
+    async fn alarm(&self) -> Result<Response> {
+        let fails = self.state.storage().get::<Fails>("fails").await.ok().flatten().unwrap_or_default();
+        let left = fails.drained_in_ms(now_ms() as f64);
+        if left > 1000.0 {
+            self.state.storage().set_alarm(Duration::from_millis(left as u64 + 1000)).await?;
+        } else {
+            self.state.storage().delete_all().await?;
+        }
+        Response::ok("ok")
     }
 
     async fn websocket_message(&self, _ws: WebSocket, _message: WebSocketIncomingMessage) -> Result<()> {
@@ -271,7 +295,7 @@ impl Hub {
                     roster.push(serde_json::json!({ "uid": f, "online": vis.online, "squad": vis.squad }));
                 }
                 let _ = (old_friends, was);
-                let _ = pair.server.send_with_str(&serde_json::json!({ "t": "hello", "uid": me, "friends": roster, "invisible": u.invisible }).to_string());
+                let _ = pair.server.send_with_str(serde_json::json!({ "t": "hello", "uid": me, "friends": roster, "invisible": u.invisible }).to_string());
                 Response::from_websocket(pair.client)
             }
             // A friend tells me its state.
@@ -337,7 +361,7 @@ impl Hub {
                 let d = q("d");
                 for w in self.live_sockets(None) {
                     let dev = w.deserialize_attachment::<Sock>().ok().flatten().map(|s| s.device).unwrap_or_default();
-                    if d == "*" || dev == d {
+                    if (d == "*" && dev != q("x")) || dev == d {
                         let _ = w.send_with_str(r#"{"t":"signed_out"}"#);
                         let _ = w.close(Some(4401), Some("signed out"));
                     }
@@ -346,5 +370,161 @@ impl Hub {
             }
             _ => Response::error("not found", 404),
         }
+    }
+}
+
+// ---- passwords ---------------------------------------------------------------------------------------------------
+
+/// What the Worker sends to a `pw-<username>` object (always a POST body, never the URL: it holds passwords).
+#[derive(Deserialize, Default)]
+struct PwReq {
+    /// The lower-case username this object is named after.
+    u: String,
+    #[serde(default)]
+    password: String,
+    /// `change`: the current password, when the caller has one to give.
+    #[serde(default)]
+    current: Option<String>,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    user_id: String,
+    /// `change`: a club session must prove it knows the current password.
+    #[serde(default)]
+    need_current: bool,
+    /// `change`: the account has no password yet and takes this username with it.
+    #[serde(default)]
+    create: bool,
+}
+
+fn pw_reply(status: u16, v: serde_json::Value) -> Result<Response> {
+    Ok(Response::from_json(&v)?.with_status(status))
+}
+fn pw_err(status: u16, code: &str) -> Result<Response> {
+    pw_reply(status, serde_json::json!({ "error": code }))
+}
+
+struct Busy<'a>(&'a Cell<bool>);
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+impl Hub {
+    async fn pw_fails(&self) -> Fails {
+        self.state.storage().get::<Fails>("fails").await.ok().flatten().unwrap_or_default()
+    }
+
+    /// Count one wrong password. Read and written back in one step (no await in between that lets another
+    /// request in), and an alarm drops the stored count once it has drained, so names nobody owns leave nothing behind.
+    async fn pw_record_failure(&self) -> Result<()> {
+        let now = now_ms() as f64;
+        let mut f = self.pw_fails().await;
+        f.fail(now);
+        self.state.storage().put("fails", &f).await?;
+        self.state.storage().set_alarm(Duration::from_millis(f.drained_in_ms(now) as u64 + 60_000)).await?;
+        Ok(())
+    }
+
+    async fn pw_fetch(&self, mut req: Request, path: &str) -> Result<Response> {
+        if self.pw_busy.replace(true) {
+            return pw_err(429, "slow_down");
+        }
+        let _busy = Busy(&self.pw_busy);
+        let b: PwReq = req.json().await?;
+        let Some(u) = password::valid_username(&b.u).filter(|u| *u == b.u) else { return pw_err(400, "bad_username") };
+        let db = self.env.d1("DB")?;
+        match path {
+            "/pw/login" => self.pw_login(&db, &b).await,
+            "/pw/signup" => self.pw_signup(&db, &b, &u).await,
+            "/pw/change" => self.pw_change(&db, &b).await,
+            _ => Response::error("not found", 404),
+        }
+    }
+
+    async fn pw_login(&self, db: &D1Database, b: &PwReq) -> Result<Response> {
+        if self.pw_fails().await.blocked(now_ms() as f64) {
+            return pw_err(429, "slow_down");
+        }
+        let row: Option<serde_json::Value> = db::one(
+            db,
+            "SELECT i.user_id, i.data, u.name FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'password' AND i.provider_id = ?",
+            &args![b.u],
+        )
+        .await?;
+        // An unknown name is checked against a dummy hash: the same work, and the same answer.
+        let stored = row.as_ref().and_then(|r| r["data"].as_str());
+        let matched = password::verify(&b.password, stored.unwrap_or(password::DUMMY_PHC)) && stored.is_some();
+        match row.filter(|_| matched) {
+            Some(r) => {
+                let _ = self.state.storage().delete_all().await;
+                pw_reply(200, serde_json::json!({ "uid": r["user_id"], "name": r["name"] }))
+            }
+            None => {
+                self.pw_record_failure().await?;
+                pw_err(401, "wrong_login")
+            }
+        }
+    }
+
+    async fn pw_signup(&self, db: &D1Database, b: &PwReq, u: &str) -> Result<Response> {
+        let taken = db::one::<serde_json::Value>(db, "SELECT 1 AS x FROM identities WHERE provider = 'password' AND provider_id = ?", &args![u]).await?.is_some();
+        if taken {
+            return pw_err(409, "username_taken");
+        }
+        let Some(phc) = password::hash(&b.password, &random_bytes(16)) else { return pw_err(500, "server_error") };
+        let (uid, now) = (new_id(10), now_ms());
+        let name = crate::authcore::display_name(&b.name, u);
+        let stored = db::batch(
+            db,
+            vec![
+                db::stmt(db, "INSERT INTO users (id, name, created_at) VALUES (?,?,?)", &args![uid, name, now])?,
+                db::stmt(db, "INSERT INTO identities (provider, provider_id, user_id, data, created_at) VALUES ('password',?,?,?,?)", &args![u, uid, phc, now])?,
+            ],
+        )
+        .await;
+        if stored.is_err() {
+            // Somebody took the name between the check and the insert.
+            return pw_err(409, "username_taken");
+        }
+        pw_reply(200, serde_json::json!({ "uid": uid, "name": name }))
+    }
+
+    async fn pw_change(&self, db: &D1Database, b: &PwReq) -> Result<Response> {
+        let row: Option<serde_json::Value> = db::one(db, "SELECT user_id, data FROM identities WHERE provider = 'password' AND provider_id = ?", &args![b.u]).await?;
+        if b.create {
+            // An account that signed in with a provider takes a username and a password together.
+            if row.is_some() {
+                return pw_err(409, "username_taken");
+            }
+            let Some(phc) = password::hash(&b.password, &random_bytes(16)) else { return pw_err(500, "server_error") };
+            let n = db::exec(
+                db,
+                "INSERT INTO identities (provider, provider_id, user_id, data, created_at) \
+                 SELECT 'password', ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM identities WHERE provider = 'password' AND user_id = ?)",
+                &args![b.u, b.user_id, phc, now_ms(), b.user_id],
+            )
+            .await;
+            return match n {
+                Ok(1) => pw_reply(200, serde_json::json!({ "ok": true })),
+                _ => pw_err(409, "username_taken"),
+            };
+        }
+        let Some(row) = row.filter(|r| r["user_id"].as_str() == Some(b.user_id.as_str())) else { return pw_err(404, "not_found") };
+        if b.need_current || b.current.is_some() {
+            if self.pw_fails().await.blocked(now_ms() as f64) {
+                return pw_err(429, "slow_down");
+            }
+            let Some(current) = b.current.as_deref() else { return pw_err(400, "current_required") };
+            if !password::verify(current, row["data"].as_str().unwrap_or(password::DUMMY_PHC)) {
+                self.pw_record_failure().await?;
+                return pw_err(401, "wrong_login");
+            }
+            let _ = self.state.storage().delete_all().await;
+        }
+        let Some(phc) = password::hash(&b.password, &random_bytes(16)) else { return pw_err(500, "server_error") };
+        db::exec(db, "UPDATE identities SET data = ? WHERE provider = 'password' AND provider_id = ? AND user_id = ?", &args![phc, b.u, b.user_id]).await?;
+        pw_reply(200, serde_json::json!({ "ok": true }))
     }
 }

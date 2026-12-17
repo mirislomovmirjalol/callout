@@ -24,11 +24,9 @@ struct Row {
     approver_id: Option<String>,
     label: String,
     city: String,
-    match_num: u32,
     code_expires: u64,
     hard_expires: u64,
     refreshes: u32,
-    created_at: u64,
 }
 
 const COLS: &str = "id, poll_hash, status, approver_id, label, city, match_num, code_expires, hard_expires, refreshes, created_at";

@@ -2,6 +2,7 @@
 //
 //   BASE_URL=http://127.0.0.1:8102 node channels.mjs
 //
+// A new space has the Lobby only, so the scripts make "Team 1" / "Team 2" first (lib/rooms.mjs).
 // Part 1 (4 headless browsers): 2 people stay in the lobby, 2 move to team-1. Each pair is
 // connected with audio flowing and NO peer connection exists across channels (we count the live
 // RTCPeerConnections in every page, not just what the app reports). Then one person moves back
@@ -13,6 +14,7 @@ import { mkdir } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeChannels } from './lib/rooms.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
 const WS_URL = BASE_URL.replace(/^http/, 'ws') + '/ws';
@@ -184,7 +186,11 @@ async function browserPart() {
   });
   const people = [];
   try {
-    for (const n of ['Alice', 'Bob', 'Carol', 'Dave']) people.push(await openPerson(browser, n));
+    // Somebody makes Team 1, Alice joins (so the space stays alive), then the maker goes away.
+    const maker = await makeChannels(BASE_URL, space, ['Team 1']);
+    people.push(await openPerson(browser, 'Alice'));
+    maker.close();
+    for (const n of ['Bob', 'Carol', 'Dave']) people.push(await openPerson(browser, n));
     const [alice, bob, carol, dave] = people;
     check('everyone joins the lobby by default', (await Promise.all(people.map((p) => channelOf(p.page)))).every((c) => c === 'lobby'));
 
@@ -262,9 +268,17 @@ async function rawPart() {
     for (let i = 0; i < 10; i++) {
       const c = rawClient(`p${i}`);
       await c.opened;
-      c.send({ t: 'join', space: room, name: `P${i}`, password: '', muted: false, deafened: false, channel: 'team-2' });
+      c.send({ t: 'join', space: room, name: `P${i}`, password: '', muted: false, deafened: false, channel: i === 0 ? 'lobby' : 'team-2' });
       const w = await c.next((m) => m.t === 'welcome' || m.t === 'error');
-      if (w.t !== 'welcome' || w.channel !== 'team-2') throw new Error(`p${i} was not welcomed into team-2: ${JSON.stringify(w)}`);
+      if (i === 0) {
+        // The first one makes Team 2 (create_channel moves the maker in); the other nine join it by id.
+        if (w.t !== 'welcome' || w.channels.length !== 1) throw new Error(`a new space should have only the Lobby: ${JSON.stringify(w)}`);
+        c.send({ t: 'create_channel', name: 'Team 2' });
+        const moved = await c.next((m) => m.t === 'moved' || m.t === 'error');
+        if (moved.channel !== 'team-2') throw new Error(`Team 2 was not made as team-2: ${JSON.stringify(moved)}`);
+      } else if (w.t !== 'welcome' || w.channel !== 'team-2') {
+        throw new Error(`p${i} was not welcomed into team-2: ${JSON.stringify(w)}`);
+      }
       clients.push(c);
     }
     check('10 raw clients fit in one channel', true);

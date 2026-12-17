@@ -8,6 +8,7 @@ pub mod authcore;
 pub mod db;
 pub mod hub;
 pub mod core;
+pub mod password;
 pub mod perm;
 pub mod util;
 mod gateway;

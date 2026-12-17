@@ -11,6 +11,13 @@ const server = await startServer();
 const BASE = server.base;
 const run = randomBytes(3).toString('hex');
 const mk = (name, ua) => new Client(BASE, name, ua);
+const PW = 'correct horse battery';
+const uname = (tag) => `${tag}_${run}`.slice(0, 20);
+const sigPw = (c, username, password = PW, keep = true, extra = {}) => c.post('/api/auth/password/signup', { username, password, keep, ...extra });
+const logPw = (c, username, password = PW, keep = true) => c.post('/api/auth/password/login', { username, password, keep });
+const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+const timed = async (fn) => { const t = performance.now(); const r = await fn(); return [r, performance.now() - t]; };
+
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Safari/604.1';
 const CLUB = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36';
 
@@ -33,7 +40,7 @@ try {
   {
     const c = mk();
     const r = await c.get('/api/config');
-    check('config says which providers are on (google/telegram off without secrets, steam stub off)', r.json?.providers?.google === false && r.json.providers.telegram === false && r.json.providers.steam === false && r.json.providers.test === true, JSON.stringify(r.json));
+    check('config says which providers are on (google/telegram off without secrets, steam stub off, password on)', r.json?.providers?.google === false && r.json.providers.telegram === false && r.json.providers.steam === false && r.json.providers.test === true && r.json.providers.password === true, JSON.stringify(r.json));
   }
 
   // ---- providers that are not configured ----
@@ -253,6 +260,9 @@ try {
 
   await squadsAndRooms();
   await friendsAndPresence();
+  await passwordApi();
+  await dataApi();
+  await peekApi();
   if (process.env.NO_UI !== '1') await accountsUi({ BASE, IPHONE, CLUB });
 } finally {
   server.stop();
@@ -436,7 +446,7 @@ async function squadsAndRooms() {
   check('a deleted squad is gone', (await bob.get('/api/squads')).json.squads.length === 0);
   h.w.close(); b.w.close(); b2.w.close(); nm.w.close(); re.w.close(); anon.close();
 
-  // permanence: channels and chat survive an empty room; a link space is still wiped
+  // permanence: chat survives an empty room, made channels do not pile up; a link space is still wiped
   {
     const owner = await person('sq-own', 'Owny');
     const mine = (await owner.post('/api/squads', { name: 'Stay', color: 'teal', glyph: 'moon' })).json;
@@ -450,7 +460,7 @@ async function squadsAndRooms() {
     a.w.close();
     await sleep(500);
     const b = await enter(owner, mine.room, 'Owny');
-    check('after everybody left, the squad room still has its channels', (b.first.channels || []).some((c) => c.name === 'Raid'), JSON.stringify(b.first.channels));
+    check('after everybody left, the squad room keeps only the Lobby (made channels do not pile up)', (b.first.channels || []).map((c) => c.id).join() === 'lobby', JSON.stringify(b.first.channels));
     check('and its chat history', (b.first.chat || []).map((m) => m.text).join() === 'remember 0,remember 1,remember 2', JSON.stringify(b.first.chat));
     b.w.close();
     const lk = `gone-${run}`;
@@ -474,6 +484,242 @@ async function squadsAndRooms() {
   const evil = ws(BASE, `/ws?space=${room}`, { Origin: 'https://evil.example', Cookie: host.cookie });
   check('a socket from a foreign page is refused outright', await evil.opened.then(() => false, () => true));
   g.close(); s1.w.close();
+}
+
+// ====================================================================================================================
+// Username and password, /data and /peek (the API of the one-room release). Runs with NO_UI=1 as well.
+
+async function passwordApi() {
+  // ---- sign-up
+  const zed = mk('zed', IPHONE);
+  const name = uname('zed');
+  {
+    check('sign-up rejects bad usernames', (await sigPw(mk('v1'), 'ab')).json?.error === 'bad_username' && (await sigPw(mk('v2'), 'has space')).status === 400 && (await sigPw(mk('v3'), 'a'.repeat(21))).status === 400 && (await sigPw(mk('v4'), 'ana-9')).status === 400 && (await sigPw(mk('v5'), 'ана_ана')).status === 400);
+    check('sign-up rejects weak passwords', (await sigPw(mk('w1'), uname('w1'), 'short')).json?.error === 'weak_password' && (await sigPw(mk('w2'), uname('w2'), 'password')).status === 400 && (await sigPw(mk('w3'), uname('w3'), 'x'.repeat(129))).status === 400 && (await sigPw(mk('w4'), uname('w4'), 'zzzzzzzzzz')).status === 400);
+    check('a password equal to the username is weak', (await sigPw(mk('w5'), 'samename1', 'samename1')).json?.error === 'weak_password');
+    const r = await sigPw(zed, name.toUpperCase(), PW, true, { name: 'Zed' });
+    const sc = zed.lastSetCookie[0] || '';
+    check('sign-up answers { user: { id, name, username } } with the name in lower case', r.status === 200 && r.json?.user?.id?.length === 10 && r.json.user.name === 'Zed' && r.json.user.username === name && Object.keys(r.json).join() === 'user', JSON.stringify(r.json));
+    check('keep: true is a kept device: HttpOnly, SameSite=Lax, one year', /HttpOnly/.test(sc) && /SameSite=Lax/.test(sc) && /Max-Age=31536000/.test(sc), sc);
+    check('the response never carries the password or a hash', !/argon2|correct horse/.test(r.text));
+    const me = (await zed.get('/api/me')).json;
+    check('/api/me has the username and a phone device, via password', me?.user?.username === name && me.device.kind === 'phone' && (await zed.get('/api/devices')).json.devices[0].via === 'password');
+    check('a new user with no name given gets the username as name', (await sigPw(mk('nn'), uname('nn'))).json?.user?.name === uname('nn'));
+    const dupc = mk('dup');
+    const dup = await sigPw(dupc, name);
+    check('the same username again (any case) is taken', dup.status === 409 && dup.json.error === 'username_taken' && dupc.lastSetCookie.length === 0);
+    const noName = mk('noname', IPHONE);
+    await signUp(noName, 'pw-noname', 'NoName');
+    check('a provider account has username null', (await noName.get('/api/me')).json.user.username === null);
+    const club = mk('club', CLUB);
+    const c = await sigPw(club, uname('club'), PW, false);
+    const cs = club.lastSetCookie[0] || '';
+    check('keep: false is a club session: no Max-Age, 12 hours', c.status === 200 && !/Max-Age|Expires/i.test(cs) && (await club.get('/api/me')).json.device.kind === 'pc' && (await club.get('/api/me')).json.device.expiresAt - Date.now() <= 12 * 3600e3);
+  }
+
+  // ---- login
+  {
+    const c = mk('l1', CLUB);
+    const r = await logPw(c, name.toUpperCase(), PW, false);
+    check('login answers the same shape and starts a club session', r.status === 200 && r.json?.user?.id === (await zed.get('/api/me')).json.user.id && r.json.user.username === name && (await c.get('/api/me')).json.device.kind === 'pc');
+    const k = mk('l2', IPHONE);
+    await logPw(k, name, PW, true);
+    check('login with keep: true is a kept device', /Max-Age=31536000/.test(k.lastSetCookie[0] || '') && (await k.get('/api/me')).json.device.kind === 'phone');
+    const [wc, uc] = [mk('l3'), mk('l4')];
+    const wrong = await logPw(wc, name, 'not the password');
+    const unknown = await logPw(uc, uname('nobody'), 'not the password');
+    check('a wrong password and an unknown name get the same answer', wrong.status === 401 && unknown.status === 401 && wrong.text === unknown.text && wrong.json.error === 'wrong_login', `${wrong.text} / ${unknown.text}`);
+    check('and set no cookie', wc.lastSetCookie.length === 0 && uc.lastSetCookie.length === 0);
+    check('a name or password that could never exist is the same answer too', (await logPw(mk('l5'), 'x', PW)).json?.error === 'wrong_login' && (await logPw(mk('l6'), name, '')).json?.error === 'wrong_login' && (await logPw(mk('l7'), name, 'x'.repeat(300))).json?.error === 'wrong_login');
+    const known = [], missing = [];
+    for (let i = 0; i < 3; i++) {
+      known.push((await timed(() => logPw(mk('t1'), name, `wrong guess ${i}`)))[1]);
+      missing.push((await timed(() => logPw(mk('t2'), uname('ghost' + i), `wrong guess ${i}`)))[1]);
+    }
+    const [mk1, mm] = [median(known), median(missing)];
+    check('an unknown name takes about as long as a known one (same hashing work)', mm > mk1 * 0.5 && mm < mk1 * 2 + 15, `known ${mk1.toFixed(0)} ms, unknown ${mm.toFixed(0)} ms`);
+    console.log(`      login timing: known name ${mk1.toFixed(0)} ms, unknown ${mm.toFixed(0)} ms (wrong password)`);
+    const ok = [];
+    for (let i = 0; i < 3; i++) ok.push((await timed(() => logPw(mk('t3'), name)))[1]);
+    console.log(`      login timing: correct password ${median(ok).toFixed(0)} ms (median of 3, includes the session write)`);
+    const evil = await mk('l8').post('/api/auth/password/login', { username: name, password: PW }, { origin: 'https://evil.example' });
+    check('cross-site login is refused (Origin)', evil.status === 403 && evil.json.error === 'bad_origin' && (await mk('l9').post('/api/auth/password/signup', { username: uname('o1'), password: PW }, { origin: null })).status === 403);
+    check('a huge body is refused before it is parsed', (await mk('l10').post('/api/auth/password/login', { username: name, password: 'x'.repeat(20_000) })).status === 413);
+    check('a password that is not text is a plain bad request', (await mk('l11').post('/api/auth/password/login', { username: name, password: 12345678 })).status === 400);
+  }
+
+  // ---- guessing is slowed down: per name (whatever the address) and per address
+  {
+    const victim = uname('victim');
+    await sigPw(mk('vic'), victim);
+    let codes = [];
+    for (let i = 0; i < 8; i++) codes.push((await logPw(mk(`g${i}`), victim, `guess number ${i}`)).status); // eight different visitors
+    check('eight wrong guesses from eight different addresses are all answered as wrong', codes.every((s) => s === 401), codes.join());
+    const [locked, ms] = await timed(() => logPw(mk('g9'), victim, 'guess number 9'));
+    check('the ninth is slowed down for everybody, with no hashing', locked.status === 429 && locked.json.error === 'slow_down', `${ms.toFixed(0)} ms`);
+    console.log(`      a throttled attempt is answered in ${ms.toFixed(0)} ms (no hashing)`);
+    check('even the right password waits: the name is under guessing', (await logPw(mk('g10'), victim)).status === 429);
+    const ghost = uname('ghosty');
+    codes = [];
+    for (let i = 0; i < 9; i++) codes.push((await logPw(mk(`h${i}`), ghost, `guess number ${i}`)).status);
+    check('a name that does not exist is slowed down in exactly the same way', codes.slice(0, 8).every((s) => s === 401) && codes[8] === 429, codes.join());
+    const one = mk('flood');
+    codes = [];
+    for (let i = 0; i < 40; i++) codes.push((await logPw(one, uname(`f${i}`), 'whatever it is')).status);
+    check('one address trying many names is slowed down after a burst of 30', codes.slice(0, 30).every((s) => s === 401) && codes.slice(30).includes(429), codes.join(''));
+    const su = mk('su');
+    codes = [];
+    for (let i = 0; i < 12; i++) codes.push((await sigPw(su, uname(`m${i}`))).status);
+    check('one address creating many accounts is slowed down after ten', codes.slice(0, 10).every((s) => s === 200) && codes.slice(10).every((s) => s === 429), codes.join(' '));
+  }
+
+  // ---- change
+  {
+    const user = uname('chg');
+    const kept = mk('c1', IPHONE);
+    await sigPw(kept, user);
+    const other = mk('c2', IPHONE);
+    await logPw(other, user, PW, true);
+    const club = mk('c3', CLUB);
+    await logPw(club, user, PW, false);
+    const sockKept = ws(BASE, '/api/ws', kept.wsHeaders());
+    const sockOther = ws(BASE, '/api/ws', other.wsHeaders());
+    await Promise.all([sockKept.opened, sockOther.opened]);
+    await Promise.all([sockKept.wait((m) => m.t === 'hello'), sockOther.wait((m) => m.t === 'hello')]);
+
+    check('a club session must send the current password', (await club.post('/api/auth/password/change', { password: 'a brand new one' })).json?.error === 'current_required');
+    check('and the right one', (await club.post('/api/auth/password/change', { password: 'a brand new one', current: 'not it at all' })).json?.error === 'wrong_login');
+    check('a weak new password is refused', (await kept.post('/api/auth/password/change', { password: 'short' })).json?.error === 'weak_password');
+    check('nobody signed in cannot change', (await mk('c4').post('/api/auth/password/change', { password: 'a brand new one' })).status === 401);
+    check('cross-site change is refused', (await kept.post('/api/auth/password/change', { password: 'a brand new one' }, { origin: 'https://evil.example' })).status === 403);
+    const NEW = 'a brand new one';
+    const r = await kept.post('/api/auth/password/change', { password: NEW });
+    check('a kept device changes the password without the old one', r.status === 200 && r.json?.ok === true && Object.keys(r.json).join() === 'ok', JSON.stringify(r.json));
+    check('it stays signed in', (await kept.get('/api/me')).status === 200 && !!(await until(() => sockKept.events.length > 0)));
+    check('every other device is signed out', (await other.get('/api/me')).status === 401 && (await club.get('/api/me')).status === 401);
+    check('and its account socket is closed', !!(await sockOther.wait((m) => m.t === 'signed_out')) && !sockKept.events.some((m) => m.t === 'signed_out'));
+    check('the device list is just this one', (await kept.get('/api/devices')).json.devices.length === 1);
+    check('the old password no longer works, the new one does', (await logPw(mk('c5'), user, PW)).status === 401 && (await logPw(mk('c6'), user, NEW)).status === 200);
+    const club2 = mk('c7', CLUB);
+    await logPw(club2, user, NEW, false);
+    const r2 = await club2.post('/api/auth/password/change', { password: 'and yet another', current: NEW });
+    check('a club session changes it with the current password', r2.status === 200 && (await logPw(mk('c8'), user, 'and yet another')).status === 200);
+    check('and that signed the kept device out', (await kept.get('/api/me')).status === 401);
+    sockKept.close(); sockOther.close();
+  }
+  {
+    // an account from a provider has no password until it picks a username with one
+    const prov = mk('p1', IPHONE);
+    await signUp(prov, 'pw-prov', 'Provy');
+    check('a provider account has no password: change needs a username', (await prov.post('/api/auth/password/change', { password: PW })).json?.error === 'bad_username' && (await prov.post('/api/auth/password/change', { password: PW, username: 'a b' })).json?.error === 'bad_username');
+    check('a taken username is refused', (await prov.post('/api/auth/password/change', { password: PW, username: name })).json?.error === 'username_taken');
+    const clubProv = mk('p2', CLUB);
+    await signUp(clubProv, 'pw-prov', 'Provy', 'pc');
+    check('a club session cannot add a password to an account', (await clubProv.post('/api/auth/password/change', { password: PW, username: uname('prov') })).json?.error === 'personal_device_only');
+    const want = uname('prov');
+    const ok = await prov.post('/api/auth/password/change', { password: PW, username: want.toUpperCase() });
+    check('a kept device picks a username and a password together', ok.status === 200 && (await prov.get('/api/me')).json.user.username === want);
+    const back = await logPw(mk('p3'), want);
+    check('and can sign in with them afterwards, as the same user', back.status === 200 && back.json.user.id === (await prov.get('/api/me')).json.user.id);
+    check('the other devices of the account were signed out', (await clubProv.get('/api/me')).status === 401);
+    check('once there is a password, a username in change is ignored', (await prov.post('/api/auth/password/change', { password: 'second password', username: uname('other') })).status === 200 && (await prov.get('/api/me')).json.user.username === want);
+  }
+}
+
+async function dataApi() {
+  const u = mk('data1', IPHONE);
+  await signUp(u, 'data-1', 'Dana');
+  const v2 = mk('data2', IPHONE);
+  await signUp(v2, 'data-2', 'Dora');
+  check('data needs a signed-in user', (await mk('d0').get('/api/data')).status === 401 && (await mk('d0').req('PUT', '/api/data/rooms', { v: [], base: null })).status === 401);
+  const g0 = await u.get('/api/data');
+  check('a new user has no data and an opaque id for this network', g0.status === 200 && g0.json.data.rooms === null && g0.json.data.places === null && g0.json.data.prefs === null && /^[0-9a-f]{16}$/.test(g0.json.here), g0.text);
+  const here = g0.json.here;
+  check('`here` is stable for one user and network', (await u.get('/api/data')).json.here === here);
+  const ip0 = u.ip;
+  u.ip = '10.200.0.1';
+  const elsewhere = (await u.get('/api/data')).json.here;
+  u.ip = ip0;
+  check('and differs for another user on the same network, and for another network', (await v2.get('/api/data')).json.here !== here && elsewhere !== here);
+  const put = (c, key, body, opts) => c.req('PUT', `/api/data/${key}`, body, opts);
+  const first = await put(u, 'rooms', { v: [{ space: 'evening-7kx3', at: 1 }], at: 1, base: null });
+  check('first write: { ok, at } with the server time', first.status === 200 && first.json.ok === true && Math.abs(first.json.at - Date.now()) < 60_000 && Object.keys(first.json).sort().join() === 'at,ok', first.text);
+  const got = (await u.get('/api/data')).json.data;
+  check('GET gives { v, at } for what was written and null for the rest', got.rooms.at === first.json.at && got.rooms.v[0].space === 'evening-7kx3' && got.places === null && got.prefs === null);
+  const second = await put(u, 'rooms', { v: [{ space: 'x', at: 2 }], at: 2, base: first.json.at });
+  check('writing with the `at` you saw works and moves `at` forward', second.status === 200 && second.json.at > first.json.at);
+  const stale = await put(u, 'rooms', { v: [{ space: 'late', at: 3 }], at: 3, base: first.json.at });
+  check('writing with an old base is 409 stale and returns what is stored', stale.status === 409 && stale.json.error === 'stale' && stale.json.at === second.json.at && stale.json.v[0].space === 'x', stale.text);
+  const nobase = await put(u, 'rooms', { v: [], at: 4, base: null });
+  check('writing with no base when something is stored is stale too', nobase.status === 409 && nobase.json.at === second.json.at);
+  check('the loser did not change anything', (await u.get('/api/data')).json.data.rooms.v[0].space === 'x');
+  const quick = [];
+  let base = second.json.at;
+  for (let i = 0; i < 4; i++) { const r = await put(u, 'prefs', { v: { n: i }, at: 0, base: i ? base : null }); base = r.json.at; quick.push(base); }
+  check('`at` never repeats, even inside one millisecond', new Set(quick).size === 4 && quick.every((x, i) => i === 0 || x > quick[i - 1]), quick.join());
+  const cur = (await u.get('/api/data')).json.data.places;
+  const [a, b] = await Promise.all([put(u, 'places', { v: [{ id: 'a' }], at: 1, base: null }), put(u, 'places', { v: [{ id: 'b' }], at: 1, base: null })]);
+  check('two writers with the same base: exactly one wins (one atomic statement)', cur === null && [a.status, b.status].sort().join() === '200,409', `${a.status} ${b.status}`);
+  check('key, shape and size are checked', (await put(u, 'other', { v: [], base: null })).status === 404 && (await put(u, 'prefs', { v: 'text', base: null })).status === 400 && (await put(u, 'prefs', { v: 5, base: null })).status === 400 && (await put(u, 'prefs', { v: null, base: null })).status === 400 && (await put(u, 'prefs', { base: null })).status === 400);
+  const at = (await u.get('/api/data')).json.data.prefs.at;
+  const pad = (n) => ['x'.repeat(n)]; // JSON: ["xxxx"], 4 characters of overhead
+  check('12 kB of JSON fits exactly', (await put(u, 'prefs', { v: pad(12 * 1024 - 4), base: at })).status === 200);
+  const at2 = (await u.get('/api/data')).json.data.prefs.at;
+  const big = await put(u, 'prefs', { v: pad(12 * 1024 - 3), base: at2 });
+  check('one byte more is 413', big.status === 413 && big.json.error === 'too_big');
+  check('cross-site write is refused', (await put(u, 'prefs', { v: [], base: at2 }, { origin: 'https://evil.example' })).status === 403);
+  check('data is private to its user', (await v2.get('/api/data')).json.data.rooms === null);
+  const flood = [];
+  for (let i = 0; i < 25; i++) flood.push((await put(v2, 'prefs', { v: { i }, base: null })).status);
+  check('writes are rate limited per user (a burst of 20)', flood.slice(0, 20).every((s) => s === 200 || s === 409) && flood.slice(20).includes(429), flood.join(' '));
+}
+
+async function peekApi() {
+  const room = `peek-${run}`;
+  const peek = (c, rooms) => c.get(`/api/peek?rooms=${rooms}`);
+  const reader = mk('peeker');
+  const empty = await peek(reader, `${room},nope-${run}`);
+  check('an empty room costs only { n: 0 }', empty.status === 200 && empty.json.rooms[room].n === 0 && empty.json.rooms[room].people.length === 0 && empty.json.rooms[room].locked === false, empty.text);
+  const a = ws(BASE, `/ws?space=${room}`, { Origin: BASE });
+  await a.opened; a.send({ t: 'join', space: room, name: 'Gʻayrat', glyph: 'flame', color: 4 });
+  const wa = await a.wait((m) => m.t === 'welcome');
+  const b = ws(BASE, `/ws?space=${room}`, { Origin: BASE });
+  await b.opened; b.send({ t: 'join', space: room, name: 'Malika', glyph: 'not-a-glyph' });
+  await b.wait((m) => m.t === 'welcome');
+  check('join carries a glyph back for every member (and ignores an unknown one)', wa.channels[0].peers[0].glyph === 'flame' && wa.channels.length === 1 && wa.channels[0].id === 'lobby');
+  const sp = await a.wait((m) => m.t === 'space' && m.channels[0].peers.length === 2);
+  check('and the others see it', sp.channels[0].peers[0].glyph === 'flame' && sp.channels[0].peers[1].glyph === undefined);
+  const r = (await peek(reader, room)).json.rooms[room];
+  check('peek: who is in, with name, colour and glyph, and no ids', r.n === 2 && r.locked === false && r.people.length === 2 && r.people[0].name === 'Gʻayrat' && r.people[0].color === 4 && r.people[0].glyph === 'flame' && r.people[1].name === 'Malika' && !JSON.stringify(r).includes(wa.id), JSON.stringify(r));
+  const locked = `peeklock-${run}`;
+  const l = ws(BASE, `/ws?space=${locked}`, { Origin: BASE });
+  await l.opened; l.send({ t: 'join', space: locked, name: 'Secret', password: 'hunter22' });
+  await l.wait((m) => m.t === 'welcome');
+  const lr = (await peek(reader, locked)).json.rooms[locked];
+  check('a room with a password gives only how many are in (and that it is locked)', lr.n === 1 && lr.locked === true && lr.people === undefined && !JSON.stringify(lr).includes('Secret'), JSON.stringify(lr));
+  const many = Array.from({ length: 12 }, (_, i) => `m${i}-${run}`).join(',');
+  check('at most 8 rooms are answered; bad names are left out', Object.keys((await peek(reader, many)).json.rooms).length === 8 && Object.keys((await peek(reader, `Bad Name,../x,${room.toUpperCase()}`)).json.rooms).join() === room);
+  check('peek is public and never needs a body or Origin', (await reader.get(`/api/peek?rooms=${room}`, { origin: null })).status === 200 && (await reader.get('/api/peek')).json.rooms && Object.keys((await reader.get('/api/peek')).json.rooms).length === 0);
+  check('a very long list is refused', (await reader.get(`/api/peek?rooms=${'a,'.repeat(400)}`)).status === 400);
+
+  // a squad's room answers only to its members
+  const owner = mk('pk-own', IPHONE); await signUp(owner, 'pk-own', 'Owner');
+  const stranger = mk('pk-str', IPHONE); await signUp(stranger, 'pk-str', 'Stranger');
+  const sq = (await owner.post('/api/squads', { name: 'Hidden' })).json;
+  const s1 = ws(BASE, `/ws?space=${sq.room}`, owner.wsHeaders());
+  await s1.opened; s1.send({ t: 'join', space: sq.room, name: 'Owner' });
+  await s1.wait((m) => m.t === 'welcome');
+  const q = `${sq.room},${room}`;
+  const [anon, str, mem] = [(await peek(mk('pk-a'), q)).json.rooms, (await peek(stranger, q)).json.rooms, (await peek(owner, q)).json.rooms];
+  check('a squad room is left out for anybody who is not a member', anon[sq.room] === undefined && str[sq.room] === undefined && anon[room] && str[room]);
+  check('and answered for a member', mem[sq.room]?.n === 1 && mem[sq.room].people[0].name === 'Owner', JSON.stringify(mem));
+  s1.close(); a.close(); b.close(); l.close();
+  await owner.del(`/api/squads/${sq.id}`);
+
+  const hammer = mk('hammer');
+  const codes = [];
+  for (let i = 0; i < 75; i++) codes.push((await peek(hammer, room)).status);
+  check('peek is limited per address, with room for a club polling every 12 s', codes.slice(0, 55).every((s) => s === 200) && codes.includes(429), `${codes.filter((s) => s === 200).length} ok, ${codes.filter((s) => s === 429).length} limited`);
 }
 
 console.log(failures() ? `\n${failures()} FAILED` : '\nall passed');

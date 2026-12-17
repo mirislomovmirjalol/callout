@@ -8,6 +8,7 @@
 import { chromium, devices } from 'playwright';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { makeChannels } from './lib/rooms.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
 const SHOTS = process.env.SHOTS || '';
@@ -91,7 +92,10 @@ const browser = await chromium.launch({
 });
 
 try {
+  // A new space has the Lobby only: somebody makes Team 1 first (Bea moves there later), and goes once Anna is in.
+  const maker = await makeChannels(BASE_URL, space, ['Team 1']);
   const pc = await openPerson(browser, 'Anna');
+  maker.close();
   const bea = await openPerson(browser, 'Bea');
   await until(async () => (await pc.page.evaluate(() => window.__callout.peers().length)) === 1);
 

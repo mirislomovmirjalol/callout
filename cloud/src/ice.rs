@@ -110,6 +110,35 @@ pub async fn ice_servers_for(env: &Env, cache: &TurnCache, now_ms: u64) -> Value
     Value::Array(servers)
 }
 
+pub fn ice_servers(env: &Env) -> Value {
+    let mut servers = vec![json!({ "urls": ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] })];
+    if let Ok(urls) = env.var("TURN_URLS") {
+        let list: Vec<String> = urls
+            .to_string()
+            .split(',')
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty())
+            .collect();
+        if !list.is_empty() {
+            let username = env.var("TURN_USERNAME").map(|v| v.to_string()).unwrap_or_default();
+            let credential = env
+                .secret("TURN_CREDENTIAL")
+                .map(|v| v.to_string())
+                .or_else(|_| env.var("TURN_CREDENTIAL").map(|v| v.to_string()))
+                .unwrap_or_default();
+            let mut s = json!({ "urls": list });
+            if !username.is_empty() {
+                s["username"] = json!(username);
+            }
+            if !credential.is_empty() {
+                s["credential"] = json!(credential);
+            }
+            servers.push(s);
+        }
+    }
+    Value::Array(servers)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,33 +170,4 @@ mod tests {
         assert!(parse_ice_servers(r#"{"iceServers":[{"urls":["stun:x:3478"]}]}"#).is_empty());
         assert!(parse_ice_servers("{}").is_empty());
     }
-}
-
-pub fn ice_servers(env: &Env) -> Value {
-    let mut servers = vec![json!({ "urls": ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] })];
-    if let Ok(urls) = env.var("TURN_URLS") {
-        let list: Vec<String> = urls
-            .to_string()
-            .split(',')
-            .map(|u| u.trim().to_string())
-            .filter(|u| !u.is_empty())
-            .collect();
-        if !list.is_empty() {
-            let username = env.var("TURN_USERNAME").map(|v| v.to_string()).unwrap_or_default();
-            let credential = env
-                .secret("TURN_CREDENTIAL")
-                .map(|v| v.to_string())
-                .or_else(|_| env.var("TURN_CREDENTIAL").map(|v| v.to_string()))
-                .unwrap_or_default();
-            let mut s = json!({ "urls": list });
-            if !username.is_empty() {
-                s["username"] = json!(username);
-            }
-            if !credential.is_empty() {
-                s["credential"] = json!(credential);
-            }
-            servers.push(s);
-        }
-    }
-    Value::Array(servers)
 }

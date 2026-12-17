@@ -8,9 +8,9 @@ JSON messages over the WebSocket at `/ws`. Types live in
 
 | Message | Meaning |
 |---|---|
-| `{t:'join', space, name, password, muted, deafened, channel?, ptt?, away?, color?}` | Enter a space. `channel` defaults to `lobby`. `color` is the colour the person would like; they get it when nobody in the space has it, else the lowest free one. |
+| `{t:'join', space, name, password, muted, deafened, channel?, ptt?, away?, color?, glyph?}` | Enter a space. `channel` defaults to `lobby`. `color` is the colour the person would like; they get it when nobody in the space has it, else the lowest free one. `glyph` is the look they picked: one of `bolt moon flame leaf star crown ghost wave`, anything else is ignored. |
 | `{t:'move', channel}` | Switch channel. |
-| `{t:'create_channel', name}` | Create a channel and move into it. If the name exists, just move there. |
+| `{t:'create_channel', name}` | Create a channel and move into it. If the name exists, just move there. "Team 1" becomes `team-1` (the id is the name as a lower-case slug). |
 | `{t:'signal', to, data}` | Pass WebRTC data to one person in the same channel. |
 | `{t:'state', muted, deafened, ptt?, away?}` | Update what others see about me. |
 | `{t:'chat', text}` | Send a text message to the whole space (all channels). Cut to 500 characters. |
@@ -31,18 +31,42 @@ JSON messages over the WebSocket at `/ws`. Types live in
 | `{t:'pong'}` | Reply to `ping`. |
 
 `channels` is a list of `{id, name, peers}`, and each peer is
-`{id, name, muted, deafened, ptt, away, color}`.
+`{id, name, muted, deafened, ptt, away, color, glyph?}`. `glyph` is there only when the person chose one, wherever `color` is.
 
 ## Rules
 
-- A new space starts with the channels `lobby`, `team-1`, `team-2` and `afk`.
+- A new space starts with one channel, `lobby`. Every other channel is made by somebody with `create_channel`, so a room with one channel shows no channel control. A client that asks for a channel that does not exist (an old `team-1`, say) lands in the lobby.
 - Limits: 10 people per channel, 40 per space, 12 channels per space, 24 characters per name.
 - The first person to join sets the space's password, which may be empty.
-- Custom channels disappear when the space empties.
+- A made channel stays while its space has anybody in it, even when the channel itself is empty. When the space empties, they all go with it. Two cases keep a room from filling up with channels nobody uses:
+  at the limit of 12 channels, a new name first drops the channels that are empty at that moment (never the lobby), and only then refuses with `too_many_channels`;
+  a squad room, which is permanent, keeps its chat when it empties but only its lobby (so its made channels do not pile up). Squad rooms made before this change keep the channels they already had until they empty once.
 - `color` indexes the teammate colors in [`shared/tokens.json`](../shared/tokens.json) (wrap around with modulo). It stays the same until the person leaves.
 - Chat: bursts of 6, then one message a second. Soundboard: bursts of 3, then one every 2 s. Beyond that the sender gets `slow_down`.
 - Soundboard: the ids, names and order are in [`shared/sounds/sounds.json`](../shared/sounds/sounds.json) (`ding` Nice, `airhorn` Horn, `rimshot` Drum roll, `boing` Ace, `sad-trombone`, `crickets` Clock, `fanfare` Cheer, `buzzer` Nope). The web app, the phone page and the desktop app all read that file. Unknown ids are ignored.
 - Whoever enters a channel sends the offers. On a move, the mover closes its old connections first.
+
+## Accounts, saved data and who is in a room (HTTP, Cloudflare Worker only)
+
+All under `/api`, JSON in and out, errors `{"error": code}`. Every route that changes something checks `Origin` (403 `bad_origin`). The Go server has none of these:
+`GET /api/config` is a 404 there, which is how the web app knows to hide accounts. The session is the cookie `callout_sid` (HttpOnly, SameSite=Lax, Secure over https).
+
+| Route | Body, answer |
+|---|---|
+| `GET /config` | `{providers: {google, telegram, passkey, steam, test, password}}`; `password` is `true` on every Worker |
+| `POST /auth/password/signup` | `{username, password, name?, keep}` gives `{user: {id, name, username}}` and a session. `400 bad_username`, `400 weak_password`, `409 username_taken`, `429 slow_down` |
+| `POST /auth/password/login` | `{username, password, keep}` gives the same. `401 wrong_login` for a wrong password **and** for a name that does not exist (same body, about the same time), `429 slow_down` |
+| `POST /auth/password/change` | `{password, current?, username?}` gives `{ok: true}` and signs every other device out (its account socket gets `signed_out`). A kept device (`keep: true`) may leave out `current`; a club session must send it (`400 current_required`, `401 wrong_login`). An account that has no password yet (it came from a provider) must also send `username` and must be on a kept device (`403 personal_device_only`). `400 bad_username`, `400 weak_password`, `409 username_taken` |
+| `GET /me` | `{user: {id, name, invisible, hasFriendCode, color, glyph, username}, device}`; `username` is `null` without a password |
+| `GET /data` | `{data: {rooms, places, prefs}, here}`; each value is `{v, at}` or `null`. `here` is an opaque id of the current network |
+| `PUT /data/:key` | `{v, base}` (a client `at` is ignored) gives `{ok: true, at}`. `409 {error: "stale", v, at}` when the stored `at` is not `base` (`v` and `at` are `null` if nothing is stored). `404` for a key other than `rooms`, `places`, `prefs`; `400` unless `v` is an object or array; `413 too_big` over 12 kB of JSON; `429` for more than a burst of 20 writes |
+| `GET /peek?rooms=a,b` | `{rooms: {a: {n, people: [{name, color, glyph?}], locked}}}` for up to 8 rooms and 8 people each. A room with a password gives `{n, locked: true}` and no people. A squad room (`sq-…`) is answered for its members only and left out otherwise. Public; an address may ask about 2 times a second (burst of 60) |
+
+- `username`: 3 to 20 of `a-z 0-9 _`, stored lower case, case does not matter. `password`: 8 to 128 characters, not the username, not one repeated character, not one of the commonest. `keep: true` is a kept device (a year, sliding), `false` the 12-hour club session.
+- Passwords are stored as argon2id (m=19456, t=2, p=1, random 16-byte salt) in `identities.data` with `provider = 'password'`. They are hashed and checked inside one Durable Object per username, not in the request. Wrong guesses are counted per name (8, then one more every 2 minutes, kept in that object's storage) and per address (30 at once, then one every 4 s); signing up is limited to 10 per address and 200 for everybody, then one per 30 s / 15 s.
+- `data`: `rooms` and `places` are arrays whose items have `id` (rooms: `space`), `at` and, when deleted, `gone: true`; the client merges them item by item. The server stores one JSON document per key and only compares `base` with the stored `at` in one statement (`at` is the server clock in ms and always moves forward).
+- `here` is the first 16 hex characters of SHA-256 over the user id and the network (the whole IPv4 address, or the /48 of an IPv6 address). It is computed per request, never logged and never stored.
+- `peek` asks each room's Durable Object, which answers from its open sockets. It writes nothing and does not read storage for an empty room.
 
 ## Phone deck
 
