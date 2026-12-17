@@ -21,6 +21,21 @@ pub const MAX_SQUAD_CHAT_HISTORY: usize = 200;
 pub const MAX_PASSWORD_LEN: usize = 128;
 /// Same read limit as the Go server (64 KiB per frame).
 pub const MAX_FRAME_BYTES: usize = 64 << 10;
+/// A `game` message from a member: at most this big, at most `GAME_PER_SEC` a second per member.
+pub const GAME_MAX_BYTES: usize = 2048;
+pub const GAME_PER_SEC: f64 = 4.0;
+
+/// The `game` message other members get: the sender's JSON object with `from` set to the sender's member id.
+/// `None` when it is too big or not a JSON object with `"t":"game"`.
+pub fn game_relay(raw: &[u8], from: &str) -> Option<String> {
+    if raw.len() > GAME_MAX_BYTES {
+        return None;
+    }
+    let mut v: serde_json::Value = serde_json::from_slice(raw).ok()?;
+    let o = v.as_object_mut().filter(|o| o.get("t").and_then(|t| t.as_str()) == Some("game"))?;
+    o.insert("from".into(), from.into());
+    serde_json::to_string(&v).ok()
+}
 pub const DEFAULT_CHANNEL: &str = "lobby";
 
 /// A new space starts with the Lobby only; every other channel is made by somebody (`create_channel`).
