@@ -40,6 +40,7 @@ import {
 import { isLocalMuted, getVolume, setVolume, settingsStore, updateSettings } from './settings'
 import { SOUNDS } from './soundboard'
 import { createStore, useStore } from './store'
+import { roundPos } from './trail'
 
 export interface DeckPhone {
   id: string
@@ -187,7 +188,8 @@ function trimChat(m: ChatMessage): ChatMessage {
 function buildGame(): DeckGameState | null {
   const { live, seenAt, bomb } = gameStore.get()
   if (!live || !seenAt || Date.now() - seenAt > 30_000) return null
-  return { me: live, squad: squadMembers(), bomb, ago: Math.round((Date.now() - seenAt) / 1000) }
+  const squad = squadMembers().map((m) => ({ ...m, trail: m.trail.map(roundPos), diedAt: m.diedAt && roundPos(m.diedAt) }))
+  return { me: live, squad, bomb, ago: Math.round((Date.now() - seenAt) / 1000) }
 }
 
 export function buildState(): DeckState {

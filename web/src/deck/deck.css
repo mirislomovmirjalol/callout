@@ -319,17 +319,32 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 .gm-floor { fill: color-mix(in srgb, var(--text) 13%, var(--tile)); stroke: color-mix(in srgb, var(--text) 13%, var(--tile)); stroke-linecap: round; stroke-linejoin: round; }
 .gm-floor polyline { fill: none; }
 .gm-floor .gm-grid { fill: none; stroke: var(--hair); stroke-width: 3; }
-.gm-labels text { fill: var(--text2); font-size: 38px; font-weight: 600; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: color-mix(in srgb, var(--text) 13%, var(--tile)); stroke-width: 8px; opacity: .9; pointer-events: none; }
-.gm-labels text.big { fill: var(--text); font-size: 80px; font-weight: 700; }
-.gm-dot { transition: transform 340ms linear; }
+.gm { touch-action: manipulation; }
+.gm-world { transition: transform 450ms cubic-bezier(.3, .7, .2, 1); }
+.gm-radar { filter: brightness(.9); }
+@media (prefers-color-scheme: light) { .gm-radar { filter: none; } }
+.gm-labels text { fill: #fff; font-size: 44px; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(0, 0, 0, .55); stroke-width: 7px; opacity: .4; pointer-events: none; }
+.gm-dot { transition: transform 340ms linear, opacity 200ms; }
 .gm-dot.still, .gm-dot.still .gm-face { transition: none; }
+.gm-dot.off, .gm-x.off { opacity: .3; }
 .gm-face { transition: transform 340ms linear; }
-.gm-face path { fill: var(--c); opacity: .5; }
-.gm-pt { fill: var(--c); stroke: var(--tile); stroke-width: 5px; }
-.gm-me { fill: none; stroke: var(--text); stroke-width: 6px; }
+.gm-face path { fill: var(--c); opacity: .55; }
+.gm-pt { fill: var(--c); stroke: #fff; stroke-width: 6px; paint-order: stroke; }
+.gm-me { fill: none; stroke: #fff; stroke-width: 7px; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .6)); }
+.gm-tag { fill: #fff; font-size: 32px; font-weight: 700; paint-order: stroke; stroke: rgba(0, 0, 0, .75); stroke-width: 8px; stroke-linejoin: round; pointer-events: none; }
 .gm-x path { stroke: var(--c); stroke-width: 10px; stroke-linecap: round; fill: none; }
-.gm-trail { fill: none; stroke: var(--c); stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+.gm-trail, .gm-trail-o { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.gm-trail { stroke: var(--c); stroke-width: 7px; }
+.gm-trail-o { stroke: #000; stroke-width: 12px; }
+.gm-mark-bg { fill: rgba(0, 0, 0, .65); stroke: var(--c); stroke-width: 5px; }
+.gm-glyph { fill: #fff; stroke: #fff; stroke-width: 2px; stroke-linejoin: round; }
+.gm-arrow { fill: none; stroke: var(--c); stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .7)); }
+.gm-sec { fill: #fff; font-size: 30px; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(0, 0, 0, .8); stroke-width: 7px; }
 .gm-name { position: absolute; left: 12px; top: 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text2); pointer-events: none; }
+.gm-tools { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.gm-tools button { min-width: 44px; height: 36px; padding: 0 10px; border-radius: 18px; background: color-mix(in srgb, var(--tile) 80%, transparent); color: var(--text); font-size: 13px; font-weight: 600; backdrop-filter: blur(8px); transition: transform 120ms var(--ease); }
+.gm-tools button[aria-pressed="true"] { background: var(--btn); color: var(--btn-t); }
+.gm-tools button:active { transform: scale(.96); }
 .gm-replay { position: absolute; right: 8px; bottom: 8px; min-width: 76px; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--btn); color: var(--btn-t); font-size: 15px; font-weight: 600; transition: transform 120ms var(--ease); }
 .gm-replay:active { transform: scale(.96); }
 .g-bomb { border-radius: 20px; background: var(--tile); padding: 8px 14px 6px; }

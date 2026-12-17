@@ -1,10 +1,11 @@
 // The squad's game state: what my PC tells the room, and what the teammates' PCs tell mine.
 // The room server only relays it (about 3 a second per PC) and keeps nothing.
-import { gameStore, TRAIL_MS } from './game'
+import { gameStore } from './game'
 import type { GamePos, SquadMember } from './game-types'
 import type { ServerMessage, SquadGameShare } from './protocol'
 import { sendDeck, setRoomGameHandler, sessionStore } from './session'
 import { createStore } from './store'
+import { pushTrail } from './trail'
 
 const SEND_GAP = 334 // at most 3 a second
 const FRESH_MS = 10_000 // my game data is live while it is this young
@@ -31,10 +32,11 @@ function onShare(msg: Extract<ServerMessage, { t: 'game' }>) {
   const known = heard.get(msg.from)
   const who = member(msg.from)
   const prev = known?.m
-  const trail = prev ? prev.trail.filter((p) => p.at >= now - TRAIL_MS) : []
+  // A new round (the sender is alive again after being dead) starts a fresh trail.
+  let trail = prev && !(msg.me.alive && !prev.alive) ? prev.trail : []
   const pos = msg.pos && [msg.pos.x, msg.pos.y, msg.pos.z, msg.pos.yaw].every(Number.isFinite) ? msg.pos : null
-  // The sender's clock is not mine: stamp samples with my own time so the 10 s window is mine.
-  if (pos) trail.push({ ...pos, at: now })
+  // The sender's clock is not mine: stamp samples with my own time so the replay window is mine.
+  if (pos) trail = pushTrail(trail, { ...pos, at: now })
   let diedAt = prev?.diedAt ?? null
   if (msg.me.alive) diedAt = null
   else if (prev?.alive) diedAt = trail[trail.length - 1] ?? null
@@ -83,7 +85,7 @@ export function squadMembers(): SquadMember[] {
       health: g.live.health,
       money: g.live.money,
       primary: g.live.primary,
-      trail: g.trail.filter((p) => p.at >= now - TRAIL_MS),
+      trail: g.trail,
       diedAt: g.live.alive ? null : g.diedAt,
       seen: g.seenAt,
     })
@@ -128,7 +130,17 @@ export function startSquadGame() {
   if (started) return
   started = true
   setRoomGameHandler(onShare)
-  gameStore.subscribe(schedule)
+  let round = ''
+  gameStore.subscribe(() => {
+    // A new round or map: the teammates' trails start over too.
+    const { live } = gameStore.get()
+    const key = live ? `${live.map}/${live.round}` : round
+    if (key !== round) {
+      round = key
+      for (const h of heard.values()) h.m = { ...h.m, trail: [], diedAt: null }
+    }
+    schedule()
+  })
   // Keeps a standing player in the squad's list, and drops the silent ones.
   window.setInterval(() => {
     schedule()

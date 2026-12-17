@@ -1,6 +1,7 @@
 import { createStore, useStore } from './store'
 import type { GameBomb, GameMe, GamePos } from './game-types'
 import { BOMB_SECONDS } from './bomb-core'
+import { pushTrail } from './trail'
 
 /** Game events from the account socket (`{ t: 'game', ev, ... }`), sent by the server from CS2's state integration. */
 export type GameLive = GameMe & { ev: 'live' }
@@ -13,7 +14,7 @@ export type GameEvent = GameDeath | GameKill | GameRound | GameMap
 interface GameState {
   /** The last `live` message. */
   live: GameLive | null
-  /** My newest position and where I have been in the last 10 s (newest last). */
+  /** My newest position and where I have been this round, thinned (newest last). */
   pos: GamePos | null
   trail: GamePos[]
   /** Where I died this round. */
@@ -29,7 +30,6 @@ interface GameState {
 
 export const gameStore = createStore<GameState>({ live: null, pos: null, trail: [], diedAt: null, bomb: null, last: null, seenAt: 0, map: '' })
 
-export const TRAIL_MS = 10_000
 export const useGame = <T>(select: (s: GameState) => T) => useStore(gameStore, select)
 
 const listeners = new Set<(ev: GameEvent) => void>()
@@ -61,8 +61,7 @@ export function handleGame(m: { [k: string]: unknown }) {
     const p: GamePos = { x: Number(m.x), y: Number(m.y), z: Number(m.z), yaw: Number(m.yaw), at: Number(m.at) || seenAt }
     if (![p.x, p.y, p.z, p.yaw].every(Number.isFinite)) return
     const prev = gameStore.get()
-    const cut = p.at - TRAIL_MS
-    gameStore.patch({ pos: p, trail: [...prev.trail.filter((q) => q.at >= cut), p], seenAt })
+    gameStore.patch({ pos: p, trail: pushTrail(prev.trail, p), seenAt })
     return
   }
   if (m.ev === 'bomb') {

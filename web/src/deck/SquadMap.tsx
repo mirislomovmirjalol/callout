@@ -1,15 +1,38 @@
-// The squad map: Valve's radar image of the map, a dot for everyone with facing, an X where someone died, and a 10 s replay.
+// The squad map: Valve's radar image, everyone's round trail (faint to bright), a dot with facing, an X where someone died, a 10 s replay.
+// Floors, a 180 degree turn and a 2x follow-me zoom are local to the phone.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GamePos, SquadMember } from '@/lib/game-types'
 import { fitTransform, posAt, replayWindow, REPLAY_MS, toPx, trailUntil, unwrapAngle } from './game-core'
 import { floorOf, mapFor, type MapDef } from './maps'
 import { colorOf } from './util'
 
-function Radar({ def, floor }: { def: MapDef; floor: 'upper' | 'lower' }) {
+export interface MapMark {
+  id: string
+  x: number
+  y: number
+  yaw: number
+  kind: 'smoke' | 'molotov' | 'flash' | 'he'
+  color: number
+  /** Seconds left, 0 = gone. */
+  left: number
+}
+
+type Floor = 'upper' | 'lower'
+const CHUNKS = 10
+const rotKey = (id: string) => `callout.map.rot.${id}`
+const readRot = (id: string) => {
+  try {
+    return localStorage.getItem(rotKey(id)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function Radar({ def, floor, rot }: { def: MapDef; floor: Floor; rot: boolean }) {
   if (def.fit || !def.img) {
     return <g className="gm-floor" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <path key={i} className="gm-grid" d={`M${(i + 1) * 128} 0V1024M0 ${(i + 1) * 128}H1024`} />)}</g>
   }
-  return <image href={floor === 'lower' && def.lower ? def.lower.img : def.img} x={0} y={0} width={1024} height={1024} className="gm-radar" />
+  return <image href={floor === 'lower' && def.lower ? def.lower.img : def.img} x={0} y={0} width={1024} height={1024} className="gm-radar" transform={rot ? 'rotate(180 512 512)' : undefined} />
 }
 
 interface Spot {
@@ -19,33 +42,94 @@ interface Spot {
   yaw: number
 }
 
-function Dot({ s, color, me, still }: { s: Spot; color: string; me: boolean; still: boolean }) {
+function Dot({ s, name, color, me, still, dim }: { s: Spot; name: string; color: string; me: boolean; still: boolean; dim: boolean }) {
   return (
-    <g className={`gm-dot${still ? ' still' : ''}`} style={{ transform: `translate(${s.x}px, ${s.y}px)`, ['--c' as string]: color } as React.CSSProperties}>
+    <g className={`gm-dot${still ? ' still' : ''}${dim ? ' off' : ''}`} style={{ transform: `translate(${s.x}px, ${s.y}px)`, ['--c' as string]: color } as React.CSSProperties}>
       <g className="gm-face" style={{ transform: `rotate(${-s.yaw}deg)` }}>
-        <path d="M0 0L58-23A62 62 0 0 1 58 23z" />
+        <path d="M0 0L66-26A71 71 0 0 1 66 26z" />
       </g>
-      {me && <circle r={31} className="gm-me" />}
-      <circle r={21} className="gm-pt" />
+      {me && <circle r={38} className="gm-me" />}
+      <circle r={me ? 25 : 21} className="gm-pt" />
+      {!me && <text className="gm-tag" x={29} y={-27}>{name.slice(0, 8)}</text>}
     </g>
   )
 }
 
-function Cross({ x, y, color }: { x: number; y: number; color: string }) {
+function Cross({ x, y, color, dim }: { x: number; y: number; color: string; dim: boolean }) {
   return (
-    <g transform={`translate(${x} ${y})`} className="gm-x" style={{ ['--c' as string]: color } as React.CSSProperties}>
+    <g transform={`translate(${x} ${y})`} className={`gm-x${dim ? ' off' : ''}`} style={{ ['--c' as string]: color } as React.CSSProperties}>
       <path d="M-17-17L17 17M17-17L-17 17" />
     </g>
   )
 }
 
-export function SquadMap({ map, squad, meAlive }: { map: string; squad: SquadMember[]; meAlive: boolean }) {
+const GLYPH: Record<MapMark['kind'], string> = {
+  smoke: 'M-9 4a7 7 0 0 1 2-13a8 8 0 0 1 14 2a6 6 0 0 1 0 11z',
+  molotov: 'M0-12C9-4 9 3 0 10C-9 3-9-4 0-12z',
+  flash: 'M0-12L3-3L12 0L3 3L0 12L-3 3L-12 0L-3-3z',
+  he: 'M-6 2a7 7 0 1 0 14 0a7 7 0 1 0-14 0M2-5L5-11',
+}
+
+function Mark({ k, x, y, rot }: { k: MapMark; x: number; y: number; rot: boolean }) {
+  const deg = -k.yaw + (rot ? 180 : 0)
+  return (
+    <g transform={`translate(${x} ${y})`} className="gm-mark" style={{ ['--c' as string]: colorOf(k.color) } as React.CSSProperties}>
+      <g transform={`rotate(${deg})`}>
+        <path d="M30 0H62M52-8L62 0L52 8" className="gm-arrow" />
+      </g>
+      <circle r={22} className="gm-mark-bg" />
+      <path d={GLYPH[k.kind]} transform="scale(.8)" className="gm-glyph" />
+      <text y={42} className="gm-sec">{Math.ceil(k.left)}</text>
+    </g>
+  )
+}
+
+interface P2 {
+  x: number
+  y: number
+  f: Floor
+}
+
+/** A round-long path as pieces of rising opacity (old faint, new bright); pieces on the other floor are barely visible. */
+function pieces(pts: P2[], shown: Floor): { d: string; o: number }[] {
+  const n = pts.length
+  const out: { b: number; dim: boolean; p: string[] }[] = []
+  let cur: (typeof out)[number] | null = null
+  let prev = ''
+  pts.forEach((p, i) => {
+    const b = Math.min(CHUNKS - 1, Math.floor((i / n) * CHUNKS))
+    const dim = p.f !== shown
+    const at = `${Math.round(p.x * 10) / 10} ${Math.round(p.y * 10) / 10}`
+    if (!cur || cur.b !== b || cur.dim !== dim) {
+      cur = { b, dim, p: prev ? [prev] : [] }
+      out.push(cur)
+    }
+    cur.p.push(at)
+    prev = at
+  })
+  return out.filter((c) => c.p.length > 1).map((c) => ({ d: c.p.join(' '), o: (0.12 + 0.85 * ((c.b + 1) / CHUNKS)) * (c.dim ? 0.2 : 1) }))
+}
+
+export function SquadMap({ map, squad, meAlive, marks }: { map: string; squad: SquadMember[]; meAlive: boolean; marks?: MapMark[] }) {
   const base = useMemo(() => mapFor(map), [map])
   const trails = squad.map((m) => m.trail)
   const win = replayWindow(trails)
   const [t0, setT0] = useState<number | null>(null)
   const [rt, setRt] = useState(0)
   const raf = useRef(0)
+  const [rot, setRot] = useState(() => readRot(base.id))
+  const [zoom, setZoom] = useState(false)
+  const [flip, setFlip] = useState(false)
+
+  useEffect(() => setRot(readRot(base.id)), [base.id])
+  const turn = () => {
+    setRot(!rot)
+    try {
+      localStorage.setItem(rotKey(base.id), rot ? '0' : '1')
+    } catch {
+      // not saved, still turned
+    }
+  }
 
   useEffect(() => {
     if (t0 === null) return
@@ -77,61 +161,96 @@ export function SquadMap({ map, squad, meAlive }: { map: string; squad: SquadMem
     }
     return fitTransform(pts)
   }, [base, squad])
-  const px = (p: { x: number; y: number }) => toPx(tf, p.x, p.y)
+  const px = (p: { x: number; y: number }): [number, number] => {
+    const [x, y] = toPx(tf, p.x, p.y)
+    return rot ? [1024 - x, 1024 - y] : [x, y]
+  }
+
+  // The floor I am on is shown; the toggle looks at the other one.
+  const meLast = squad.find((m) => m.me)?.trail.at(-1)
+  const mine = floorOf(base, meLast?.z ?? 0)
+  useEffect(() => setFlip(false), [mine, base.id])
+  const shown: Floor = flip ? (mine === 'upper' ? 'lower' : 'upper') : mine
+  const fl = (z: number) => floorOf(base, z)
 
   // Facing is kept continuous so the wedge turns the short way.
   const yaws = useRef(new Map<string, number>())
   const spin = (id: string, yaw: number) => {
-    const v = unwrapAngle(yaws.current.get(id) ?? yaw, yaw)
+    const v = unwrapAngle(yaws.current.get(id) ?? yaw, yaw + (rot ? 180 : 0))
     yaws.current.set(id, v)
     return v
   }
 
   const at = win ? win.from + rt : 0
-  const dots: { m: SquadMember; s: Spot }[] = []
-  const crosses: { m: SquadMember; x: number; y: number }[] = []
-  const lines: { m: SquadMember; pts: string }[] = []
+  const dots: { m: SquadMember; s: Spot; dim: boolean }[] = []
+  const crosses: { m: SquadMember; x: number; y: number; dim: boolean }[] = []
+  const lines: { m: SquadMember; pts: P2[] }[] = []
   for (const m of squad) {
     if (replaying) {
       const died = m.diedAt && at >= m.diedAt.at
       if (died && m.diedAt) {
         const [x, y] = px(m.diedAt)
-        crosses.push({ m, x, y })
+        crosses.push({ m, x, y, dim: fl(m.diedAt.z) !== shown })
       } else {
         const p = posAt(m.trail, at)
         if (p) {
           const [x, y] = px(p)
-          dots.push({ m, s: { id: m.id, x, y, yaw: p.yaw } })
+          dots.push({ m, s: { id: m.id, x, y, yaw: spin(m.id, p.yaw) }, dim: fl(p.z) !== shown })
         }
       }
       const tr = trailUntil(m.trail, died && m.diedAt ? m.diedAt.at : at).filter((p) => p.at >= win!.from)
-      if (tr.length > 1) lines.push({ m, pts: tr.map((p: GamePos) => px(p).join(' ')).join(' ') })
+      if (tr.length > 1) lines.push({ m, pts: tr.map((p: GamePos) => ({ ...(([x, y]) => ({ x, y }))(px(p)), f: fl(p.z) })) })
     } else {
       const last = m.trail[m.trail.length - 1] as GamePos | undefined
       const grave = m.diedAt ?? last
+      if (m.trail.length > 1) lines.push({ m, pts: m.trail.map((p) => ({ ...(([x, y]) => ({ x, y }))(px(p)), f: fl(p.z) })) })
       if (!m.alive) {
         if (grave) {
           const [x, y] = px(grave)
-          crosses.push({ m, x, y })
+          crosses.push({ m, x, y, dim: fl(grave.z) !== shown })
         }
       } else if (last) {
         const [x, y] = px(last)
-        dots.push({ m, s: { id: m.id, x, y, yaw: spin(m.id, last.yaw) } })
+        dots.push({ m, s: { id: m.id, x, y, yaw: spin(m.id, last.yaw) }, dim: fl(last.z) !== shown })
       }
     }
   }
 
+  // Zoom: the world is moved so that I am in the middle; it follows me smoothly through the CSS transition.
+  const z = zoom ? 2 : 1
+  const meDot = dots.find((d) => d.m.me)
+  const cx = Math.min(1024 - 512 / z, Math.max(512 / z, meDot?.s.x ?? 512))
+  const cy = Math.min(1024 - 512 / z, Math.max(512 / z, meDot?.s.y ?? 512))
+  const world = `translate(512px, 512px) scale(${z}) translate(${-cx}px, ${-cy}px)`
+  const spots = shown === 'upper' && !base.fit ? base.spots.filter((p) => p.t === 'A' || p.t === 'B') : []
+
   return (
-    <div className="gm">
+    <div className="gm" onDoubleClick={() => setZoom(!zoom)}>
       <svg viewBox="0 0 1024 1024" role="img" aria-label={`Squad on ${base.name}`}>
-        <Radar def={base} floor={floorOf(base, squad.find((m) => m.me)?.trail.at(-1)?.z ?? 0)} />
-        {lines.map(({ m, pts }) => (
-          <polyline key={m.id} points={pts} className="gm-trail" style={{ ['--c' as string]: colorOf(m.color) } as React.CSSProperties} />
-        ))}
-        {crosses.map(({ m, x, y }) => <Cross key={m.id} x={x} y={y} color={colorOf(m.color)} />)}
-        {dots.map(({ m, s }) => <Dot key={m.id} s={s} color={colorOf(m.color)} me={m.me} still={replaying} />)}
+        <g className="gm-world" style={{ transform: world }}>
+          <Radar def={base} floor={shown} rot={rot} />
+          <g className="gm-labels" aria-hidden="true">
+            {spots.map((p) => {
+              const [x, y] = rot ? [1024 - p.x * 1024, 1024 - p.y * 1024] : [p.x * 1024, p.y * 1024]
+              return <text key={p.t} x={x} y={y}>{p.t}</text>
+            })}
+          </g>
+          {lines.map(({ m, pts }) => pieces(pts, shown).map((c, i) => <polyline key={`${m.id}o${i}`} points={c.d} className="gm-trail-o" style={{ opacity: c.o * 0.45 }} />))}
+          {lines.map(({ m, pts }) => pieces(pts, shown).map((c, i) => <polyline key={`${m.id}c${i}`} points={c.d} className="gm-trail" style={{ opacity: c.o, ['--c' as string]: colorOf(m.color) } as React.CSSProperties} />))}
+          {crosses.map(({ m, x, y, dim }) => <Cross key={m.id} x={x} y={y} color={colorOf(m.color)} dim={dim} />)}
+          {(marks ?? []).filter((k) => k.left > 0).map((k) => {
+            const [x, y] = px(k)
+            return <Mark key={k.id} k={k} x={x} y={y} rot={rot} />
+          })}
+          {dots.map(({ m, s, dim }) => <Dot key={m.id} s={s} name={m.name} color={colorOf(m.color)} me={m.me} still={replaying} dim={dim} />)}
+        </g>
       </svg>
       <span className="gm-name">{base.name}</span>
+      <div className="gm-tools">
+        {base.lower && <button type="button" onClick={() => setFlip(!flip)} aria-label="Switch floor">{shown === 'upper' ? 'Upper' : 'Lower'}</button>}
+        <button type="button" onClick={turn} aria-pressed={rot} aria-label="Turn the map around">180°</button>
+        <button type="button" onClick={() => setZoom(!zoom)} aria-pressed={zoom} aria-label="Zoom">{zoom ? '1x' : '2x'}</button>
+      </div>
       {!meAlive && win && (
         <button type="button" className="gm-replay" onClick={() => (replaying ? (setT0(null), setRt(0)) : setT0(performance.now()))}>
           {replaying ? `${Math.ceil((REPLAY_MS - rt) / 1000)} s` : 'Replay'}
