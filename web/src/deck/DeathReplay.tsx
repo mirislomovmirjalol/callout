@@ -38,6 +38,14 @@ interface View {
   url?: string
 }
 
+/** The longest the overlay stays: an 8 s clip at half speed, and a little more. */
+const MAX_MS = 20_000
+
+/** My own path has at least two points: there is something to replay. */
+function hasPath(squad: { me: boolean; trail: unknown[] }[]): boolean {
+  return (squad.find((m) => m.me)?.trail.length ?? 0) > 1
+}
+
 export function DeathReplay() {
   const game = gameOf(useStore(deck, (s) => s.state))
   const rec = useStore(deck, (s) => !!s.state?.rec)
@@ -55,7 +63,8 @@ export function DeathReplay() {
     prev.current = alive
     if (alive === undefined) return
     if (alive) setView(null)
-    else if (was === true && on && game && game.ago <= 10) {
+    // Only with something to show: my own path in the last few seconds (else the map replay would be an empty black screen).
+    else if (was === true && on && game && game.ago <= 10 && (rec || hasPath(game.squad))) {
       setView({ at: Date.now(), round: game.me.round, map: game.me.map, squad: game.squad, mode: rec ? 'wait' : 'map' })
     }
   }, [alive]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,7 +86,23 @@ export function DeathReplay() {
   }, [view, items])
 
   const close = useCallback(() => setView(null), [])
+  // Never stuck: whatever happens (a video that will not play, a replay with nothing in it), it goes away.
+  useEffect(() => {
+    if (!view) return
+    const t = window.setTimeout(close, MAX_MS)
+    return () => clearTimeout(t)
+  }, [view?.at]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A clip that has not started playing after 2 s (iPhone can refuse): the map replay instead, or nothing.
+  useEffect(() => {
+    if (view?.mode !== 'clip') return
+    const t = window.setTimeout(() => {
+      const v = document.querySelector<HTMLVideoElement>('.dr video')
+      if (v && (v.paused || v.readyState < 2)) setView((x) => (x ? (hasPath(x.squad) ? { ...x, mode: 'map' } : null) : x))
+    }, 2000)
+    return () => clearTimeout(t)
+  }, [view?.mode]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!view) return null
+  if (view.mode === 'map' && !hasPath(view.squad)) return null
   return (
     <div className="dr" role="dialog" aria-label="How you died" onClick={close}>
       {view.mode === 'clip' && (
