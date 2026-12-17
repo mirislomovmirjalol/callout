@@ -77,7 +77,12 @@ pub async fn ingest(mut req: Request, env: Env, cx: Context) -> Result<Response>
             }
         }
     }
-    let Some(token) = serde_json::from_slice::<Probe>(&bytes).ok().and_then(|p| p.auth?.token) else { return done() };
+    let ua = req.headers().get("User-Agent").ok().flatten().unwrap_or_default();
+    console_log!("gsi in: {} bytes, ua {:?}", bytes.len(), ua);
+    let Some(token) = serde_json::from_slice::<Probe>(&bytes).ok().and_then(|p| p.auth?.token) else {
+        console_log!("gsi: no token in body: {:?}", String::from_utf8_lossy(&bytes[..bytes.len().min(300)]));
+        return done();
+    };
     let Some(user) = token_user(&token).map(String::from) else { return done() };
     if !EDGE.with(|t| t.borrow_mut().allow(&user, now_ms())) {
         return done();

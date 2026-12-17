@@ -262,9 +262,13 @@ impl Hub {
             }
         };
         let now = now_ms();
-        let Some(tok) = tok else { return Response::ok("ok") };
+        let Some(tok) = tok else {
+            console_log!("gsi: this account has no key");
+            return Response::ok("ok");
+        };
         let given = body["auth"]["token"].as_str().unwrap_or_default();
         if !crate::util::ct_eq(&crate::util::sha256_hex(given), &tok.hash) {
+            console_log!("gsi: key does not match the current one");
             return Response::ok("ok");
         }
         if tok.exp.is_some_and(|e| now >= e) {
