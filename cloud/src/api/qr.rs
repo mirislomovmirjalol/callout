@@ -6,12 +6,14 @@
 use serde::Deserialize;
 use serde_json::json;
 use super::{err, ok, Ctx, R};
-use crate::authcore::{self, Kind, PAIR_TTL_MS};
+use crate::authcore::{self, Kind};
 use crate::util::{ct_eq, new_token, now_ms, random_bytes, b64url};
 use crate::{args, db};
 
 /// The whole request, however often its QR is refreshed.
 const HARD_TTL_MS: u64 = 10 * 60_000;
+/// One QR stays the same for this long; then the computer asks for a new one.
+const CODE_TTL_MS: u64 = 5 * 60_000;
 const MAX_REFRESHES: u32 = 9;
 /// Once approved, the PC must collect its session within this time.
 const CLAIM_WINDOW_MS: u64 = 2 * 60_000;
@@ -71,10 +73,10 @@ pub async fn start(ctx: &mut Ctx) -> R {
     db::exec(
         &ctx.db,
         "INSERT INTO login_requests (id, poll_hash, code_hash, match_num, status, label, city, created_at, code_expires, hard_expires) VALUES (?,?,?,?, 'pending', ?,?,?,?,?)",
-        &args![id, authcore::token_hash(&poll), authcore::token_hash(&code), m, label, ctx.city, now, now + PAIR_TTL_MS, now + HARD_TTL_MS],
+        &args![id, authcore::token_hash(&poll), authcore::token_hash(&code), m, label, ctx.city, now, now + CODE_TTL_MS, now + HARD_TTL_MS],
     )
     .await?;
-    ok(json!({ "id": id, "pollKey": poll, "code": code, "match": m, "codeExpiresAt": now + PAIR_TTL_MS, "expiresAt": now + HARD_TTL_MS, "link": format!("/q/{code}") }))
+    ok(json!({ "id": id, "pollKey": poll, "code": code, "match": m, "codeExpiresAt": now + CODE_TTL_MS, "expiresAt": now + HARD_TTL_MS, "link": format!("/q/{code}") }))
 }
 
 /// A fresh QR for the same request (the old code stops working).
@@ -93,13 +95,13 @@ pub async fn refresh(ctx: &mut Ctx) -> R {
     let n = db::exec(
         &ctx.db,
         "UPDATE login_requests SET code_hash = ?, match_num = ?, code_expires = ?, refreshes = refreshes + 1 WHERE id = ? AND status = 'pending' AND hard_expires > ?",
-        &args![authcore::token_hash(&code), m, now + PAIR_TTL_MS, row.id, now],
+        &args![authcore::token_hash(&code), m, now + CODE_TTL_MS, row.id, now],
     )
     .await?;
     if n != 1 {
         return Err(err(409, "gone"));
     }
-    ok(json!({ "code": code, "match": m, "codeExpiresAt": now + PAIR_TTL_MS, "link": format!("/q/{code}") }))
+    ok(json!({ "code": code, "match": m, "codeExpiresAt": now + CODE_TTL_MS, "link": format!("/q/{code}") }))
 }
 
 /// Light polling fallback for the WebSocket: one D1 read, so keep it at one call a second.
@@ -180,7 +182,8 @@ pub async fn info(ctx: &mut Ctx) -> R {
 #[derive(Deserialize)]
 struct Approve {
     code: String,
-    number: u32,
+    /// Optional: the phone may just tap Sign in.
+    number: Option<u32>,
 }
 
 pub async fn approve(ctx: &mut Ctx) -> R {
@@ -190,7 +193,7 @@ pub async fn approve(ctx: &mut Ctx) -> R {
     let r = by_code(ctx, &b.code).await?;
     let hash = authcore::token_hash(&b.code);
     let now = now_ms();
-    if b.number != r.match_num {
+    if b.number.is_some_and(|n| n != r.match_num) {
         // One wrong pick burns the request: three choices must not be guessable by retrying.
         db::exec(&ctx.db, "UPDATE login_requests SET status = 'denied' WHERE code_hash = ? AND status = 'pending'", &args![hash]).await?;
         crate::hub::notify_login(&ctx.env, &r.id, "denied").await;
@@ -198,8 +201,8 @@ pub async fn approve(ctx: &mut Ctx) -> R {
     }
     let n = db::exec(
         &ctx.db,
-        "UPDATE login_requests SET status = 'approved', approver_id = ?, hard_expires = ? WHERE code_hash = ? AND status = 'pending' AND code_expires > ? AND match_num = ?",
-        &args![s.user_id, now + CLAIM_WINDOW_MS, hash, now, b.number],
+        "UPDATE login_requests SET status = 'approved', approver_id = ?, hard_expires = ? WHERE code_hash = ? AND status = 'pending' AND code_expires > ?",
+        &args![s.user_id, now + CLAIM_WINDOW_MS, hash, now],
     )
     .await?;
     if n != 1 {

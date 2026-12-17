@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { SignInOptions } from '@/components/account/account-ui'
-import { Btn, Row, ToggleRow } from '@/components/tray/ui'
+import { QrSignIn } from '@/components/account/QrSignIn'
+import { Btn, ToggleRow } from '@/components/tray/ui'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { ApiError, passwordLogin, passwordSignUp, useAccount } from '@/lib/account'
 import { success, warn } from '@/lib/haptics'
@@ -155,6 +156,12 @@ export function AuthForm({ mode, onMode, next, onDone, onPhone, alwaysKeep }: Pr
 
   return (
     <div className="auth">
+      {!up && mouse && onPhone && (
+        <>
+          <QrSignIn />
+          <div className="sep">or use a username</div>
+        </>
+      )}
       {others && (
         <>
           <SignInOptions next={next} kind={mouse ? 'pc' : 'phone'} quiet onDone={onDone} />
@@ -195,7 +202,6 @@ export function AuthForm({ mode, onMode, next, onDone, onPhone, alwaysKeep }: Pr
       </form>
       <div className="stack mt">
         <Btn tone="quiet" label={up ? 'I have an account' : 'Create an account'} disabled={busy} onClick={() => onMode(up ? 'in' : 'up')} />
-        {!up && mouse && onPhone && <Row icon="phone" label="Use my phone instead" onClick={onPhone} />}
       </div>
       {up && <p className="note" style={{ margin: '14px 4px 0' }}>No email needed. If you forget it, a phone that is signed in can set a new one.</p>}
     </div>

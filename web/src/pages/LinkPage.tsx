@@ -123,18 +123,18 @@ function Approve({ code }: { code: string }) {
   }, [])
   if (info === null) return null
   if (info === 'gone' || (state === 'ask' && info.expiresAt < now - 1000))
-    return <Done icon="x" title="This code ran out" text="A code lasts 60 seconds. Look at the computer for a new one." />
+    return <Done icon="x" title="This code ran out" text="A code lasts 5 minutes. Get a new one on the computer." />
   if (!info.personal) return <Done icon="x" title="Use your own phone" text="This device is a shared computer session, so it cannot approve another one." />
   if (state === 'ok') return <Done title="Signed in" text="The computer is signed in. You can put your phone away." />
   if (state === 'no') return <Done icon="x" title="Cancelled" text="Nothing was signed in." />
   if (state === 'wrong') return <Done icon="x" title="That was another number" text="The code is cancelled for safety. Ask the computer for a new one." />
 
-  const pick = async (n: number) => {
+  const approve = async () => {
     tap()
     setState('busy')
     setBad('')
     try {
-      await api('/qr/approve', 'POST', { code, number: n })
+      await api('/qr/approve', 'POST', { code })
       success()
       setState('ok')
     } catch (e) {
@@ -159,23 +159,16 @@ function Approve({ code }: { code: string }) {
   return (
     <div>
       <h1>Sign in on this computer?</h1>
-      <p className="lead">Pick the number you see on its screen.</p>
       <div className="who">
         <Icon name="monitor" />
         <div className="tx">
           <b>{info.label}</b>
           <small>
-            {info.city ? `${info.city}, ` : ''}asked {Math.max(0, Math.round((now - info.requestedAt) / 1000))} s ago, {secs} s left
+            {info.city ? `${info.city}, ` : ''}asked {Math.max(0, Math.round((now - info.requestedAt) / 1000))} s ago, {secs >= 60 ? `${Math.ceil(secs / 60)} min` : `${secs} s`} left
           </small>
         </div>
       </div>
-      <div className="numpick" role="group" aria-label="Number on the computer">
-        {(info.choices ?? []).map((n) => (
-          <button key={n} type="button" disabled={state === 'busy'} onClick={() => void pick(n)}>
-            {n}
-          </button>
-        ))}
-      </div>
+      <Btn className="go" label={state === 'busy' ? 'Signing in' : 'Sign in'} disabled={state === 'busy'} onClick={() => void approve()} />
       {bad && <Notice kind="bad" text={bad} />}
       <Btn tone="quiet" label="It is not me" disabled={state === 'busy'} onClick={() => void deny()} />
     </div>

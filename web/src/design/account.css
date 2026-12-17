@@ -73,3 +73,4 @@
 /* Present for a password manager, not for the eye. */
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
 .lcard .auth { margin-top: 4px; }
+.auth > .qrsign { max-width: 232px; margin: 0 auto; }

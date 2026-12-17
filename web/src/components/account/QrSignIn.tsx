@@ -72,23 +72,12 @@ export function QrSignIn() {
     }
     const arm = (q: Qr) => {
       window.clearTimeout(timer)
-      // A fresh code a little before this one dies.
-      timer = window.setTimeout(refresh, Math.max(1000, q.codeExpiresAt - Date.now() - 3000))
-    }
-    const refresh = async () => {
-      const cur = st.qr
-      if (!cur || st.stop || st.claiming) return
-      try {
-        const r = await api<{ code: string; match: number; codeExpiresAt: number }>('/qr/refresh', 'POST', { id: cur.id, pollKey: cur.pollKey })
-        const next = { ...cur, code: r.code, match: r.match, codeExpiresAt: r.codeExpiresAt }
-        st.qr = next
-        setQr(next)
-        arm(next)
-      } catch {
-        // Out of refreshes or gone: start over.
-        if (!st.stop) setPhase('error')
+      // The same code for 5 minutes, then "Show a new code".
+      timer = window.setTimeout(() => {
+        if (st.stop || st.claiming) return
+        setPhase('error')
         stopAll()
-      }
+      }, Math.max(1000, q.codeExpiresAt - Date.now()))
     }
     const start = async () => {
       try {
@@ -131,7 +120,7 @@ export function QrSignIn() {
   // The clock under the code.
   useEffect(() => {
     if (!qr) return
-    const tick = () => setLeft(Math.max(0, Math.min(1, (qr.codeExpiresAt - Date.now()) / 60_000)))
+    const tick = () => setLeft(Math.max(0, Math.min(1, (qr.codeExpiresAt - Date.now()) / 300_000)))
     tick()
     const id = window.setInterval(tick, 500)
     return () => window.clearInterval(id)
@@ -155,7 +144,7 @@ export function QrSignIn() {
     return (
       <div>
         <Notice text="This code ran out." />
-        <Btn label="Get a new code" onClick={() => setRound((n) => n + 1)} />
+        <Btn label="Show a new code" onClick={() => setRound((n) => n + 1)} />
       </div>
     )
   const link = qr ? `${location.origin}/q/${qr.code}` : ''
@@ -163,8 +152,7 @@ export function QrSignIn() {
     <div className="qrsign" data-phase={phase}>
       {qr ? <QrDots text={link} color="#0B0B0B" label="QR code to sign in on this computer" /> : <div className="qr" style={{ aspectRatio: '1', padding: 0 }} aria-hidden="true" />}
       <div className="matchnum" role="status" aria-live="polite">
-        <b className="num" data-testid="match">{qr?.match ?? ''}</b>
-        <span>{phase === 'claiming' ? 'Signing in' : 'Scan with your phone, then pick this number'}</span>
+        <span>{phase === 'claiming' ? 'Signing in' : 'Scan with a phone that is signed in'}</span>
       </div>
       <div className="clock" aria-hidden="true">
         <i style={{ transform: `scaleX(${left})`, transition: 'transform 500ms linear' }} />

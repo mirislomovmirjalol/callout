@@ -271,7 +271,7 @@ try {
     check('sign-in fields carry the right autocomplete', (await u.getAttribute('autocomplete')) === 'username' && (await pw.getAttribute('autocomplete')) === 'current-password');
     check('sign-in is a real form with a submit button', (await tray(page).locator('form button[type=submit]').count()) === 1);
     check('keep me signed in starts off with a mouse', (await tray(page).locator('button[aria-pressed]', { hasText: 'Keep me signed in' }).getAttribute('aria-pressed')) === 'false');
-    check('a phone QR row is there for a mouse', (await row(page, 'Use my phone instead').count()) === 1);
+    check('the QR shows right away for a mouse', await tray(page).locator('.qrsign').first().waitFor({ timeout: 5000 }).then(() => true, () => false));
 
     // Create account: errors sit next to the field.
     await tray(page).locator('button', { hasText: 'Create an account' }).click();
@@ -434,7 +434,7 @@ try {
     await row(page, 'Sign in').click();
     await settle();
     await shot(page, 'phone-402-dark-signin');
-    check('on touch there is no Keep switch and no QR row', (await tray(page).locator('button', { hasText: 'Keep me signed in' }).count()) === 0 && (await row(page, 'Use my phone instead').count()) === 0);
+    check('on touch there is no Keep switch and no QR row', (await tray(page).locator('button', { hasText: 'Keep me signed in' }).count()) === 0 && (await tray(page).locator('.qrsign').count()) === 0);
     check('on touch the Phone remote row is not in Settings', true);
     await tray(page).locator('input[name=username]').fill('Malika');
     await tray(page).locator('input[name=password]').fill('password-1');
@@ -522,7 +522,6 @@ try {
       await shot(page, `${tag}-6-create-error`);
       if (mouse) {
         await back(page);
-        await row(page, 'Use my phone instead').click();
         await settle(900);
         await shot(page, `${tag}-7-phone-qr`);
       }
