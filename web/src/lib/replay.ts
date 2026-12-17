@@ -4,9 +4,9 @@
 // The worklet and the playback code are in replay-impl.ts, which loads when the first voice arrives.
 import { createStore, useStore } from './store'
 
-/** How much talking a replay plays, and how little is not worth playing. */
-export const REPLAY_MS = 8000
-export const MIN_TALK_MS = 1000
+import { isReplayKey, MIN_TALK_MS, REPLAY_MS } from './replay-core'
+
+export { MIN_TALK_MS, REPLAY_MS }
 
 export interface ReplayState {
   /** The ring is running: you are in a channel with somebody. */
@@ -65,10 +65,7 @@ export function onReplaySound(from: string, who: { name: string; color?: number 
  * request (and the caller should stop handling it). Ignores keys typed into fields and with modifiers held.
  */
 export function replayKey(event: KeyboardEvent): boolean {
-  if (event.key !== 'r' && event.key !== 'R') return false
-  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return false
-  const target = event.target
-  if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return false
+  if (!isReplayKey(event)) return false
   event.preventDefault()
   void requestReplay()
   return true
