@@ -77,10 +77,16 @@ pub async fn close_other_devices(env: &Env, user: &str, keep: &str) {
     user_call(env, user, "/user/close", &format!("&d=*&x={}", crate::api::urlencode(keep)), None).await;
 }
 /// Store (or with `None` forget) the hash of the user's Game State token. `exp`: when it stops working.
-pub async fn gsi_set(env: &Env, user: &str, tok: Option<(&str, Option<u64>)>) -> Result<()> {
-    let body = tok.map(|(h, exp)| serde_json::json!({ "hash": h, "exp": exp }).to_string());
+pub async fn gsi_set(env: &Env, user: &str, tok: Option<(&str, &str, Option<u64>)>) -> Result<()> {
+    let body = tok.map(|(t, h, exp)| serde_json::json!({ "hash": h, "exp": exp, "token": t }).to_string());
     let res = call(env, &user_name(user), "https://hub.internal/user/gsi/set", Method::Post, Some(body.unwrap_or_else(|| "null".into()))).await?;
     if res.status_code() == 200 { Ok(()) } else { Err(Error::RustError("gsi".into())) }
+}
+/// The user's current Game State token, if it is still good.
+pub async fn gsi_get(env: &Env, user: &str) -> Option<String> {
+    let mut res = call(env, &user_name(user), "https://hub.internal/user/gsi/get", Method::Get, None).await.ok()?;
+    let t = res.text().await.ok()?;
+    (!t.is_empty()).then_some(t)
 }
 /// Hand the game's raw payload to the user's object (fire and forget).
 pub async fn gsi_post(env: &Env, user: &str, body: Vec<u8>) {
@@ -123,6 +129,9 @@ pub struct Hub {
 struct GsiTok {
     hash: String,
     exp: Option<u64>,
+    /// The token itself, so Connect again hands out the same one (the game only rereads its file on a restart).
+    #[serde(default)]
+    token: Option<String>,
 }
 
 /// In memory only (a hibernation forgets the previous payload, which at worst skips one event).
@@ -198,6 +207,11 @@ impl DurableObject for Hub {
             }
             "/user/gsi" => self.gsi_in(req).await,
             "/user/gsi/set" => self.gsi_set(req).await,
+            "/user/gsi/get" => {
+                let t = self.state.storage().get::<GsiTok>("gsi").await.ok().flatten();
+                let good = t.filter(|t| t.exp.is_none_or(|e| now_ms() < e)).and_then(|t| t.token);
+                Response::ok(good.unwrap_or_default())
+            }
             p if p.starts_with("/user/") => self.user_fetch(req, p, &url).await,
             p if p.starts_with("/pw/") => self.pw_fetch(req, p).await,
             _ => Response::error("not found", 404),

@@ -38,10 +38,17 @@ fn config_text(origin: &str, token: &str) -> String {
 
 pub async fn make_token(ctx: &mut Ctx) -> R {
     let s = ctx.need_user().await?;
-    ctx.limit(&format!("gsitok:{}", s.user_id), 6, 60_000).await?;
-    let token = format!("g_{}_{}", s.user_id, new_id(32));
-    let exp = (s.kind == Kind::Pc).then(|| (now_ms() + CLUB_TTL_MS).min(s.expires_at));
-    crate::hub::gsi_set(&ctx.env, &s.user_id, Some((&token_hash(&token), exp))).await?;
+    // Keep the key the game already has: CS2 reads its file only when it starts.
+    let token = match crate::hub::gsi_get(&ctx.env, &s.user_id).await.filter(|t| token_user(t) == Some(s.user_id.as_str())) {
+        Some(t) => t,
+        None => {
+            ctx.limit(&format!("gsitok:{}", s.user_id), 6, 60_000).await?;
+            let token = format!("g_{}_{}", s.user_id, new_id(32));
+            let exp = (s.kind == Kind::Pc).then(|| (now_ms() + CLUB_TTL_MS).min(s.expires_at));
+            crate::hub::gsi_set(&ctx.env, &s.user_id, Some((&token, &token_hash(&token), exp))).await?;
+            token
+        }
+    };
     ok(json!({ "token": token, "cfg": config_text(&ctx.own_origin().replacen("https://", "http://", 1), &token) }))
 }
 
