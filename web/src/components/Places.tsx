@@ -1,7 +1,7 @@
 import '@/design/sound.css'
 import { useRef, useState, type FormEvent } from 'react'
 import { Icon } from '@/components/Icon'
-import { tray } from '@/components/tray/tray-store'
+import { tray, trayState } from '@/components/tray/tray-store'
 import { Btn, TextField } from '@/components/tray/ui'
 import { useAccount } from '@/lib/account'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
@@ -155,7 +155,8 @@ export function PlaceBody({ id }: { id?: string }) {
         autoFocus
         onSaved={() => {
           setClubCheckDone()
-          tray.back()
+          if (trayState.get().depth > 1) tray.back()
+          else tray.close()
         }}
       />
     )

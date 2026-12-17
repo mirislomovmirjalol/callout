@@ -1,17 +1,19 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { LevelMeter } from '@/components/LevelMeter'
+import { SavePlaceForm } from '@/components/Places'
+import { tray, trayState } from '@/components/tray/tray-store'
 import { Btn } from '@/components/tray/ui'
 import { combineFixes, PROBE_SECONDS, QUIET_SECONDS, SPEECH_SECONDS } from '@/lib/mic-doctor-core'
 import { cancelDoctor, doctorStore, fixAndListen, playSample, startDoctor, type DoctorPhase } from '@/lib/mic-doctor'
 import { useStore } from '@/lib/store'
 import './features.css'
 
-const SAY: Partial<Record<DoctorPhase, { title: string; hint: string }>> = {
+const SAY: Partial<Record<DoctorPhase, { title: string; hint: string; step?: number }>> = {
   opening: { title: 'Opening the mic', hint: 'Allow the microphone if your browser asks.' },
-  quiet: { title: 'Stay quiet', hint: 'Let the room be as loud as it is.' },
-  speech: { title: 'Say a callout', hint: 'Like in a round: two long, one B, flash out.' },
-  probe: { title: 'Listen', hint: 'Three soft beeps from your speakers.' },
+  quiet: { title: 'Stay quiet', hint: 'Let the room be as loud as it is.', step: 1 },
+  speech: { title: 'Say a callout', hint: 'Like in a round: two long, one B, flash out.', step: 2 },
+  probe: { title: 'Listen', hint: 'Three soft beeps from your speakers.', step: 3 },
   analyzing: { title: 'Checking', hint: 'Just a moment.' },
   working: { title: 'Fixing', hint: 'Just a moment.' },
 }
@@ -23,6 +25,7 @@ const LEFT: Partial<Record<DoctorPhase, number>> = { quiet: QUIET_SECONDS, speec
 /** One button, about 10 seconds: listens to the room, to you and to the speakers, says what is wrong and fixes it. */
 export function MicDoctorBody() {
   const state = useStore(doctorStore, (s) => s)
+  const [savedAs, setSavedAs] = useState('')
   const { phase, diagnosis } = state
   // Leaving the step stops the test and gives the call its mic back.
   useEffect(() => () => cancelDoctor(), [])
@@ -37,16 +40,22 @@ export function MicDoctorBody() {
     <div className="dr" data-doctor-phase={phase}>
       {phase === 'idle' && (
         <div className="dr-step" key="idle">
-          <p className="note" style={{ margin: '-4px 4px 0' }}>
-            About 10 seconds. Stay quiet, say a callout, then listen for three soft beeps. Nothing is saved or sent, and nobody on your call hears it. While you talk in a room, Callout also watches your mic quietly and tells you there if something is off.
+          <ol className="dr-steps">
+            <li>Stay quiet for 3 seconds.</li>
+            <li>Say a callout.</li>
+            <li>Listen for three soft beeps.</li>
+          </ol>
+          <p className="note" style={{ margin: '0 4px' }}>
+            It takes 10 seconds. Nothing is saved or sent, and nobody on your call hears it. Then you can fix what it finds and keep the result as a sound place.
           </p>
-          <Btn label="Check my microphone" onClick={() => void startDoctor()} />
+          <Btn label="Start the check" onClick={() => void startDoctor()} />
         </div>
       )}
 
       {say && (
         <div className="dr-step" key={phase === 'analyzing' || phase === 'working' ? 'busy' : phase} role="status" aria-live="polite">
           <div className="dr-say">
+            {say.step && <span className="dr-n">Step {say.step} of 3</span>}
             <h3>
               {say.title}
               {live && phase !== 'opening' && <span className="n">{state.remaining}s</span>}
@@ -89,13 +98,29 @@ export function MicDoctorBody() {
               ))}
             </div>
           )}
+          {state.done && (
+            <div className="dr-save">
+              {savedAs ? (
+                <div className="saved-ok" role="status">
+                  <Icon name="check" stroke={2} />
+                  <span>
+                    Saved as {savedAs}
+                    <small>Find it under Sound, and tap it any time.</small>
+                  </span>
+                </div>
+              ) : (
+                <SavePlaceForm onSaved={setSavedAs} />
+              )}
+            </div>
+          )}
           <div className="dr-actions">
             {state.done ? (
-              <Btn label={state.playing ? 'Playing' : 'Play again'} disabled={state.playing} onClick={() => void playSample()} />
+              <Btn label={state.playing ? 'Playing' : 'Play again'} disabled={state.playing} tone={savedAs ? 'quiet' : undefined} onClick={() => void playSample()} />
             ) : canFix ? (
               <Btn label={fix ? 'Fix and listen' : 'Set up and listen'} onClick={() => void fixAndListen()} />
             ) : null}
-            <Btn tone={canFix || state.done ? 'quiet' : undefined} label="Check again" onClick={() => void startDoctor()} />
+            {savedAs && <Btn label="Done" onClick={() => (trayState.get().depth > 1 ? tray.back() : tray.close())} />}
+            <Btn tone={canFix || state.done ? 'quiet' : undefined} label="Check again" onClick={() => (setSavedAs(''), void startDoctor())} />
           </div>
         </div>
       )}
