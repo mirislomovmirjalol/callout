@@ -11,6 +11,8 @@ const GIVE_UP_MS = 10_000
 export function startDeckAuto(): void {
   // The phone page itself (/d/...) is its own entry and never runs this, so it cannot redirect to itself.
   if (location.pathname.startsWith('/d/')) return
+  // Deck tabs of this browser (/deck-tab) can say hello at any time: start listening for them.
+  void import('./deck-local')
   onDevMessage(onDev)
   void askOnStart()
 }

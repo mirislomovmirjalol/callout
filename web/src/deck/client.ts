@@ -1,10 +1,12 @@
-// The phone's end of the deck: one WebSocket to the PC's space, state mirrored from the PC,
+// The phone's end of the deck: one link to the PC (a WebSocket to its space; in /deck-tab a BroadcastChannel to the PC's own tab), state mirrored from the PC,
 // commands sent back. Reconnects by itself; a dead token ends in the "gone" state.
 import { keepClips } from '@/lib/clip-send-core'
 import { CLIP_LIST_ID, type DeckState, type DeckCommand, type DeckClipKind, type DeckClipMessage, type DeckClipInfo } from '@/lib/deck-protocol'
 import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
 import { handleTac, tacConnected } from '@/lib/tactics'
+import { DECK_TAB_PATH } from '@/lib/deck-local-core'
+import { localTransport, wsTransport, type Transport } from './transport'
 
 export type Link = 'connecting' | 'open' | 'reconnecting' | 'gone'
 /**
@@ -158,12 +160,14 @@ export const levels = createStore<{ l: number[] }>({ l: [] })
 /** `code` is the single-use pairing code from the QR link; `token` is what the phone keeps after pairing. */
 interface Route {
   space: string
+  /** /deck-tab: the PC is another tab of this browser, reached over a BroadcastChannel (see transport.ts). */
+  local?: boolean
   code?: string
   token?: string
 }
 
 let route: Route | null = null
-let ws: WebSocket | null = null
+let ws: Transport | null = null
 let attempt = 0
 let retry = 0
 let ping = 0
@@ -201,6 +205,7 @@ function saveToken(space: string, token: string | null) {
 
 /** /d/<space>/<code> from the QR, or /d/<space> after pairing (the token is in storage). */
 export function parseRoute(path = location.pathname): Route | null {
+  if (path.replace(/\/$/, '') === DECK_TAB_PATH) return { space: '', local: true }
   const m = /^\/d\/([a-z0-9-]{1,40})(?:\/([A-Za-z0-9_-]{6,64}))?\/?$/.exec(path)
   if (!m) return null
   return { space: m[1], code: m[2]?.toLowerCase(), token: loadToken(m[1]) }
@@ -213,7 +218,7 @@ export function setChatOpen(open: boolean) {
 
 export function connect(r = parseRoute()) {
   route = r
-  if (!route || (!route.code && !route.token)) {
+  if (!route || (!route.local && !route.code && !route.token)) {
     deck.patch({ link: 'gone', gone: 'invalid' })
     return
   }
@@ -223,32 +228,36 @@ export function connect(r = parseRoute()) {
 function open() {
   if (!route) return
   window.clearTimeout(retry)
-  const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
-  // A code is single use: once the server answered with a token it is never sent again.
-  const cred = route.code ? `pair=${encodeURIComponent(route.code)}` : `deck=${encodeURIComponent(route.token ?? '')}`
-  const sock = new WebSocket(`${scheme}://${location.host}/ws?space=${encodeURIComponent(route.space)}&${cred}`)
-  ws = sock
+  const events = {
+    open: () => {
+      lastPong = Date.now()
+      window.clearInterval(ping)
+      ping = window.setInterval(tick, 8000)
+    },
+    message: (data: string) => link && onMessage(data, link),
+    close: () => {
+      if (ws !== link) return
+      ws = null
+      tacConnected(null)
+      // A half-received clip cannot continue on a new link.
+      incoming.clear()
+      window.clearInterval(ping)
+      if (deck.get().link === 'gone') return
+      deck.patch({ link: 'reconnecting' })
+      const wait = Math.min(6000, 400 * 2 ** attempt++)
+      retry = window.setTimeout(open, wait)
+    },
+  }
+  let link: Transport | null = null
+  if (route.local) link = localTransport(events)
+  else {
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+    // A code is single use: once the server answered with a token it is never sent again.
+    const cred = route.code ? `pair=${encodeURIComponent(route.code)}` : `deck=${encodeURIComponent(route.token ?? '')}`
+    link = wsTransport(`${scheme}://${location.host}/ws?space=${encodeURIComponent(route.space)}&${cred}`, events)
+  }
+  ws = link
   deck.patch({ link: attempt === 0 ? 'connecting' : 'reconnecting' })
-  sock.onopen = () => {
-    lastPong = Date.now()
-    window.clearInterval(ping)
-    ping = window.setInterval(tick, 8000)
-  }
-  sock.onmessage = (e) => {
-    if (typeof e.data === 'string') onMessage(e.data, sock)
-  }
-  sock.onclose = () => {
-    if (ws !== sock) return
-    ws = null
-    tacConnected(null)
-    // A half-received clip cannot continue on a new socket.
-    incoming.clear()
-    window.clearInterval(ping)
-    if (deck.get().link === 'gone') return
-    deck.patch({ link: 'reconnecting' })
-    const wait = Math.min(6000, 400 * 2 ** attempt++)
-    retry = window.setTimeout(open, wait)
-  }
 }
 
 function tick() {
@@ -278,7 +287,7 @@ export function retryNow() {
   open()
 }
 
-function onMessage(raw: string, sock: WebSocket) {
+function onMessage(raw: string, sock: Transport) {
   let m: { t?: string } & Record<string, unknown>
   try {
     m = JSON.parse(raw)
@@ -299,8 +308,9 @@ function onMessage(raw: string, sock: WebSocket) {
         history.replaceState(null, '', `/d/${route.space}`)
       }
       pcLostAt = 0
-      // The tactics board talks to the Space object straight from this socket, not through the PC.
-      tacConnected((msg) => (sock.readyState === WebSocket.OPEN ? (sock.send(JSON.stringify(msg)), true) : false))
+      // The tactics board talks to the Space object straight from this socket, not through the PC. In /deck-tab the
+      // link is the PC tab, which forwards these to its own room socket (deck-local.ts): this page has no credential for the room.
+      tacConnected((msg) => sock.send(JSON.stringify(msg)))
       deck.patch({ link: 'open', gone: null, pcLost: false })
       window.clearTimeout(syncTimer)
       // The PC answers our arrival by itself; ask again if it stays quiet.
@@ -392,7 +402,7 @@ function diffEvents(a: DeckState, b: DeckState): TimelineItem[] {
 let pendingTimer = 0
 
 export function command(cmd: DeckCommand): boolean {
-  if (ws?.readyState !== WebSocket.OPEN) return false
+  if (ws?.state !== 'open') return false
   const msg: Record<string, unknown> = { t: 'deck_cmd', action: cmd.action }
   if ('args' in cmd) msg.args = cmd.args
   ws.send(JSON.stringify(msg))
@@ -419,10 +429,10 @@ function settlePending() {
 
 export function reconnectIfStale() {
   if (deck.get().link === 'gone') return
-  if (!ws || ws.readyState > 1) {
+  if (!ws || ws.state === 'closed') {
     attempt = 0
     open()
-  } else if (ws.readyState === WebSocket.OPEN) {
+  } else if (ws.state === 'open') {
     lastPong = Math.min(lastPong, Date.now() - 10000)
     pingAt = performance.now()
     ws.send('{"t":"ping"}')

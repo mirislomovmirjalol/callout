@@ -28,7 +28,8 @@ async fn fetch(req: Request, env: Env, cx: Context) -> Result<Response> {
         "/ws" => ws_entry(req, env).await,
         p if p.starts_with("/download/") => download(req, env).await,
         // Phone deck pages: /d/<space>/<token> has its own entry, not the main app.
-        p if p.starts_with("/d/") => {
+        // /deck-tab is the same page for a second screen on the PC itself (talks to the PC tab, not the server).
+        p if p.starts_with("/d/") || p == "/deck-tab" => {
             let mut u = url.clone();
             u.set_path("/deck"); // deck.html, served without the extension by the assets handler
             u.set_query(None);

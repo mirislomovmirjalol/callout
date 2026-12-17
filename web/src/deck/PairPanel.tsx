@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { QrDots } from '@/components/tray/QrDots'
 import { Btn } from '@/components/tray/ui'
+import { openDeckTab } from '@/lib/deck-local'
 import { disconnectPhones, openDeck, refreshCode, releaseDeck, useDeck } from '@/lib/deck-host'
 import { colorVar } from '@/lib/identity'
 import { sessionStore } from '@/lib/session-state'
@@ -17,6 +18,8 @@ const clock = (ms: number) => {
 
 export function PairPanel() {
   const d = useDeck()
+  // Deck tabs of this browser are not phones: they do not show here and do not use up the two places.
+  const remote = d.phones.filter((p) => !p.local)
   const phase = useStore(sessionStore, (s) => s.phase)
   const space = useStore(sessionStore, (s) => s.space)
   const look = useRoomLook(space)
@@ -25,7 +28,7 @@ export function PairPanel() {
   const inRoom = phase === 'room'
 
   // The panel being on screen is what keeps a code alive: ask for one, and ask again when it runs out.
-  const paired = d.phones.length
+  const paired = remote.length
   useEffect(() => {
     // With a phone already connected, a new code waits for "Add another phone".
     if (inRoom && paired === 0) openDeck()
@@ -37,10 +40,10 @@ export function PairPanel() {
     return () => window.clearInterval(t)
   }, [])
   const left = d.code ? d.expiresAt - now : 0
-  const full = d.phones.length >= 2
+  const full = remote.length >= 2
   useEffect(() => {
-    if (inRoom && d.phase === 'ready' && !d.code && d.phones.length === 0) refreshCode()
-  }, [inRoom, d.phase, d.code, d.phones.length])
+    if (inRoom && d.phase === 'ready' && !d.code && remote.length === 0) refreshCode()
+  }, [inRoom, d.phase, d.code, remote.length])
   useEffect(() => {
     if (d.code && left <= 0) refreshCode()
   }, [d.code, left])
@@ -53,7 +56,7 @@ export function PairPanel() {
     )
   }
 
-  const showQr = !full && (d.phones.length === 0 || !!d.code)
+  const showQr = !full && (remote.length === 0 || !!d.code)
   return (
     <div className="dk-pair">
       {showQr && (
@@ -78,9 +81,9 @@ export function PairPanel() {
         </>
       )}
 
-      {d.phones.length > 0 && (
+      {remote.length > 0 && (
         <div className="stack" style={{ marginTop: showQr ? 20 : 0 }}>
-          {d.phones.map((p) => (
+          {remote.map((p) => (
             <div key={p.id} className="row tall plain">
               <Icon name="phone" />
               <span className="tx">
@@ -91,9 +94,11 @@ export function PairPanel() {
             </div>
           ))}
           {!full && <Btn label="Add another phone" onClick={refreshCode} className="mt8" />}
-          <Btn tone="quiet" label={d.phones.length === 1 ? 'Disconnect phone' : 'Disconnect phones'} onClick={disconnectPhones} />
+          <Btn tone="quiet" label={remote.length === 1 ? 'Disconnect phone' : 'Disconnect phones'} onClick={disconnectPhones} />
         </div>
       )}
+
+      <Btn tone="quiet" label="Open deck in a new tab" onClick={openDeckTab} className="mt8" />
     </div>
   )
 }

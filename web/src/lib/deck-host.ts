@@ -48,6 +48,8 @@ import { roundPos, wireTrail } from './trail'
 export interface DeckPhone {
   id: string
   at: number
+  /** A deck tab of this browser (lib/deck-local.ts), not a phone: it does not count towards the two phones. */
+  local?: boolean
 }
 
 export interface DeckHostState {
@@ -67,6 +69,57 @@ const IDLE: DeckHostState = { phase: 'off', code: null, url: null, expiresAt: 0,
 export const deckStore = createStore<DeckHostState>(IDLE)
 
 export const useDeck = () => useStore(deckStore, (s) => s)
+
+// ---- local decks (other tabs of this browser) -------------------------------------------------------------
+
+/** Where messages for local decks go (set by deck-local.ts): `to` empty means every local deck. */
+let localSink: ((to: string | undefined, msg: Record<string, unknown>) => void) | null = null
+export function setLocalSink(fn: typeof localSink) {
+  localSink = fn
+}
+const hasLocal = () => deckStore.get().phones.some((p) => p.local)
+const hasRemote = () => deckStore.get().phones.some((p) => !p.local)
+const isLocalPhone = (id: string) => deckStore.get().phones.some((p) => p.local && p.id === id)
+
+/**
+ * One way out for everything a deck should see: local decks get it over the BroadcastChannel (no 64 KiB frame limit,
+ * no server), phones through the room socket. A message for one deck (`to`) goes only the way that deck is reached.
+ */
+function out(msg: Record<string, unknown> & { to?: string }): boolean {
+  if (msg.to !== undefined) {
+    if (isLocalPhone(msg.to)) {
+      localSink?.(msg.to, msg)
+      return true
+    }
+    return sendDeck(msg as never)
+  }
+  if (hasLocal()) localSink?.(undefined, msg)
+  return hasRemote() ? sendDeck(msg as never) : hasLocal()
+}
+
+/** A deck tab said hello. It gets a snapshot, the chat and the clip backlog like a phone that just paired. */
+export function addLocalPhone(id: string): void {
+  deckStore.patch({ phones: [...deckStore.get().phones.filter((p) => p.id !== id), { id, at: Date.now(), local: true }] })
+  sentTo.delete(id)
+  sendState(id)
+  sendHistory(id)
+  sendBacklog(id)
+  startLevels()
+}
+
+export function removeLocalPhone(id: string): void {
+  const phones = deckStore.get().phones.filter((p) => p.id !== id)
+  if (phones.length === deckStore.get().phones.length) return
+  deckStore.patch({ phones })
+  sentTo.delete(id)
+  if (phones.length === 0) stopLevels()
+}
+
+/** Back to nothing asked for, except the local decks: they live on this tab, not on the room socket. */
+function resetRemote() {
+  deckStore.set({ ...IDLE, phones: deckStore.get().phones.filter((p) => p.local) })
+  if (!deckStore.get().phones.length) stopLevels()
+}
 
 /** Mic level dBFS (-120..0) as 0..100: silence below -60. */
 export const dbToLevel = (db: number) => Math.round(Math.min(1, Math.max(0, (db + 60) / 60)) * 100)
@@ -176,8 +229,8 @@ export function disconnectPhones(): void {
   if (sessionStore.get().phase !== 'room') return
   forgetTokens()
   sendDeck({ t: 'deck_close' })
-  deckStore.set({ ...IDLE, phase: 'opening' })
-  stopLevels()
+  deckStore.set({ ...IDLE, phase: 'opening', phones: deckStore.get().phones.filter((p) => p.local) })
+  if (!hasLocal()) stopLevels()
   sendDeck({ t: 'deck_open' })
 }
 
@@ -264,7 +317,7 @@ function sendState(to?: string) {
     if (!state.game || JSON.stringify(state).length < 60_000) break
     state.game = { ...state.game, squad: state.game.squad.map((m) => ({ ...m, trail: m.trail.slice(-Math.max(1, keep)) })) }
   }
-  sendDeck({ t: 'deck_state', s: state, ...(to ? { to } : {}) })
+  out({ t: 'deck_state', s: state, ...(to ? { to } : {}) })
 }
 
 let lastLevelsN = 0
@@ -288,7 +341,7 @@ function scheduleState() {
 
 function sendHistory(to?: string) {
   const m = chatStore.get().messages.slice(-MAX_FRAME_CHAT).map(trimChat)
-  sendDeck({ t: 'deck_chat', m, full: true, ...(to ? { to } : {}) })
+  out({ t: 'deck_chat', m, full: true, ...(to ? { to } : {}) })
 }
 
 // ---- levels (15 Hz while a phone is paired) ---------------------------------------------------
@@ -317,7 +370,7 @@ function startLevels() {
     const zero = l.every((v, i) => i === 1 || v === 0)
     if (zero && lastLevelsZero) return
     lastLevelsZero = zero
-    sendDeck({ t: 'deck_levels', l, n: lastLevelsN })
+    out({ t: 'deck_levels', l, n: lastLevelsN })
   }, Math.round(1000 / LEVELS_HZ))
 }
 
@@ -448,8 +501,8 @@ function onServerMessage(m: ServerMessage) {
   switch (m.t) {
     case 'welcome':
       // A new socket has no deck: the old token died with the old one.
-      if (deckStore.get().phase !== 'off') deckStore.set(IDLE)
-      stopLevels()
+      if (deckStore.get().phase !== 'off') resetRemote()
+      if (!hasLocal()) stopLevels()
       tokenSpace = sessionStore.get().space
       if (!tokens.length) tokens = loadTokens()
       if (tokens.length) sendDeck({ t: 'deck_restore', tokens })
@@ -481,6 +534,10 @@ function onServerMessage(m: ServerMessage) {
       if (phones.length === 0) stopLevels()
       return
     }
+    case 'tac':
+      // Answers and other people's strokes from the room reach the deck tabs too (they have no room socket of their own).
+      if (hasLocal()) localSink?.(undefined, m as unknown as Record<string, unknown>)
+      return
     case 'deck_cmd':
       applyCommand(m.action, m.args, m.from)
       return
@@ -494,10 +551,10 @@ setDeckHandler(onServerMessage)
 sessionStore.subscribe(() => {
   if (sessionStore.get().phase !== 'room' && deckStore.get().phase !== 'off') {
     // We left the space: the server dropped everything with our socket, and so do we.
-    deckStore.set(IDLE)
-    stopLevels()
+    resetRemote()
     forgetTokens()
-    return
+    // Local decks stay: they are told the room is gone (state.socket) by the snapshot below.
+    if (!hasLocal()) return
   }
   scheduleState()
 })
@@ -533,7 +590,7 @@ chatStore.subscribe(() => {
   if (fresh.length === 0) return
   // Normally one message; after a reconnect the server repeats history, which `full` replaces on the phone.
   if (fresh.length === 1 && msgs.length > 1) {
-    sendDeck({ t: 'deck_chat', m: fresh.map(trimChat), full: false })
+    out({ t: 'deck_chat', m: fresh.map(trimChat), full: false })
   } else sendHistory()
 })
 
@@ -590,7 +647,7 @@ export async function sendClip(c: Clip, to?: string, req = false): Promise<void>
     if (!deckStore.get().phones.length) return
     const bytes = new Uint8Array(await c.blob.slice(seq * CLIP_CHUNK_BYTES, (seq + 1) * CLIP_CHUNK_BYTES).arrayBuffer())
     const meta = seq === 0 ? { kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, mime: c.blob.type || 'video/mp4', ms: c.ms, ...(req ? { req: true } : c.kind === 'death' ? { death: true } : {}) } : undefined
-    if (!sendDeck({ t: 'deck_clip', id: c.id, seq, total, d: toBase64(bytes), ...(meta ? { meta } : {}), ...(to ? { to } : {}) })) return
+    if (!out({ t: 'deck_clip', id: c.id, seq, total, d: toBase64(bytes), ...(meta ? { meta } : {}), ...(to ? { to } : {}) })) return
     if ((seq + 1) % PIECES_PER_TICK === 0) await sleep(16)
   }
 }
@@ -606,7 +663,7 @@ function queueClip(c: Clip, to?: string, req = false) {
 /** The Moments list (no video): every clip's facts, newest first. */
 function sendClipList(to?: string) {
   const list: DeckClipInfo[] = clipsStore.get().clips.map((c) => ({ id: c.id, kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, ms: c.ms, saved: !!c.saved, match: c.match ?? '', ...(c.parent ? { parent: c.parent } : {}), ...(c.owner ? { owner: c.owner } : {}) }))
-  sendDeck({ t: 'deck_clip', id: CLIP_LIST_ID, seq: 0, total: 1, d: toBase64(new TextEncoder().encode(JSON.stringify(list))), ...(to ? { to } : {}) })
+  out({ t: 'deck_clip', id: CLIP_LIST_ID, seq: 0, total: 1, d: toBase64(new TextEncoder().encode(JSON.stringify(list))), ...(to ? { to } : {}) })
 }
 
 /** A phone just joined: the newest death clip and the last 3 others it does not have yet. */
