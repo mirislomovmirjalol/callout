@@ -72,6 +72,17 @@ function Player({ clip, onClose }: { clip: PhoneClip; onClose: () => void }) {
 }
 
 /** The newest death clip, or the clip you picked below it. Closing hides it until something newer arrives. */
+/** Before the first match: what will show here, and what is still missing. */
+export function GameHint({ rec }: { rec: boolean }) {
+  return (
+    <div className="live stale" role="note">
+      <p style={{ margin: 0, fontSize: 14, lineHeight: '20px' }}>
+        {rec ? 'Recording. Start a match: your HP, money and round show here, and how you died plays here after each death.' : 'Turn on Record on the PC (Clips button), then play a match. Your HP, money and round show here, and how you died plays here.'}
+      </p>
+    </div>
+  )
+}
+
 export function ClipCard() {
   const items = useStore(clips, (s) => s.items)
   const [picked, setPicked] = useState<string | null>(null)
