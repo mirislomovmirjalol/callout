@@ -3,7 +3,7 @@ import { Icon, type IconName } from '@/components/Icon'
 import { keyLabel } from '@/components/Shortcuts'
 import { tray } from '@/components/tray/tray-store'
 import { usePtt } from '@/hooks/use-ptt'
-import { canRecord } from '@/lib/clip-actions'
+import { goService } from '@/components/shell/Services'
 import { recorderStore } from '@/lib/recorder'
 import { panelStore, toggleChat, toggleSounds } from '@/lib/panel'
 import { useLayout } from '@/lib/layout'
@@ -147,7 +147,7 @@ export function Dock(): ReactNode {
         {lay !== 'compact' && lay !== 'side' && chip}
         <DockButton icon="sound" label="Sounds" hotkey="S" pressed={lay === 'wide' ? panel === 'sounds' : undefined} onClick={toggleSounds} />
         <DockButton icon="chat" label="Chat" hotkey="C" pressed={lay === 'wide' ? panel === 'chat' : undefined} count={unread} onClick={toggleChat} />
-        {canRecord() && <DockButton icon="film" label={recording ? 'Moments, recording' : 'Moments'} hotkey="K" rec={recording} onClick={() => tray.toggle('clips')} />}
+        <DockButton icon="film" label={recording ? 'Moments, recording' : 'Moments'} rec={recording} onClick={() => goService('moments')} />
         <DockButton icon="plan" label="Plan" pressed={planOpen} onClick={togglePlan} />
         <DockButton icon="sliders" label="Settings" onClick={() => tray.toggle('settings')} />
         <DockButton icon="leave" label="Leave" leave onClick={leaveToHome} />

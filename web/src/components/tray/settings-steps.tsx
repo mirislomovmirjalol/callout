@@ -2,7 +2,6 @@ import '@/design/sound.css'
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { Icon } from '@/components/Icon'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
-import { useMediaQuery } from '@/hooks/use-media-query'
 import { Row, Segment } from '@/components/tray/ui'
 import type { StepDef } from '@/components/tray/step-types'
 import { tray, type StepName } from '@/components/tray/tray-store'
@@ -43,9 +42,6 @@ const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({
 const AssistantBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.AssistantBody })))
 const PositionsBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PositionsBody })))
 const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ default: m.PlaceBody })))
-const ClipsBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.ClipsBody })))
-const MomentsSettingsBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.MomentsSettingsBody })))
-const GameBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.GameBody })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
 
 const THEMES: Array<{ value: ThemeChoice; label: string }> = [
@@ -68,19 +64,17 @@ function ThemeRow() {
   )
 }
 
-/** Six rows at most. The sound is the one that matters, so it is second, with the place you are at as its value. */
+/** Five rows at most (the phone deck lives in Moments, Live). The sound is the one that matters, so it is second, with the place you are at as its value. */
 function SettingsList() {
   const available = useAccount((s) => s.available)
   const user = useAccount((s) => s.user)
   const cues = useSetting('cues')
   const cur = useCurrentPlace()
-  const mouse = useMediaQuery('(hover: hover) and (pointer: fine)')
   return (
     <div className="stack" style={{ gap: 8 }}>
       {available && <Row icon="user" label={user ? 'Account' : 'Sign in'} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
       <Row icon="mic" label="Sound" value={cur?.name ?? 'Custom'} onClick={() => tray.go('settings.sound')} />
       <Row icon="bell" label="Alerts" value={cues ? 'On' : 'Off'} onClick={() => tray.go('settings.alerts')} />
-      {mouse && <Row icon="phone" label="Phone remote" onClick={() => tray.go('phone')} />}
       <ThemeRow />
       <Row icon="sliders" label="More" onClick={() => tray.go('settings.more')} />
     </div>
@@ -129,30 +123,6 @@ function PlaceStep(props: { id?: string }) {
   )
 }
 
-function ClipsStep() {
-  return (
-    <Suspense fallback={null}>
-      <ClipsBody />
-    </Suspense>
-  )
-}
-
-function MomentsSettingsStep() {
-  return (
-    <Suspense fallback={null}>
-      <MomentsSettingsBody />
-    </Suspense>
-  )
-}
-
-function GameStep() {
-  return (
-    <Suspense fallback={null}>
-      <GameBody />
-    </Suspense>
-  )
-}
-
 function PhoneBody() {
   return (
     <Suspense fallback={null}>
@@ -163,13 +133,10 @@ function PhoneBody() {
 
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
 
-export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | 'clips' | `settings.${string}`>, StepDef> = {
+export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | `settings.${string}`>, StepDef> = {
   settings: def('Settings', SettingsList),
   doctor: def('Check my mic', DoctorBody),
   phone: def('Phone remote', PhoneBody),
-  clips: def('Moments', ClipsStep),
-  'settings.game': def('Game', GameStep),
-  'settings.moments': def('Moments settings', MomentsSettingsStep),
   'settings.sound': def('Sound', SoundSection),
   'settings.place': def('Sound place', PlaceStep, { title: (p) => (p.id ? 'Sound place' : 'Save this place') }),
   'settings.tune': def('Fine-tune', TuneSection),

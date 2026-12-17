@@ -44,9 +44,6 @@ export type StepName =
   | 'settings.overlay'
   | 'settings.positions'
   | 'settings.lab'
-  | 'settings.game'
-  | 'settings.moments'
-  | 'clips'
 
 export type StepParams = Record<string, unknown>
 

@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { BigCard, RoomRow } from '@/components/RoomCard'
+import { ServiceSwitch } from '@/components/shell/Services'
 import { tray } from '@/components/tray/tray-store'
 import { Btn } from '@/components/tray/ui'
 import { personIndex, useAccount, type Friend, type SquadSummary } from '@/lib/account'
@@ -167,6 +168,7 @@ export function Home() {
         <div className="home">
           <div className="top hfade">
             <span className="grow" />
+            <ServiceSwitch className="svc-wide" />
             {settings}
           </div>
           <div className="hblocks">
@@ -221,6 +223,7 @@ export function Home() {
             </span>
           )}
           <label className="me">{nameField(false)}</label>
+          <ServiceSwitch className="svc-wide" />
           {available && !user && (
             <button type="button" className="pill-btn quiet" onClick={() => tray.open('signin')}>
               Sign in
