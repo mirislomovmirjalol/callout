@@ -1,14 +1,14 @@
 // The soundboard: eight short clips. The server only relays the clip's id; each browser plays its own copy
 // through the engine's AudioContext, so deafen, the output device and the volume apply here.
 import list from '@shared/sounds/sounds.json'
-import airhorn from '@shared/sounds/airhorn.wav?url'
-import boing from '@shared/sounds/boing.wav?url'
-import buzzer from '@shared/sounds/buzzer.wav?url'
-import crickets from '@shared/sounds/crickets.wav?url'
-import ding from '@shared/sounds/ding.wav?url'
-import fanfare from '@shared/sounds/fanfare.wav?url'
-import rimshot from '@shared/sounds/rimshot.wav?url'
-import sadTrombone from '@shared/sounds/sad-trombone.wav?url'
+import airhorn from '@shared/sounds/web/airhorn.m4a?url'
+import boing from '@shared/sounds/web/boing.m4a?url'
+import buzzer from '@shared/sounds/web/buzzer.m4a?url'
+import crickets from '@shared/sounds/web/crickets.m4a?url'
+import ding from '@shared/sounds/web/ding.m4a?url'
+import fanfare from '@shared/sounds/web/fanfare.m4a?url'
+import rimshot from '@shared/sounds/web/rimshot.m4a?url'
+import sadTrombone from '@shared/sounds/web/sad-trombone.m4a?url'
 
 const URLS: Record<string, string> = {
   airhorn,
