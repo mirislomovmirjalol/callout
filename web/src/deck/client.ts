@@ -365,6 +365,9 @@ function onMessage(raw: string, sock: WebSocket) {
 }
 
 function applyState(next: DeckState) {
+  // The game clock offset is measured now, when the state arrives — not later when a tab first draws it.
+  const g = (next as { game?: { now?: number; rx?: number } }).game
+  if (g && typeof g === 'object') g.rx = Date.now()
   const prev = deck.get().state
   const derived = prev ? diffEvents(prev, next) : []
   const patch: Partial<DeckView> = { state: next, pending: {} }

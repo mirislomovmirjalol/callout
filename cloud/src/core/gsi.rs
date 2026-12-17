@@ -8,7 +8,9 @@
 use serde_json::{json, Value};
 
 /// Least time between two `live` events.
-pub const LIVE_EVERY_MS: u64 = 500;
+/// No time gate any more: CS2 already posts at most every 0.1 s (`throttle`), and a gate dropped quick changes
+/// (a grenade in hand for 0.3 s) and could hold the last change back until the next 10 s heartbeat.
+pub const LIVE_EVERY_MS: u64 = 0;
 
 /// What we keep of one payload.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -186,7 +188,9 @@ fn weapons(v: &Value) -> (String, u64, u64, String, String, Vec<String>) {
             "Pistol" => secondary = name,
             "Grenade" => {
                 // The game gives the count in ammo_reserve; a flashbang is the only one you can hold twice.
-                let count = n(w, &["ammo_reserve"]).clamp(1, if name == "flashbang" { 2 } else { 1 });
+                // A thrown last grenade can linger for a moment with 0 left: that is 0, not 1.
+                let cap = if name == "flashbang" { 2 } else { 1 };
+                let count = if w.get("ammo_reserve").is_some() { n(w, &["ammo_reserve"]).min(cap) } else { 1 };
                 grenades.extend(std::iter::repeat_n(name, count as usize));
             }
             _ => {}
@@ -320,6 +324,17 @@ pub fn events(prev: Option<&Snap>, cur: &Snap, at: u64) -> Vec<Value> {
     }
     if p.health > 0 && cur.health == 0 && p.round == cur.round && cur.phase == "live" {
         out.push(json!({ "ev": "death", "round": cur.round, "map": cur.map, "at": at }));
+    }
+    // A grenade left my hand: one fewer of a kind, alive both times, same round. Seen here on every post from the
+    // game (the `live` event to the PC can skip the short moment the grenade was in hand).
+    if p.health > 0 && cur.health > 0 && p.round == cur.round {
+        for kind in ["smokegrenade", "molotov", "incgrenade", "flashbang", "hegrenade", "decoy"] {
+            let before = p.grenades.iter().filter(|g| g.as_str() == kind).count();
+            let after = cur.grenades.iter().filter(|g| g.as_str() == kind).count();
+            if after < before {
+                out.push(json!({ "ev": "nade", "kind": kind, "round": cur.round, "at": at }));
+            }
+        }
     }
     if cur.round_kills > p.round_kills {
         out.push(json!({ "ev": "kill", "round": cur.round, "roundKills": cur.round_kills, "headshot": cur.round_hs > p.round_hs }));
@@ -509,15 +524,14 @@ mod tests {
     }
 
     #[test]
-    fn live_is_throttled_and_only_on_change() {
+    fn live_only_on_change() {
         let mut g = LiveGate::default();
         let a = snap(true, 100, 5, "live", 0, 0).live();
         let mut b = a.clone();
         b.money = 900;
         assert!(g.pass(&a, 1000));
-        assert!(!g.pass(&b, 1100), "too soon");
-        assert!(!g.pass(&a, 2000), "unchanged");
-        assert!(g.pass(&b, 1500));
+        assert!(!g.pass(&a, 1050), "unchanged");
+        assert!(g.pass(&b, 1100), "a change goes out at once");
         assert!(!g.pass(&b, 9000), "same again");
         assert!(g.pass(&a, 9000));
         let e = live_event(&a, 7);
@@ -639,6 +653,15 @@ mod tests {
         assert_eq!(names(&events(Some(&a), &spec, 1)), ["bomb"]);
         // First payload of a connection that finds the bomb already planted.
         assert_eq!(names(&events(None, &planted, 1)), ["map", "bomb"]);
+    }
+
+    #[test]
+    fn a_thrown_smoke_is_an_event() {
+        let a = parse(&cs2()).unwrap();
+        let mut b = a.clone();
+        b.grenades.retain(|g| g != "smokegrenade");
+        assert_eq!(events(Some(&a), &b, 5).iter().filter(|e| e["ev"] == "nade").map(|e| e["kind"].clone()).collect::<Vec<_>>(), vec![json!("smokegrenade")]);
+        assert!(events(Some(&b), &a, 6).iter().all(|e| e["ev"] != "nade"), "buying is not throwing");
     }
 
     #[test]

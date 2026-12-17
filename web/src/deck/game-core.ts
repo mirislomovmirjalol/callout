@@ -156,11 +156,12 @@ export function grenadeList(g: string[]): { name: string; n: number }[] {
 const offsets = new WeakMap<object, number>()
 let steady: number | null = null
 /** ms to add to a PC time to get this phone's time. Measured once per state the PC sent (`now` is the PC's clock at the moment it built it); 0 for an older PC. */
-export function clockOffset(game: Pick<DeckGameState, 'now'>, localNow = Date.now()): number {
+export function clockOffset(game: Pick<DeckGameState, 'now'> & { rx?: number }, localNow = Date.now()): number {
   if (typeof game.now !== 'number') return 0
   let o = offsets.get(game)
   if (o === undefined) {
-    o = localNow - game.now
+    // `rx`: when the phone received this state (set in client.ts). Without it, now is the best guess.
+    o = (game.rx ?? localNow) - game.now
     // Every state measures it a little differently (network jitter): keep the old value unless the clocks really moved.
     o = steady !== null && Math.abs(o - steady) < 500 ? steady : o
     steady = o

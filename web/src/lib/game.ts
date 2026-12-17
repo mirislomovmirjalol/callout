@@ -2,7 +2,7 @@ import { createStore, useStore } from './store'
 import type { GameBomb, GameMe, GamePos } from './game-types'
 import { BOMB_SECONDS } from './bomb-core'
 import { pushTrail } from './trail'
-import { clockStep, detectThrow, NO_CLOCK, T as NADE_T, type Nade } from './nades-core'
+import { clockStep, nadeKind, NO_CLOCK, T as NADE_T, type Nade } from './nades-core'
 
 /** Game events from the account socket (`{ t: 'game', ev, ... }`), sent by the server from CS2's state integration. */
 export type GameLive = GameMe & { ev: 'live' }
@@ -57,10 +57,8 @@ export function handleGame(m: { [k: string]: unknown }) {
     // A new round or map clears what belonged to the last one.
     const fresh = !prev.live || prev.live.round !== live.round || prev.live.map !== live.map
     const clock = clockStep({ roundStartedAt: prev.roundStartedAt, freezeStartedAt: prev.freezeStartedAt, lastFreezeMs: prev.lastFreezeMs }, prev.live, live, seenAt)
-    // A grenade left my hand: remember where I stood (my newest position).
-    const kind = detectThrow(prev.live, live)
-    const p = prev.pos
-    const nades = fresh ? [] : kind && p ? [...prev.nades, { id: `${live.round}-${seenAt}`, kind, x: p.x, y: p.y, yaw: p.yaw, at: seenAt }].slice(-NADE_T.maxNades) : prev.nades
+    // Throws come as their own `nade` event from the server, which sees every update from the game.
+    const nades = fresh ? [] : prev.nades
     gameStore.patch({
       live,
       seenAt,
@@ -82,8 +80,19 @@ export function handleGame(m: { [k: string]: unknown }) {
     const state = m.state
     if (state !== 'planted' && state !== 'defused' && state !== 'exploded') return
     const prev = gameStore.get().bomb
-    const plantedAt = state === 'planted' || !prev ? seenAt : prev.plantedAt
+    // A repeated "planted" (the server restarted mid-round) keeps the first plant time.
+    const plantedAt = !prev || (state === 'planted' && prev.state !== 'planted') ? seenAt : prev.plantedAt
     gameStore.patch({ bomb: { state, plantedAt, blowsAt: plantedAt + BOMB_SECONDS * 1000 }, seenAt })
+    return
+  }
+  if (m.ev === 'nade') {
+    const kind = nadeKind(String(m.kind ?? ''))
+    const g = gameStore.get()
+    if (!kind || !g.live || Number(m.round) !== g.live.round) return
+    // Where I stood when it left my hand (my newest position), at the moment this PC heard it.
+    const p = g.pos ?? g.trail[g.trail.length - 1]
+    const nade: Nade = { id: `${g.live.round}-${seenAt}`, kind, x: p?.x ?? 0, y: p?.y ?? 0, yaw: p?.yaw ?? 0, at: seenAt }
+    gameStore.patch({ nades: [...g.nades, nade].slice(-NADE_T.maxNades), seenAt })
     return
   }
   if (m.ev === 'hello') {
