@@ -42,15 +42,45 @@ export function startIndex(pieces: readonly Piece[], fromUs: number): number {
   return best
 }
 
-/** The pieces `[start, end)` of one clip: from the keyframe before `now - seconds`, to the end, within one encoder setup. */
+/** Less footage than this is not worth a clip. */
+export const MIN_CLIP_SECONDS = 2
+
+/** How much footage the pieces cover, in microseconds. */
+export const spanUs = (pieces: readonly Piece[]) => (pieces.length ? pieces[pieces.length - 1].ts + pieces[pieces.length - 1].dur - pieces[0].ts : 0)
+
+/** The pieces `[start, end)` of one clip: from the keyframe before `now - seconds`, to the end, within one encoder setup. Null with under 2 s of footage. */
 export function clipRange(pieces: readonly Piece[], seconds: number): { start: number; end: number } | null {
-  if (!pieces.length) return null
+  if (!pieces.length || spanUs(pieces) < MIN_CLIP_SECONDS * US) return null
   const last = pieces[pieces.length - 1]
   const start = startIndex(pieces, last.ts - seconds * US)
   if (start < 0) return null
   let end = start + 1
   while (end < pieces.length && pieces[end].cfg === pieces[start].cfg) end++
+  if (spanUs(pieces.slice(start, end)) < MIN_CLIP_SECONDS * US) return null
   return { start, end }
+}
+
+/** How the encoder is set up. The second one is the fallback: software, 720p30, lower bitrate. */
+export interface EncProfile {
+  hw: 'prefer-hardware' | 'prefer-software'
+  bitrate: number
+  fps: number
+  maxW: number
+  maxH: number
+}
+export const PROFILES: readonly EncProfile[] = [
+  { hw: 'prefer-hardware', bitrate: 3_500_000, fps: 30, maxW: Infinity, maxH: Infinity },
+  { hw: 'prefer-software', bitrate: 2_000_000, fps: 30, maxW: 1280, maxH: 720 },
+]
+
+/** The next profile to try after `i` failed, or -1 when there is none (show the error). */
+export const nextProfile = (i: number) => (i + 1 < PROFILES.length ? i + 1 : -1)
+
+/** Fit w x h inside max, keep the shape, never upscale, even numbers (H.264 needs them). */
+export function fitSize(w: number, h: number, maxW: number, maxH: number): { w: number; h: number } {
+  const k = Math.min(1, maxW / w, maxH / h)
+  const even = (n: number) => Math.max(2, Math.floor((n * k) / 2) * 2)
+  return { w: even(w), h: even(h) }
 }
 
 /** Do we need a keyframe for this frame? Every second, and always the first. */

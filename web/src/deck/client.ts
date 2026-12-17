@@ -1,5 +1,6 @@
 // The phone's end of the deck: one WebSocket to the PC's space, state mirrored from the PC,
 // commands sent back. Reconnects by itself; a dead token ends in the "gone" state.
+import { keepClips } from '@/lib/clip-send-core'
 import type { DeckState, DeckCommand, DeckClipKind, DeckClipMessage } from '@/lib/deck-protocol'
 import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
@@ -67,7 +68,6 @@ interface Partial_ {
   meta?: DeckClipMessage['meta']
 }
 const incoming = new Map<string, Partial_>()
-const KEEP_OTHERS = 3
 
 function fromBase64(b64: string): Uint8Array {
   const bin = atob(b64)
@@ -77,19 +77,18 @@ function fromBase64(b64: string): Uint8Array {
 }
 
 function keepNewest(items: PhoneClip[]): PhoneClip[] {
-  const death = items.find((c) => c.kind === 'death')
-  const others = items.filter((c) => c !== death).slice(0, KEEP_OTHERS)
-  const keep = new Set<PhoneClip>([...(death ? [death] : []), ...others])
+  const kept = keepClips(items)
+  const keep = new Set(kept)
   items.forEach((c) => !keep.has(c) && URL.revokeObjectURL(c.url))
-  return items.filter((c) => keep.has(c))
+  return kept
 }
 
 function onClipPiece(m: DeckClipMessage) {
   if (typeof m.id !== 'string' || typeof m.d !== 'string' || !(m.total > 0 && m.total <= 400) || !(m.seq >= 0 && m.seq < m.total)) return
   let p = incoming.get(m.id)
   if (!p) {
-    // A phone keeps one clip in flight at a time: an unfinished older one is dropped.
-    if (incoming.size >= 2) incoming.delete(incoming.keys().next().value as string)
+    // One clip in flight at a time: a newer one starting drops the unfinished older one.
+    incoming.clear()
     p = { parts: new Array(m.total).fill(undefined), got: 0 }
     incoming.set(m.id, p)
   }
@@ -105,6 +104,8 @@ function onClipPiece(m: DeckClipMessage) {
   if (p.got < m.total || !p.meta) return
   incoming.delete(m.id)
   const blob = new Blob(p.parts as BlobPart[], { type: p.meta.mime || 'video/mp4' })
+  const old = clips.get().items.find((c) => c.id === m.id)
+  if (old) URL.revokeObjectURL(old.url)
   const item: PhoneClip = { id: m.id, kind: p.meta.kind, title: p.meta.title, map: p.meta.map, round: p.meta.round, at: p.meta.at, url: URL.createObjectURL(blob) }
   clips.set({ items: keepNewest([item, ...clips.get().items.filter((c) => c.id !== m.id)]) })
 }
@@ -197,6 +198,8 @@ function open() {
   sock.onclose = () => {
     if (ws !== sock) return
     ws = null
+    // A half-received clip cannot continue on a new socket.
+    incoming.clear()
     window.clearInterval(ping)
     if (deck.get().link === 'gone') return
     deck.patch({ link: 'reconnecting' })

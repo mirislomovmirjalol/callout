@@ -43,6 +43,11 @@ export class Signaling {
     this.attempt = 0
   }
 
+  /** Bytes still waiting to leave the socket. */
+  buffered(): number {
+    return this.ws?.bufferedAmount ?? 0
+  }
+
   send(message: ClientMessage): boolean {
     if (this.ws?.readyState !== WebSocket.OPEN) return false
     this.ws.send(JSON.stringify(message))
