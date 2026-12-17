@@ -13,6 +13,14 @@ export interface Clip {
   title: string
   /** Length of the clip in ms. */
   ms: number
+  /** Kept by the user. Unsaved clips are deleted when the match ends (see SPEC-moments.md). */
+  saved?: boolean
+  /** The match this clip belongs to: `${map}:${epoch ms the match was first seen}`. */
+  match?: string
+  /** Another angle of the clip with this id, recorded on a teammate's PC. */
+  parent?: string
+  /** Whose screen this is: the teammate's name ('' or absent = mine). */
+  owner?: string
 }
 
 /** Saved clips, newest first. Filled by `listClips()`, kept current by `saveClip` and `deleteClip`. */
