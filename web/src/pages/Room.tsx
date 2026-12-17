@@ -13,6 +13,7 @@ import { useHotkeys } from '@/hooks/use-hotkeys'
 import { spaceTitle } from '@/lib/identity'
 import { useSetting } from '@/lib/settings'
 import { fitPeople } from '@/lib/people-fit'
+import { useAwake } from '@/lib/awake'
 import { useLayout, type Layout } from '@/lib/layout'
 import { focusChat, panelStore, toggleChat, toggleSounds } from '@/lib/panel'
 import { resetChatDraft } from '@/components/ChatPanel'
@@ -324,6 +325,7 @@ export function Room() {
   const ptt = useSetting('transmitMode') === 'ptt'
 
   useEffect(() => resetChatDraft, [])
+  useAwake()
 
   return (
     <main ref={view} className="pg-room room" data-tray-inert aria-label="Room" data-panel={lay === 'wide' && panelOpen ? 'open' : 'closed'}>

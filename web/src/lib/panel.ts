@@ -1,9 +1,11 @@
 // The side panel (Chat and Sounds) that wide windows have next to the room. Open or closed is remembered.
 // In every other layout the same two things are trays.
 import { tray, trayState } from '@/components/tray/tray-store'
-import { CHAT_INPUT_ID } from '@/components/ChatPanel'
 import { layout } from './layout'
 import { createStore } from './store'
+
+/** The chat field's id: panel.ts must not import the chat component, or the call code lands in the first download. */
+export const CHAT_INPUT_ID = 'chat-input'
 
 export type PanelTab = 'chat' | 'sounds'
 const KEY = 'callout.panel.v1'

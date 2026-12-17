@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { newRoomId, slugify, spaceTitle } from '../src/lib/identity.ts'
+import { spaceTitle } from '../src/lib/identity.ts'
+import { newRoomId, slugify } from '../src/lib/slug.ts'
 
 test('a room made here ends in a digit and three more, and the title hides it', () => {
   for (let i = 0; i < 200; i++) {

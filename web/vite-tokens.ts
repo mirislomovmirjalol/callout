@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import { classify } from './src/lib/layout-core.ts'
+import { splashLinks } from './splash-sizes.ts'
 
 interface Palette {
   background: string
@@ -91,6 +92,10 @@ function manifest(t: Tokens): string {
       start_url: '/',
       scope: '/',
       display: 'standalone',
+      display_override: ['standalone'],
+      orientation: 'any',
+      lang: 'en',
+      categories: ['social', 'utilities'],
       background_color: t.dark.background,
       theme_color: t.dark.background,
       icons: [
@@ -116,7 +121,12 @@ export function tokensPlugin(): Plugin {
     transformIndexHtml() {
       const t = read()
       return [
-        { tag: 'meta', attrs: { name: 'theme-color', content: t.dark.background }, injectTo: 'head-prepend' },
+        // The browser bar follows the system until lib/theme.ts replaces these with the chosen theme's colour.
+        { tag: 'meta', attrs: { name: 'theme-color', content: t.dark.background, media: '(prefers-color-scheme: dark)' }, injectTo: 'head-prepend' },
+        { tag: 'meta', attrs: { name: 'theme-color', content: t.light.background, media: '(prefers-color-scheme: light)' }, injectTo: 'head-prepend' },
+        // `default` is the system's own bar: black with white text in dark, white with black text in light. (black-translucent would put white text on a white page.)
+        { tag: 'meta', attrs: { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }, injectTo: 'head' },
+        ...splashLinks().map(({ media, href }) => ({ tag: 'link', attrs: { rel: 'apple-touch-startup-image', media, href }, injectTo: 'head' as const })),
         { tag: 'style', children: tokensCss(t), injectTo: 'head-prepend' },
         { tag: 'script', children: THEME_SCRIPT, injectTo: 'head-prepend' },
         { tag: 'script', children: LAYOUT_SCRIPT, injectTo: 'head-prepend' },

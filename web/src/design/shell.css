@@ -307,5 +307,9 @@ button.me-c:active { transform: scale(.96); }
 .hs-art { grid-area: a; justify-self: start; color: var(--text); display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px; border-radius: 16px; background: var(--tray); font-size: 16px; font-weight: 500; }
 .hs-art.wide { width: 100%; justify-content: space-between; flex-direction: row-reverse; }
 
-.h1 { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -.03em; }
 .dl-body { width: 100%; max-width: 480px; margin: auto; padding: 8px 0 24px; }
+
+/* Feels like an app, in the browser and from the Home Screen: no page bounce, no callouts or selection on controls. */
+html, body { overscroll-behavior: none; }
+button, [role=button], [role=radio], a, .rcard, .person, .dbtn, .ptt-chip, .t-head { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+input, textarea, select { font-size: max(16px, 1em); }

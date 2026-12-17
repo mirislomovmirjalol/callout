@@ -6,9 +6,9 @@ import type { ChatMessage } from '@/lib/protocol'
 import { sendChat, sessionStore } from '@/lib/session'
 import { createStore, useStore } from '@/lib/store'
 import { success } from '@/lib/haptics'
+import { CHAT_INPUT_ID } from '@/lib/panel'
 import { cn } from '@/lib/utils'
 
-export const CHAT_INPUT_ID = 'chat-input'
 
 /** What you typed and where you were reading outlive the panel: a window that changes layout swaps the tray for the
  *  side panel (or back), and the new one must come up as the old one was. */
