@@ -1,6 +1,6 @@
-// Room tab: the room card, who is here and talking, tap a person for volume, and the big Mute and Deafen.
+// Room tab: a compact room header, the game area, the big Mute, Deafen and Clip, and who is here (tap for volume).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { command, deck, levels, setDeafened, setMuted } from './client'
+import { command, deck, setDeafened, setMuted } from './client'
 import { Filled, Glyph } from './icons'
 import { ClipCard, GameHint, LiveStrip } from './ClipCard'
 import { Circle, LiveCircle, Roll, Sheet, Slider, SwitchRow } from './ui'
@@ -10,50 +10,6 @@ import { prettySpace, tick } from './util'
 import { colorVar, GLYPHS, roomLook } from '@/lib/identity'
 import { useStore } from '@/lib/store'
 import type { DeckPerson } from '@/lib/deck-protocol'
-
-/** A thin line that follows my mic. It is the card's one moving thing. */
-function Wave() {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const cv = ref.current!
-    const ctx = cv.getContext('2d')!
-    const hist: number[] = new Array(48).fill(0)
-    const draw = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
-      const w = cv.clientWidth
-      const h = cv.clientHeight
-      if (cv.width !== Math.round(w * dpr)) {
-        cv.width = Math.round(w * dpr)
-        cv.height = Math.round(h * dpr)
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.clearRect(0, 0, w, h)
-      ctx.beginPath()
-      const mid = h - 14
-      hist.forEach((v, i) => {
-        const x = (i / (hist.length - 1)) * w
-        const y = mid - (v / 100) * (h - 24)
-        if (i === 0) ctx.moveTo(x, y)
-        else {
-          const px = ((i - 0.5) / (hist.length - 1)) * w
-          ctx.quadraticCurveTo(px, (mid - (hist[i - 1] / 100) * (h - 24) + y) / 2, x, y)
-        }
-      })
-      ctx.strokeStyle = 'rgba(255,255,255,.9)'
-      ctx.lineWidth = 2.5
-      ctx.lineCap = 'round'
-      ctx.lineJoin = 'round'
-      ctx.stroke()
-    }
-    draw()
-    return levels.subscribe(() => {
-      hist.push(levels.get().l[0] ?? 0)
-      hist.shift()
-      draw()
-    })
-  }, [])
-  return <canvas ref={ref} aria-hidden="true" />
-}
 
 function PersonSheet({ person, onClose }: { person: DeckPerson | null; onClose: () => void }) {
   // Keep showing the last person while the sheet slides out.
@@ -130,10 +86,11 @@ function Person({ p, slot, leaving, arrive, onOpen }: { p: DeckPerson; slot: num
       <LiveCircle
         slot={slot}
         color={p.color}
+        size={44}
         badge={
           p.muted || p.deafened ? (
             <span className="badge">
-              <Filled name={p.deafened ? 'headphonesoff' : 'micoff'} size={16} />
+              <Filled name={p.deafened ? 'headphonesoff' : 'micoff'} size={12} />
             </span>
           ) : undefined
         }
@@ -181,61 +138,59 @@ export function RoomPanel() {
   const look = st.look ?? roomLook(st.space)
   const color = colorVar(look.color)
 
+  const several = st.channels.length > 1
+
   return (
-    <div className="roomwrap">
-      <div className="rleft">
-        <div className="rcard" data-col={look.color} style={{ ['--c' as string]: color } as React.CSSProperties}>
+    <div className="room">
+      <div className="rl">
+        <header className="rhead" data-col={look.color} style={{ ['--c' as string]: color } as React.CSSProperties}>
           <span className="g">
-            <Glyph index={Math.max(0, GLYPHS.indexOf(look.glyph))} size={28} />
+            <Glyph index={Math.max(0, GLYPHS.indexOf(look.glyph))} size={20} />
           </span>
-          <div className="rn">{prettySpace(st.space)}</div>
-          <div className="rs">
-            {mine?.name ?? 'Lobby'} · {people.length} here
+          <h1 className="rn">{prettySpace(st.space)}</h1>
+          <span className="rs">{people.length} here</span>
+        </header>
+        {several && (
+          <div className="chips" role="group" aria-label="Channels">
+            {st.channels.map((c) => (
+              <button key={c.id} type="button" className="chip" aria-pressed={c.id === st.channel} onClick={() => c.id !== st.channel && command({ action: 'move', args: { channel: c.id } })}>
+                {c.name}
+                <i>
+                  <Roll value={c.people.length} />
+                </i>
+              </button>
+            ))}
           </div>
-          <Wave />
+        )}
+        <div className="game">
+          <ClipCard fallback={st.game ? <LiveStrip game={st.game} /> : <GameHint rec={!!st.rec} />} />
         </div>
-        <div className="chips" role="group" aria-label="Channels">
-          {st.channels.map((c) => (
-            <button key={c.id} type="button" className="chip" aria-pressed={c.id === st.channel} onClick={() => c.id !== st.channel && command({ action: 'move', args: { channel: c.id } })}>
-              {c.name}
-              <i>
-                <Roll value={c.people.length} />
-              </i>
-            </button>
-          ))}
-        </div>
-        <div className="actions">
+      </div>
+      <div className="rr">
+        <div className="controls">
           <button type="button" className={`big${muted ? ' on' : ''}`} aria-pressed={muted} onClick={() => { tick(); setMuted(!muted) }}>
-            <Filled name={muted ? 'micoff' : 'mic'} size={30} />
+            <Filled name={muted ? 'micoff' : 'mic'} size={28} />
             <span>
               {muted ? 'Muted' : 'Mute'}
               <small>{muted ? 'Tap to unmute' : 'You are live'}</small>
             </span>
           </button>
           <button type="button" className={`big${deafened ? ' on' : ''}`} aria-pressed={deafened} onClick={() => { tick(); setDeafened(!deafened) }}>
-            <Filled name={deafened ? 'headphonesoff' : 'headphones'} size={30} />
+            <Filled name={deafened ? 'headphonesoff' : 'headphones'} size={28} />
             <span>
               {deafened ? 'Deafened' : 'Deafen'}
               <small>{deafened ? 'Tap to hear' : 'You hear all'}</small>
             </span>
           </button>
           <button type="button" className="big clipbtn" disabled={!st.rec} onClick={() => { tick(); command({ action: 'clip' }) }}>
-            <Filled name="film" size={26} />
+            <Filled name="film" size={24} />
             <span>
               Clip
               <small>{st.rec ? 'Save the last 30 seconds' : 'Turn on Record on the PC'}</small>
             </span>
           </button>
         </div>
-      </div>
-      <div className="scroll rright">
-        {st.game ? <LiveStrip game={st.game} /> : <GameHint rec={!!st.rec} />}
-        <ClipCard />
-        {people.length === 0 ? (
-          <p className="empty">Nobody here yet.</p>
-        ) : (
-          <People key={st.channel} people={people} swap={swapped} onOpen={(id) => { tick(); setOpenId(id) }} />
-        )}
+        {people.length > 0 && <People key={st.channel} people={people} swap={swapped} onOpen={(id) => { tick(); setOpenId(id) }} />}
       </div>
       <PersonSheet person={open} onClose={() => setOpenId(null)} />
     </div>

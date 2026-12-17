@@ -1,14 +1,14 @@
-// The phone page: five tabs over one connection to the PC. It carries no audio and never touches the voice path:
+// The phone page: four tabs over one connection to the PC. It carries no audio and never touches the voice path:
 // every control is a command to the PC, and everything shown is the PC's own state coming back.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertsPanel } from './AlertsPanel'
 import { useAlerts } from './alerts'
 import { AudioPanel } from './AudioPanel'
 import { ChatPanel } from './ChatPanel'
-import { connect, deck, reconnectIfStale, retryNow, type GoneReason } from './client'
-import { Filled, Icon } from './icons'
+import { connect, deck, reconnectIfStale, retryNow, type GoneReason, type TimelineItem } from './client'
+import { Filled, Glyph, Icon } from './icons'
 import { RoomPanel } from './RoomPanel'
 import { SoundsPanel } from './SoundsPanel'
+import { colorOf } from './util'
 import { keepAwake } from './wake'
 import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
@@ -18,7 +18,6 @@ const TABS = [
   { id: 'chat', label: 'Chat', icon: 'chat' },
   { id: 'sounds', label: 'Sounds', icon: 'sounds' },
   { id: 'audio', label: 'Audio', icon: 'audio' },
-  { id: 'alerts', label: 'Alerts', icon: 'alerts' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
@@ -73,6 +72,34 @@ function useViewport(): boolean {
   return kb
 }
 
+/** The newest alert for a few seconds, at the top, then it fades. Whatever was already there when the page opened stays quiet. */
+function Toasts() {
+  const items = useAlerts()
+  const [shown, setShown] = useState<{ item: TimelineItem; out: boolean } | null>(null)
+  const last = useRef(items[0]?.id ?? null)
+  const timers = useRef<number[]>([])
+  const top = items[0]
+  useEffect(() => {
+    if (!top || top.id === last.current) return
+    last.current = top.id
+    timers.current.forEach(clearTimeout)
+    setShown({ item: top, out: false })
+    timers.current = [window.setTimeout(() => setShown((s) => s && { ...s, out: true }), 3200), window.setTimeout(() => setShown(null), 3450)]
+  }, [top])
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  if (!shown) return null
+  const { item } = shown
+  const c = item.color !== undefined ? colorOf(item.color) : undefined
+  return (
+    <div className={`toast${shown.out ? ' out' : ''}`} role="status" aria-live="polite">
+      <span className={`td${item.kind === 'error' ? ' bad' : ''}`} style={c ? ({ ['--c' as string]: c } as React.CSSProperties) : undefined} aria-hidden="true">
+        {item.kind === 'error' ? <Filled name="warn" size={16} /> : item.kind === 'mute' ? <Filled name={/ un(muted|deafened)$/.test(item.text) ? 'mic' : 'micoff'} size={16} /> : item.kind === 'chat' ? <Filled name="chat" size={16} /> : item.kind === 'sound' ? <Filled name="sounds" size={16} /> : item.color !== undefined ? <Glyph index={item.color} size={16} /> : <Filled name={item.kind === 'connection' ? 'plug' : 'info'} size={16} />}
+      </span>
+      <span>{item.text}</span>
+    </div>
+  )
+}
+
 export function DeckApp() {
   const link = useStore(deck, (s) => s.link)
   const gone = useStore(deck, (s) => s.gone)
@@ -85,8 +112,6 @@ export function DeckApp() {
   const [dir, setDir] = useState(0)
   const leaveTimer = useRef(0)
   const kb = useViewport()
-  const alerts = useAlerts()
-  const [seen, setSeen] = useState(() => Date.now())
 
   useEffect(() => {
     connect()
@@ -104,8 +129,6 @@ export function DeckApp() {
   useEffect(() => keepAwake(!gone), [gone])
 
   const pick = (next: Tab) => {
-    // Alerts count as read while that tab is open and when it is left.
-    if (next === 'alerts' || tab === 'alerts') setSeen(Date.now())
     if (next === tab) return
     select()
     setDir(Math.sign(TABS.findIndex((t) => t.id === next) - TABS.findIndex((t) => t.id === tab)))
@@ -114,7 +137,6 @@ export function DeckApp() {
     leaveTimer.current = window.setTimeout(() => setLeaving(null), 200)
     setTab(next)
   }
-  const newAlerts = tab === 'alerts' ? 0 : alerts.filter((a) => a.at > seen).length
 
   const idx = TABS.findIndex((t) => t.id === tab)
   const pcDown = state && state.socket !== 'open'
@@ -141,14 +163,11 @@ export function DeckApp() {
       <section className={`panel${tab === 'audio' ? ' enter' : leaving === 'audio' ? ' leave' : ''}`} hidden={tab !== 'audio' && leaving !== 'audio'} inert={tab !== 'audio' || undefined} aria-label="Audio">
         <AudioPanel />
       </section>
-      <section className={`panel${tab === 'alerts' ? ' enter' : leaving === 'alerts' ? ' leave' : ''}`} hidden={tab !== 'alerts' && leaving !== 'alerts'} inert={tab !== 'alerts' || undefined} aria-label="Alerts">
-        <AlertsPanel />
-      </section>
 
       <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx } as React.CSSProperties}>
         <span className="pillbg" aria-hidden="true" />
         {TABS.map((t) => {
-          const count = t.id === 'chat' ? unread : t.id === 'alerts' ? newAlerts : 0
+          const count = t.id === 'chat' ? unread : 0
           return (
             <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} className="tab" aria-selected={tab === t.id} onClick={() => pick(t.id)}>
               <Filled name={t.icon} size={24} />
@@ -159,6 +178,7 @@ export function DeckApp() {
         })}
       </nav>
 
+      {state && !gone && <Toasts />}
       {gone && <Gone reason={gone} />}
     </div>
   )

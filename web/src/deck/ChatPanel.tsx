@@ -67,7 +67,6 @@ export function ChatPanel({ active }: { active: boolean }) {
 
   return (
     <>
-      <h1 className="h1">Chat</h1>
       <div
         ref={list}
         className="msgs"
@@ -76,7 +75,7 @@ export function ChatPanel({ active }: { active: boolean }) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
         }}
       >
-        {groups.length === 0 && <p className="empty">No messages yet. Say something to the room.</p>}
+        {groups.length === 0 && <p className="empty">No messages yet.</p>}
         {groups.map((g) => (
           <div key={g.key} className={`mg${Number(g.key) > baseline.current ? ' new' : ''}`}>
             <Circle color={g.color} size={28} />

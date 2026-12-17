@@ -173,17 +173,13 @@ try {
   await phone.getByRole('button', { name: 'Horn' }).click();
   check('a sound from the phone plays in the room', await until(async () => (await bea.page.evaluate(() => window.__callout.sounds())).some((s) => s.sound === 'airhorn' && s.name === 'Anna')));
 
-  // ---- audio: talk mode, noise, overall volume
+  // ---- audio: talk mode, noise
   await phone.getByRole('tab', { name: 'Audio' }).click();
   await phone.getByRole('radio', { name: 'Open mic' }).click();
   check('talk mode set from the phone reaches the PC', await until(() => phone.evaluate(() => window.__deck.view().state?.mode === 'open')));
-  await phone.getByRole('radio', { name: 'Off' }).click();
-  check('noise level set from the phone reaches the PC', await until(() => phone.evaluate(() => window.__deck.view().state?.noise === 'off')));
-  const vol = phone.getByRole('slider', { name: 'Everyone' });
-  const vb = await vol.boundingBox();
-  await phone.mouse.click(vb.x + vb.width * 0.4, vb.y + vb.height / 2);
-  check('overall volume from the phone reaches the PC', await until(() => pc.page.evaluate(() => Math.abs(window.__callout.deck.me().volume - 40) <= 4)), String(await pc.page.evaluate(() => window.__callout.deck.me().volume)));
-  check('the mic meter is on screen', await until(() => phone.getByRole('meter', { name: 'Mic level' }).isVisible()));
+  const ns = phone.getByRole('switch', { name: /Noise suppression/ });
+  if ((await ns.getAttribute('aria-checked')) === 'true') await ns.click();
+  check('noise suppression set from the phone reaches the PC', await until(() => phone.evaluate(() => window.__deck.view().state?.noise === 'off')));
   await shot(phone, 'audio-portrait');
 
   // ---- volume of a person
@@ -203,16 +199,14 @@ try {
 
   // ---- alerts
   await bea.page.evaluate(() => window.__callout.moveTo('team-1'));
-  await phone.getByRole('tab', { name: 'Alerts' }).click();
-  check('Alerts lists joins, mutes and messages', (await until(() => phone.locator('.ev', { hasText: /Bea/ }).count())) > 0);
-  await shot(phone, 'alerts-portrait');
-  await phone.getByRole('tab', { name: 'Room' }).click();
+  check('an alert shows as a toast at the top', await until(() => phone.locator('.toast', { hasText: /Bea/ }).isVisible()));
+  await shot(phone, 'toast-portrait');
 
   // ---- sideways
   await phone.setViewportSize({ width: 844, height: 390 });
   await sleep(500);
   await shot(phone, 'room-landscape');
-  for (const t of ['Chat', 'Sounds', 'Audio', 'Alerts']) {
+  for (const t of ['Chat', 'Sounds', 'Audio']) {
     await phone.getByRole('tab', { name: new RegExp(t) }).click();
     await shot(phone, `${t.toLowerCase()}-landscape`);
   }
