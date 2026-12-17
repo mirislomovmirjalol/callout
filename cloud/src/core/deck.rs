@@ -62,7 +62,7 @@ pub fn code_from_bytes(bytes: &[u8]) -> Option<String> {
 
 /// What a PC may relay to its phones.
 pub fn is_relay(t: &str) -> bool {
-    matches!(t, "deck_state" | "deck_levels" | "deck_chat")
+    matches!(t, "deck_state" | "deck_levels" | "deck_chat" | "deck_clip")
 }
 
 /// 128 random bits as base64url without padding (22 characters).

@@ -162,10 +162,13 @@
 .ptt-chip.float.on { background: var(--green); color: #fff; }
 /* Narrow: smaller buttons so six of them fit between the page margins. */
 @container dock (max-width: 343.9px) { .dock { gap: 6px; } .dbtn { --db: 44px; } }
+/* With the Clips button there are seven: shrink a little earlier so they still fit. */
+@container dock (max-width: 379.9px) { .dock:has([aria-keyshortcuts=k]) { gap: 4px; } .dock:has([aria-keyshortcuts=k]) .dbtn { --db: 40px; } }
 :root[data-layout=side] .dockwrap { container-type: size; width: 64px; height: 100%; align-items: center; }
 :root[data-layout=side] .dock { flex-direction: column; border-radius: 32px; }
 :root[data-layout=side] .ptt-chip.float { bottom: auto; left: auto; right: calc(100% + 12px); top: 50%; translate: 0 -50%; }
 @container dock (max-height: 343.9px) { :root[data-layout=side] .dock { gap: 6px; } :root[data-layout=side] .dbtn { --db: 44px; } }
+@container dock (max-height: 379.9px) { :root[data-layout=side] .dock:has([aria-keyshortcuts=k]) { gap: 4px; } :root[data-layout=side] .dock:has([aria-keyshortcuts=k]) .dbtn { --db: 40px; } }
 
 /* ---------- the side panel (wide) ---------- */
 .sidepanel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--tray); border-radius: 32px; box-shadow: var(--tray-shadow), var(--inner); overflow: hidden; corner-shape: squircle; }

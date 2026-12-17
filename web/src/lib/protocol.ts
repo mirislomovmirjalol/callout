@@ -1,4 +1,5 @@
 /** Wire types shared by signaling, mesh and session. */
+import type { DeckClipMessage } from './deck-protocol'
 
 export interface PeerInfo {
   id: string
@@ -112,6 +113,7 @@ export type ClientMessage =
   | { t: 'deck_state'; s: unknown; to?: string }
   | { t: 'deck_levels'; l: number[]; n: number }
   | { t: 'deck_chat'; m: ChatMessage[]; full: boolean; to?: string }
+  | DeckClipMessage
 
 export function parseServerMessage(raw: string): ServerMessage | null {
   try {

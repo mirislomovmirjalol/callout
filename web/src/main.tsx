@@ -8,6 +8,7 @@ import App from './App.tsx'
 
 installKeyboard()
 startAutoClips()
+void import('./lib/clips').then((m) => m.listClips()).catch(() => undefined)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
