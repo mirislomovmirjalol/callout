@@ -1,4 +1,4 @@
-// Chat sheet: read the room's messages and send one. The PC sends it, so it shows up when the PC echoes it back.
+// Chat tab: read the room's messages and send one. The PC sends it, so it shows up when the PC echoes it back.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { command, deck, setChatOpen } from './client'
 import { Circle } from './ui'
@@ -30,9 +30,7 @@ function group(msgs: ChatMessage[], colorFor: (m: ChatMessage) => number): Group
   return out
 }
 
-/** Mounted only while the chat sheet is open, so being mounted means being read. */
-export function ChatPanel() {
-  const active = true
+export function ChatPanel({ active }: { active: boolean }) {
   const chat = useStore(deck, (s) => s.chat)
   const state = useStore(deck, (s) => s.state)
   const [text, setText] = useState('')
@@ -68,7 +66,8 @@ export function ChatPanel() {
   }
 
   return (
-    <div className="chatbox">
+    <>
+      <h1 className="h1">Chat</h1>
       <div
         ref={list}
         className="msgs"
@@ -118,6 +117,6 @@ export function ChatPanel() {
           </button>
         </div>
       </form>
-    </div>
+    </>
   )
 }
