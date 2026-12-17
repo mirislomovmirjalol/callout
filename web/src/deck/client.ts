@@ -123,8 +123,8 @@ function onClipPiece(m: DeckClipMessage) {
   }
   let p = incoming.get(m.id)
   if (!p) {
-    // One clip in flight at a time: a newer one starting drops the unfinished older one.
-    incoming.clear()
+    // Two clips in flight at most (a small death clip may overtake a bigger one): a third drops the oldest unfinished.
+    while (incoming.size >= 2) incoming.delete(incoming.keys().next().value!)
     p = { parts: new Array(m.total).fill(undefined), got: 0 }
     incoming.set(m.id, p)
   }
@@ -152,6 +152,12 @@ function onClipPiece(m: DeckClipMessage) {
   if (old) URL.revokeObjectURL(old.url)
   const item: PhoneClip = { id: m.id, kind: p.meta.kind, title: p.meta.title, map: p.meta.map, round: p.meta.round, at: p.meta.at, url: URL.createObjectURL(blob), death: !!p.meta.death, arrived: Date.now() }
   clips.set({ items: keepNewest([item, ...clips.get().items.filter((c) => c.id !== m.id)]) })
+}
+
+/** The PC's WebRTC offer for the live video link goes here (death-buffer.ts). */
+let rtcHandler: ((m: Record<string, unknown>) => void) | null = null
+export function setRtcHandler(fn: typeof rtcHandler) {
+  rtcHandler = fn
 }
 
 /** Speaking levels change 15 times a second; they live apart so only the rings re-render. */
@@ -329,6 +335,9 @@ function onMessage(raw: string, sock: Transport) {
       return
     case 'deck_clip':
       onClipPiece(m as unknown as DeckClipMessage)
+      return
+    case 'deck_rtc':
+      rtcHandler?.(m)
       return
     case 'deck_chat': {
       const msgs = m.m as ChatMessage[]

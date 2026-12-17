@@ -135,6 +135,8 @@ export type DeckCommand =
   | { action: 'chat'; args: { text: string } }
   | { action: 'clip' }
   | { action: 'clips_list' }
+  /** The direct video link (deck-rtc.ts): ask for an offer, or answer one. */
+  | { action: 'rtc'; args: { want: true } | { sdp: string } }
   | { action: 'clip_get'; args: { id: string } }
   | { action: 'clip_keep'; args: { id: string; saved: boolean } }
   | { action: 'clip_delete'; args: { id: string } }

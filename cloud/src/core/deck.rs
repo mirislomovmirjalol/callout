@@ -10,7 +10,8 @@
 //! wrong, and an empty budget is refused before the code is even looked at, so codes cannot be guessed.
 //! `deck_close` revokes every phone; a PC that leaves takes its codes and tokens with it.
 //!
-//! PC to server: `deck_open`, `deck_close`, `deck_state`, `deck_levels`, `deck_chat`.
+//! PC to server: `deck_open`, `deck_close`, `deck_state`, `deck_levels`, `deck_chat`, `deck_clip`, `deck_rtc` (WebRTC offer
+//! for the phone's direct video link; the phone answers with `deck_cmd` action `rtc`).
 //! Server to PC: `deck_ready{code,ttl}`, `deck_joined{phone,count}`, `deck_left{phone,count}`, `deck_cmd{from,action,args}`.
 //! Phone to server: `deck_cmd{action,args}`, `ping`.
 //! Server to phone: `deck_hello{id,space,token?}`, the PC's messages as sent, `deck_bye{reason}`, `error`, `pong`.
@@ -34,6 +35,8 @@ pub const CMD_EVERY_MS: f64 = 200.0;
 pub const LEVELS_BURST: f64 = 5.0;
 pub const LEVELS_EVERY_MS: f64 = 50.0;
 pub const MAX_ARGS_BYTES: usize = 2048;
+/// The phone's WebRTC answer (`rtc`, for the direct video link) carries a whole SDP with its candidates.
+pub const MAX_RTC_ARGS_BYTES: usize = 8192;
 
 /// What a PC keeps for its phones. Persisted with the member.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -62,7 +65,7 @@ pub fn code_from_bytes(bytes: &[u8]) -> Option<String> {
 
 /// What a PC may relay to its phones.
 pub fn is_relay(t: &str) -> bool {
-    matches!(t, "deck_state" | "deck_levels" | "deck_chat" | "deck_clip")
+    matches!(t, "deck_state" | "deck_levels" | "deck_chat" | "deck_clip" | "deck_rtc")
 }
 
 /// 128 random bits as base64url without padding (22 characters).
@@ -133,7 +136,8 @@ pub fn cmd_out(
     bucket: &mut Bucket,
     now_ms: u64,
 ) -> Result<Out, Code> {
-    if !valid_action(action) || args.is_some_and(|a| a.get().len() > MAX_ARGS_BYTES) {
+    let max = if action == "rtc" { MAX_RTC_ARGS_BYTES } else { MAX_ARGS_BYTES };
+    if !valid_action(action) || args.is_some_and(|a| a.get().len() > max) {
         return Err(Code::BadRequest);
     }
     if !bucket.take(now_ms as f64, CMD_BURST, CMD_EVERY_MS) {
@@ -466,7 +470,7 @@ mod tests {
 
     #[test]
     fn relay_kinds_and_action_names() {
-        assert!(is_relay("deck_state") && is_relay("deck_levels") && is_relay("deck_chat"));
+        assert!(is_relay("deck_state") && is_relay("deck_levels") && is_relay("deck_chat") && is_relay("deck_rtc"));
         assert!(!is_relay("chat") && !is_relay("deck_cmd") && !is_relay("signal"));
         assert!(valid_action("set_volume") && valid_action("mute"));
         assert!(!valid_action("Mute") && !valid_action("9a") && !valid_action(&"a".repeat(33)));

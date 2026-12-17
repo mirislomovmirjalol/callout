@@ -410,6 +410,8 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 .g-score b { font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -.03em; color: var(--text2); }
 .g-score b.ct { color: #4FA8FF; }
 .g-score b.t { color: #F2B91F; }
+.g-score { position: relative; }
+.g-live { position: absolute; top: 7px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: #34C759; }
 .g-score b:not(.mine) { opacity: .75; }
 .g-score u { text-decoration: none; margin: 0 4px; }
 .g-top .g-bomb { flex: 1 1 100%; }

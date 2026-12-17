@@ -184,6 +184,9 @@ export function setDeckHandler(handler: DeckHandler | null) {
 }
 
 /** Bytes still waiting in the room socket (clips are paced by it). */
+let lastIceServers: RTCIceServer[] = []
+/** The STUN/TURN servers the room gave us (welcome): the phone deck's direct video link uses them too. */
+export const roomIceServers = () => lastIceServers
 export const deckBuffered = () => signaling?.buffered() ?? 0
 
 /** Send a message on the live signaling socket. False when there is none open. */
@@ -470,6 +473,7 @@ function onServerMessage(message: ServerMessage) {
       awaitingWelcome = false
       mesh?.closeAll()
       mesh?.setIceServers(message.iceServers)
+      lastIceServers = message.iceServers
       signaling?.resetBackoff()
       const previous = sessionStore.get().channel
       const others = othersIn(message.channels, message.channel, message.id)
