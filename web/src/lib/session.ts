@@ -22,6 +22,7 @@ import { featureStore } from './features-settings'
 import { layout, positionsActive } from './positions-core'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
+import { resetVoiceFx } from './voice-fx'
 import { refreshSquads } from './account'
 import { registerSquadTitle, roomOfSquad } from './identity'
 import { navigate } from './router'
@@ -204,6 +205,7 @@ function cleanup() {
   levelStore.set({ level: -120, open: false })
   stopClips()
   resetChat()
+  resetVoiceFx()
 }
 
 function backToLobby(error: LobbyError | null) {
