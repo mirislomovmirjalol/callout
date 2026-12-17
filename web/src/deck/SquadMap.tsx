@@ -1,30 +1,15 @@
-// The squad map: our own simple outline of the map, a dot for everyone with facing, an X where someone died, and a 10 s replay.
+// The squad map: Valve's radar image of the map, a dot for everyone with facing, an X where someone died, and a 10 s replay.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GamePos, SquadMember } from '@/lib/game-types'
 import { fitTransform, posAt, replayWindow, REPLAY_MS, toPx, trailUntil, unwrapAngle } from './game-core'
-import { mapFor, type MapDef } from './maps'
+import { floorOf, mapFor, type MapDef } from './maps'
 import { colorOf } from './util'
 
-function Outline({ def }: { def: MapDef }) {
-  return (
-    <g className="gm-floor" aria-hidden="true">
-      {def.fit && Array.from({ length: 7 }, (_, i) => <path key={i} className="gm-grid" d={`M${(i + 1) * 128} 0V1024M0 ${(i + 1) * 128}H1024`} />)}
-      {def.rooms.map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx={26} />)}
-      {def.lanes.map((l, i) => <polyline key={i} points={l.p.map((p) => p.join(' ')).join(' ')} strokeWidth={l.w} />)}
-    </g>
-  )
-}
-
-function Labels({ def }: { def: MapDef }) {
-  return (
-    <g className="gm-labels" aria-hidden="true">
-      {def.labels.map((l) => (
-        <text key={l.t} x={l.x} y={l.y} className={l.big ? 'big' : undefined}>
-          {l.t}
-        </text>
-      ))}
-    </g>
-  )
+function Radar({ def, floor }: { def: MapDef; floor: 'upper' | 'lower' }) {
+  if (def.fit || !def.img) {
+    return <g className="gm-floor" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <path key={i} className="gm-grid" d={`M${(i + 1) * 128} 0V1024M0 ${(i + 1) * 128}H1024`} />)}</g>
+  }
+  return <image href={floor === 'lower' && def.lower ? def.lower.img : def.img} x={0} y={0} width={1024} height={1024} className="gm-radar" />
 }
 
 interface Spot {
@@ -139,8 +124,7 @@ export function SquadMap({ map, squad, meAlive }: { map: string; squad: SquadMem
   return (
     <div className="gm">
       <svg viewBox="0 0 1024 1024" role="img" aria-label={`Squad on ${base.name}`}>
-        <Outline def={base} />
-        <Labels def={base} />
+        <Radar def={base} floor={floorOf(base, squad.find((m) => m.me)?.trail.at(-1)?.z ?? 0)} />
         {lines.map(({ m, pts }) => (
           <polyline key={m.id} points={pts} className="gm-trail" style={{ ['--c' as string]: colorOf(m.color) } as React.CSSProperties} />
         ))}
