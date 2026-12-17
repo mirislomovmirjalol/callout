@@ -163,6 +163,13 @@ function applyGains() {
 type DeckHandler = (message: ServerMessage) => void
 let deckHandler: DeckHandler | null = null
 
+let roomGameHandler: ((message: Extract<ServerMessage, { t: 'game' }>) => void) | null = null
+
+/** squad-game.ts gets every teammate's `game` message. */
+export function setRoomGameHandler(handler: typeof roomGameHandler) {
+  roomGameHandler = handler
+}
+
 /** deck-host.ts gets every `deck_*` message and each `welcome` (a new socket needs a new deck). */
 export function setDeckHandler(handler: DeckHandler | null) {
   deckHandler = handler
@@ -481,6 +488,10 @@ function onServerMessage(message: ServerMessage) {
       }
       hasWelcomed = true
       deckHandler?.(message)
+      return
+    }
+    case 'game': {
+      roomGameHandler?.(message)
       return
     }
     case 'deck_ready':

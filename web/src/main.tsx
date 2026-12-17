@@ -4,10 +4,12 @@ import './index.css'
 import './lib/theme'
 import { installKeyboard } from './lib/keyboard'
 import { startAutoClips } from './lib/clips-auto'
+import { startSquadGame } from './lib/squad-game'
 import App from './App.tsx'
 
 installKeyboard()
 startAutoClips()
+startSquadGame()
 void import('./lib/clips').then((m) => m.listClips()).catch(() => undefined)
 
 createRoot(document.getElementById('root')!).render(

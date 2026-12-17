@@ -1,19 +1,9 @@
 import { createStore, useStore } from './store'
+import type { GameBomb, GameMe, GamePos } from './game-types'
+import { BOMB_SECONDS } from './bomb-core'
 
 /** Game events from the account socket (`{ t: 'game', ev, ... }`), sent by the server from CS2's state integration. */
-export interface GameLive {
-  ev: 'live'
-  map: string
-  phase: string
-  round: number
-  ct: number
-  t: number
-  health: number
-  armor: number
-  money: number
-  roundKills: number
-  alive: boolean
-}
+export type GameLive = GameMe & { ev: 'live' }
 export interface GameDeath { ev: 'death'; round: number; map: string; at: number }
 export interface GameKill { ev: 'kill'; round: number; roundKills: number; headshot: boolean }
 export interface GameRound { ev: 'round'; round: number; winner: string; won: boolean; roundKills: number }
@@ -23,6 +13,12 @@ export type GameEvent = GameDeath | GameKill | GameRound | GameMap
 interface GameState {
   /** The last `live` message. */
   live: GameLive | null
+  /** My newest position and where I have been in the last 10 s (newest last). */
+  pos: GamePos | null
+  trail: GamePos[]
+  /** Where I died this round. */
+  diedAt: GamePos | null
+  bomb: GameBomb | null
   /** The last event that is not `live`. */
   last: GameEvent | null
   /** When (ms, this device) the last message of any kind arrived. */
@@ -31,7 +27,9 @@ interface GameState {
   map: string
 }
 
-export const gameStore = createStore<GameState>({ live: null, last: null, seenAt: 0, map: '' })
+export const gameStore = createStore<GameState>({ live: null, pos: null, trail: [], diedAt: null, bomb: null, last: null, seenAt: 0, map: '' })
+
+export const TRAIL_MS = 10_000
 export const useGame = <T>(select: (s: GameState) => T) => useStore(gameStore, select)
 
 const listeners = new Set<(ev: GameEvent) => void>()
@@ -46,8 +44,33 @@ export function handleGame(m: { [k: string]: unknown }) {
   const seenAt = Date.now()
   if (m.ev === 'live') {
     // The server names the T score tScore: `t` is the message type.
-    const live = { ...(m as unknown as GameLive), t: Number(m.tScore ?? 0) }
-    gameStore.patch({ live, seenAt, map: live.map || gameStore.get().map })
+    const { tScore, ...rest } = m
+    const live = { ...(rest as unknown as GameLive), t: Number(tScore ?? 0), grenades: Array.isArray(m.grenades) ? (m.grenades as string[]) : [], wins: Array.isArray(m.wins) ? (m.wins as ('CT' | 'T')[]) : [] }
+    const prev = gameStore.get()
+    // A new round or map clears what belonged to the last one.
+    const fresh = !prev.live || prev.live.round !== live.round || prev.live.map !== live.map
+    gameStore.patch({
+      live,
+      seenAt,
+      map: live.map || prev.map,
+      ...(fresh ? { trail: [], diedAt: null, bomb: null } : {}),
+    })
+    return
+  }
+  if (m.ev === 'pos') {
+    const p: GamePos = { x: Number(m.x), y: Number(m.y), z: Number(m.z), yaw: Number(m.yaw), at: Number(m.at) || seenAt }
+    if (![p.x, p.y, p.z, p.yaw].every(Number.isFinite)) return
+    const prev = gameStore.get()
+    const cut = p.at - TRAIL_MS
+    gameStore.patch({ pos: p, trail: [...prev.trail.filter((q) => q.at >= cut), p], seenAt })
+    return
+  }
+  if (m.ev === 'bomb') {
+    const state = m.state
+    if (state !== 'planted' && state !== 'defused' && state !== 'exploded') return
+    const prev = gameStore.get().bomb
+    const plantedAt = state === 'planted' || !prev ? seenAt : prev.plantedAt
+    gameStore.patch({ bomb: { state, plantedAt, blowsAt: plantedAt + BOMB_SECONDS * 1000 }, seenAt })
     return
   }
   if (m.ev === 'hello') {
@@ -56,7 +79,8 @@ export function handleGame(m: { [k: string]: unknown }) {
   }
   if (m.ev !== 'death' && m.ev !== 'kill' && m.ev !== 'round' && m.ev !== 'map') return
   const ev = m as unknown as GameEvent
-  gameStore.patch({ last: ev, seenAt, map: 'map' in ev && ev.map ? ev.map : gameStore.get().map })
+  const { pos, trail } = gameStore.get()
+  gameStore.patch({ ...(ev.ev === 'death' ? { diedAt: pos ?? trail[trail.length - 1] ?? null } : {}), last: ev, seenAt, map: 'map' in ev && ev.map ? ev.map : gameStore.get().map })
   for (const fn of [...listeners]) {
     try {
       fn(ev)
