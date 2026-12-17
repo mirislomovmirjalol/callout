@@ -1,0 +1,83 @@
+// Ring buffer and clip rules for the recorder (no browser APIs), shared by the app and the tests.
+
+export const RING_SECONDS = 32
+export const GOP_SECONDS = 1
+
+/** One encoded piece of video. `ts` and `dur` are microseconds. `cfg` ties it to the encoder setup it came from. */
+export interface Piece {
+  ts: number
+  dur: number
+  key: boolean
+  cfg: number
+}
+
+const US = 1_000_000
+
+/**
+ * How many pieces to drop from the front: whole GOPs only, and only while the next keyframe still leaves
+ * `keepSeconds` of footage before `nowUs`. Returns 0 when nothing can go yet.
+ */
+export function trimCount(pieces: readonly Piece[], nowUs: number, keepSeconds = RING_SECONDS): number {
+  const limit = nowUs - keepSeconds * US
+  let cut = 0
+  for (let i = 1; i < pieces.length; i++) {
+    if (!pieces[i].key) continue
+    if (pieces[i].ts > limit) break
+    cut = i
+  }
+  return cut
+}
+
+/** The index to start a clip from: the last keyframe at or before `fromUs` (else the first keyframe). -1 if none. */
+export function startIndex(pieces: readonly Piece[], fromUs: number): number {
+  let best = -1
+  for (let i = 0; i < pieces.length; i++) {
+    if (!pieces[i].key) continue
+    if (pieces[i].ts <= fromUs) best = i
+    else {
+      if (best < 0) best = i
+      break
+    }
+  }
+  return best
+}
+
+/** The pieces `[start, end)` of one clip: from the keyframe before `now - seconds`, to the end, within one encoder setup. */
+export function clipRange(pieces: readonly Piece[], seconds: number): { start: number; end: number } | null {
+  if (!pieces.length) return null
+  const last = pieces[pieces.length - 1]
+  const start = startIndex(pieces, last.ts - seconds * US)
+  if (start < 0) return null
+  let end = start + 1
+  while (end < pieces.length && pieces[end].cfg === pieces[start].cfg) end++
+  return { start, end }
+}
+
+/** Do we need a keyframe for this frame? Every second, and always the first. */
+export const wantKeyframe = (tsUs: number, lastKeyUs: number | null) => lastKeyUs === null || tsUs - lastKeyUs >= GOP_SECONDS * US
+
+/** Drop this frame instead of encoding it: the encoder is behind. */
+export const shouldDrop = (queueSize: number) => queueSize > 2
+
+export type ClipKind = 'death' | 'moment' | 'manual'
+export interface ClipPlan {
+  kind: ClipKind
+  seconds: number
+  after: number
+  title: string
+}
+
+export type AutoEvent =
+  | { ev: 'death'; round: number }
+  | { ev: 'round'; round: number; won: boolean; roundKills: number }
+
+const plural = (n: number) => `${n} kill${n === 1 ? '' : 's'}`
+
+/** The automatic rules: what to clip for a game event, if anything. */
+export function autoPlan(e: AutoEvent): ClipPlan | null {
+  if (e.ev === 'death') return { kind: 'death', seconds: 7, after: 2, title: `How you died, round ${e.round}` }
+  if (e.ev === 'round' && ((e.won && e.roundKills >= 2) || e.roundKills >= 3)) {
+    return { kind: 'moment', seconds: 25, after: 1, title: `${plural(e.roundKills)}, round ${e.round}` }
+  }
+  return null
+}
