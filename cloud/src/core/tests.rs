@@ -283,6 +283,17 @@ fn a_squad_room_that_empties_keeps_only_the_lobby() {
     s.space.leave(&a);
     assert_eq!(s.space.meta.as_ref().unwrap().channels.len(), 1, "permanent room: made channels do not pile up");
     assert!(s.space.meta_dirty);
+    // The runtime may not list the closing socket any more: `leave` then finds nobody, and `tidy_empty` still does it.
+    let mut t = Sim::new();
+    t.space.permanent = true;
+    let a = t.join("A");
+    t.make(&a, &["Raid"]);
+    t.space.members.clear();
+    t.space.meta_dirty = false;
+    t.space.leave(&a);
+    assert!(!t.space.meta_dirty && t.space.meta.as_ref().unwrap().channels.len() == 2, "leave had nobody to remove");
+    t.space.tidy_empty();
+    assert!(t.space.meta_dirty && t.space.meta.as_ref().unwrap().channels.len() == 1);
     // Nothing to write when it was already just the Lobby.
     s.next += 1;
     let (b, _) = s.try_join(json!({ "name": "B" })).unwrap();

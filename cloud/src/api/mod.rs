@@ -1,9 +1,12 @@
 //! `/api/*`: accounts. The flows are described in cloud/README.md.
 
 mod auth;
+mod data;
 mod devices;
 mod friends;
 mod oidc;
+mod password;
+mod peek;
 mod qr;
 pub mod squads;
 pub mod session;
@@ -145,11 +148,17 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
     match (method, seg.as_slice()) {
         (Method::Get, ["config"]) => auth::config(ctx),
         (Method::Get, ["me"]) => session::me(ctx).await,
+        (Method::Get, ["data"]) => data::get(ctx).await,
+        (Method::Put, ["data", key]) => data::put(ctx, key).await,
+        (Method::Get, ["peek"]) => peek::peek(ctx).await,
         (Method::Patch, ["me"]) => session::update_me(ctx).await,
         (Method::Post, ["logout"]) => session::logout(ctx).await,
         (Method::Get, ["devices"]) => devices::list(ctx).await,
         (Method::Post, ["devices", "revoke"]) => devices::revoke(ctx).await,
         (Method::Post, ["devices", "revoke-all"]) => devices::revoke_all(ctx).await,
+        (Method::Post, ["auth", "password", "signup"]) => password::signup(ctx).await,
+        (Method::Post, ["auth", "password", "login"]) => password::login(ctx).await,
+        (Method::Post, ["auth", "password", "change"]) => password::change(ctx).await,
         (Method::Get, ["auth", "steam", _]) => oidc::steam(),
         (Method::Get, ["auth", p, "start"]) => oidc::start(ctx, p).await,
         (Method::Get, ["auth", p, "callback"]) => oidc::callback(ctx, p).await,

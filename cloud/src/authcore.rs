@@ -203,8 +203,52 @@ pub fn oidc_claims(id_token: &str, issuers: &[&str], client_id: &str, nonce: &st
     Some((sub, display_name(name, "Player")))
 }
 
+/// The "network" of a visitor, for telling a club's PCs apart from home: the whole IPv4 address, or the /48 of an
+/// IPv6 address (the part a household or club is given; the rest changes by device and over time). Anything that is
+/// not an address (a local test run) stands for itself.
+pub fn network_of(ip: &str) -> String {
+    use std::net::IpAddr;
+    match ip.trim().parse::<IpAddr>() {
+        Ok(IpAddr::V4(v4)) => v4.to_string(),
+        Ok(IpAddr::V6(v6)) => match v6.to_ipv4_mapped() {
+            Some(v4) => v4.to_string(),
+            None => {
+                let s = v6.segments();
+                format!("{:x}:{:x}:{:x}::/48", s[0], s[1], s[2])
+            }
+        },
+        Err(_) => ip.trim().to_string(),
+    }
+}
+
+/// `here`: an opaque id of the visitor's current network that means something only to this user: the first 16 hex
+/// characters of SHA-256 over the user id and the network. The server never logs or stores it.
+pub fn here_id(user_id: &str, ip: &str) -> String {
+    crate::util::sha256_hex(&format!("{user_id}|{}", network_of(ip)))[..16].to_string()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn here_is_per_user_and_per_network() {
+        use super::{here_id, network_of};
+        assert_eq!(network_of("203.0.113.7"), "203.0.113.7");
+        // The same /48 is the same network, however the address is written.
+        assert_eq!(network_of("2001:db8:abcd:1::1"), "2001:db8:abcd::/48");
+        assert_eq!(network_of("2001:0DB8:ABCD:0002:0000:0000:0000:00ff"), "2001:db8:abcd::/48");
+        assert_eq!(network_of("2001:db8:abcd:ffff:1:2:3:4"), network_of("2001:db8:abcd::9"));
+        assert_ne!(network_of("2001:db8:abce::1"), network_of("2001:db8:abcd::1"));
+        assert_eq!(network_of("::ffff:203.0.113.7"), "203.0.113.7");
+        assert_eq!(network_of("local"), "local");
+        let a = here_id("user1", "203.0.113.7");
+        assert_eq!(a.len(), 16);
+        assert!(a.bytes().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(a, here_id("user1", "203.0.113.7"));
+        assert_ne!(a, here_id("user2", "203.0.113.7"), "another person at the same club has another id");
+        assert_ne!(a, here_id("user1", "203.0.113.8"));
+        assert_eq!(here_id("user1", "2001:db8:abcd:1::1"), here_id("user1", "2001:db8:abcd:2::7"));
+    }
+
     fn jwt(claims: serde_json::Value) -> String {
         format!("x.{}.y", crate::util::b64url(claims.to_string().as_bytes()))
     }

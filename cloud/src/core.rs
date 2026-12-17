@@ -435,17 +435,26 @@ impl Space {
         if self.members.is_empty() {
             if !self.permanent {
                 self.meta = None; // custom channels go with the space
-            } else if let Some(me) = self.meta.as_mut() {
-                // A squad room is permanent, so its channels would pile up for good: when it empties, only the
-                // Lobby stays (the chat stays too).
-                let before = me.channels.len();
-                me.channels.truncate(0);
-                me.channels.extend(DEFAULT_CHANNELS.iter().map(|(id, name)| ChannelDef { id: id.to_string(), name: name.to_string() }));
-                self.meta_dirty = before != me.channels.len() || self.meta_dirty;
             }
+            self.tidy_empty();
             return vec![];
         }
         vec![self.snapshot_msg()]
+    }
+
+    /// A squad room is permanent, so the channels people made would pile up for good: when nobody is left, only the
+    /// Lobby stays (the chat stays too). A no-op for a room with people in it, for a link space (it is dropped whole)
+    /// and for a room that already has just the Lobby. Safe to call again.
+    pub fn tidy_empty(&mut self) {
+        if !self.permanent || !self.members.is_empty() {
+            return;
+        }
+        let Some(me) = self.meta.as_mut() else { return };
+        let lobby_only = me.channels.len() == DEFAULT_CHANNELS.len() && me.channels.iter().zip(DEFAULT_CHANNELS).all(|(c, (id, _))| c.id == id);
+        if !lobby_only {
+            me.channels = DEFAULT_CHANNELS.iter().map(|(id, name)| ChannelDef { id: id.to_string(), name: name.to_string() }).collect();
+            self.meta_dirty = true;
+        }
     }
 
     /// Handle every message except `join` and `leave` from member `id`.

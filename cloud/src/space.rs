@@ -103,6 +103,9 @@ impl DurableObject for Space {
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
+        if req.url()?.path() == "/peek" {
+            return self.peek().await;
+        }
         if req.url()?.path() == "/squad/changed" {
             let squad = req.url()?.query_pairs().find(|(k, _)| k == "squad").map(|(_, v)| v.to_string()).unwrap_or_default();
             self.squad_changed(&squad).await?;
@@ -261,6 +264,37 @@ struct JoinInfo {
 }
 
 impl Space {
+    /// Who is here, for `GET /api/peek`. Answered from the open sockets; storage is read only when somebody is in
+    /// (to learn whether the room has a password), and nothing is ever written.
+    async fn peek(&self) -> Result<Response> {
+        let (_, mut members) = self.load_members();
+        if members.is_empty() {
+            return Response::from_json(&serde_json::json!({ "n": 0, "people": [], "locked": false }));
+        }
+        let squad = self
+            .state
+            .get_websockets()
+            .iter()
+            .filter_map(|ws| ws.deserialize_attachment::<Attachment>().ok().flatten())
+            .any(|a| a.member.is_some() && a.route.starts_with("sq-"));
+        let locked = !squad && self.load_meta().await.is_some_and(|m| !m.password.is_empty());
+        let n = members.len();
+        if locked {
+            // A room with a password tells strangers only that it is in use.
+            return Response::from_json(&serde_json::json!({ "n": n, "locked": true }));
+        }
+        members.sort_by_key(|m| m.seq);
+        let people: Vec<_> = members
+            .iter()
+            .take(8)
+            .map(|m| match &m.peer.glyph {
+                Some(g) => serde_json::json!({ "name": m.peer.name, "color": m.peer.color, "glyph": g }),
+                None => serde_json::json!({ "name": m.peer.name, "color": m.peer.color }),
+            })
+            .collect();
+        Response::from_json(&serde_json::json!({ "n": n, "people": people, "locked": false }))
+    }
+
     fn db(&self) -> Result<D1Database> {
         self.env.d1("DB")
     }
@@ -653,6 +687,8 @@ impl Space {
         let mut model = Model::new(meta, Chat::default(), members);
         model.permanent = att.route.starts_with("sq-");
         let outs = model.leave(me.id());
+        // The runtime may no longer list the closing socket, in which case `leave` found nobody to remove.
+        model.tidy_empty();
         // Mark the socket as gone so a late listing cannot resurrect it.
         let _ = ws.serialize_attachment(Attachment::default());
         if model.members.is_empty() && att.route.starts_with("sq-") {

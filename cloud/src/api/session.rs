@@ -115,10 +115,16 @@ impl Ctx {
 
 pub async fn me(ctx: &mut Ctx) -> R {
     let s = ctx.need_user().await?;
-    let row = db::one::<serde_json::Value>(&ctx.db, "SELECT friend_code_hash AS c, color, glyph FROM users WHERE id = ?", &args![s.user_id]).await?.unwrap_or_default();
+    let row = db::one::<serde_json::Value>(
+        &ctx.db,
+        "SELECT friend_code_hash AS c, color, glyph, (SELECT provider_id FROM identities WHERE provider = 'password' AND user_id = users.id) AS username FROM users WHERE id = ?",
+        &args![s.user_id],
+    )
+    .await?
+    .unwrap_or_default();
     let code_set = row["c"].as_str().is_some();
     ok(json!({
-        "user": { "id": s.user_id, "name": s.name, "invisible": s.invisible, "hasFriendCode": code_set, "color": row["color"], "glyph": row["glyph"] },
+        "user": { "id": s.user_id, "name": s.name, "invisible": s.invisible, "hasFriendCode": code_set, "color": row["color"], "glyph": row["glyph"], "username": row["username"] },
         "device": { "id": s.device_id, "kind": s.kind.as_str(), "expiresAt": s.expires_at },
     }))
 }
