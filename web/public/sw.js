@@ -1,10 +1,10 @@
 // Callout service worker.
 //  - Navigations: always the network, never a cached index.html. Offline shows a small static page.
 //  - /assets/*: content-hashed by the build, so cache-first is safe and keeps reloads instant.
-//  - /fonts/*, /icons/* (not the audio worklets: they must always match the app code): fixed names, so stale-while-revalidate (instant from cache, refreshed in the background).
+//  - /fonts/*, /icons/*, /radar/* (not the audio worklets: they must always match the app code): fixed names, so stale-while-revalidate (instant from cache, refreshed in the background).
 //  - Everything else (/ws, /download, API, non-GET) goes straight to the network untouched.
 const ASSETS = 'callout-assets-v2'
-const STATIC = /^\/(fonts|icons)\//
+const STATIC = /^\/(fonts|icons|radar)\//
 
 self.addEventListener('install', () => self.skipWaiting())
 

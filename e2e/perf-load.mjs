@@ -45,8 +45,9 @@ async function load(label, url, { after } = {}) {
 }
 
 await load('Home /', () => `${BASE_URL}/`);
+const SKIP_ROOM = !!process.env.NO_ROOM; // no server behind a bare `vite preview`
 const room = `perf-${randomBytes(3).toString('hex')}`;
-await load('Room (join)', () => `${BASE_URL}/r/${room}`, {
+if (!SKIP_ROOM) await load('Room (join)', () => `${BASE_URL}/r/${room}`, {
   after: async (page) => {
     await page.getByPlaceholder(/name/i).first().fill('Perf');
     await page.getByRole('button', { name: /^join$/i }).first().click();

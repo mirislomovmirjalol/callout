@@ -1,5 +1,5 @@
 // Game tab: game data only. The bomb, the squad map, how I died, me, the squad's money, my match numbers and the Clip button.
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { DeckGameState } from '@/lib/game-types'
 import { ClipCard } from './ClipCard'
 import { MomentsEntry } from './MomentsPanel'
@@ -265,18 +265,20 @@ function Top({ game, now, offset }: { game: DeckGameState; now: number; offset: 
 }
 
 /** The current time, ticking while there is something to count down. */
-function useNow(ms: number): number {
+function useNow(ms: number, paused = false): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
+    if (paused) return
+    setNow(Date.now())
     const id = window.setInterval(() => setNow(Date.now()), ms)
     return () => clearInterval(id)
-  }, [ms])
+  }, [ms, paused])
   return now
 }
 
 /** The Game tab for a given game state. Kept apart from the store so it can be shown with made-up data. */
-export function GameView({ game, rec, onClip }: { game: DeckGameState; rec: boolean; onClip: () => void }) {
-  const now = useNow(200)
+export const GameView = memo(function GameView({ game, rec, onClip, paused }: { game: DeckGameState; rec: boolean; onClip: () => void; paused?: boolean }) {
+  const now = useNow(200, paused)
   const offset = clockOffset(game, now)
   const chips = nadeChips(game, now)
   const marks = chips.map((c) => ({ ...c, n: game.nades?.find((n) => n.id === c.id) })).flatMap((c) => (c.n ? [{ id: c.id, x: c.n.x, y: c.n.y, yaw: c.n.yaw, kind: c.kind, color: c.color, left: c.left }] : []))
@@ -309,10 +311,19 @@ export function GameView({ game, rec, onClip }: { game: DeckGameState; rec: bool
     </div>
     </div>
   )
+})
+
+const clipNow = () => {
+  tick()
+  command({ action: 'clip' })
 }
 
-export function GamePanel() {
-  const st = useStore(deck, (s) => s.state)
+/** `active`: this tab is on screen. A tab that is not keeps its last picture and costs nothing while the data streams in. */
+export function GamePanel({ active = true }: { active?: boolean }) {
+  const live = useStore(deck, (s) => s.state)
+  const held = useRef(live)
+  if (active) held.current = live
+  const st = held.current
   const game = gameOf(st)
   if (!st) return <div className="loading">Loading…</div>
   if (!game) {
@@ -331,10 +342,8 @@ export function GamePanel() {
     <GameView
       game={game}
       rec={!!st.rec}
-      onClip={() => {
-        tick()
-        command({ action: 'clip' })
-      }}
+      onClip={clipNow}
+      paused={!active}
     />
   )
 }

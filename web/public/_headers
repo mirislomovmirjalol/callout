@@ -1,0 +1,11 @@
+# Cloudflare static assets: content-hashed files never change, so they are cached for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/radar/*
+  Cache-Control: public, max-age=604800
+/icons/*
+  Cache-Control: public, max-age=86400
+/sw.js
+  Cache-Control: no-cache
