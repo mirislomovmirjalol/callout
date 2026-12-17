@@ -29,9 +29,10 @@ thread_local! {
     static EDGE: std::cell::RefCell<Throttle> = std::cell::RefCell::new(Throttle::new(2000, 60.0));
 }
 
+/// Plain http on purpose: the game's HTTP client is not known to speak TLS, and what it sends is only game state.
 fn config_text(origin: &str, token: &str) -> String {
     format!(
-        "\"Callout\"\n{{\n \"uri\" \"{origin}/api/gsi\"\n \"timeout\" \"1.0\"\n \"buffer\" \"0.0\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"10.0\"\n \"auth\" {{ \"token\" \"{token}\" }}\n \"data\" {{ \"provider\" \"1\" \"map\" \"1\" \"round\" \"1\" \"player_id\" \"1\" \"player_state\" \"1\" \"player_match_stats\" \"1\" }}\n}}\n"
+        "\"Callout\"\n{{\n \"uri\" \"{origin}/api/gsi\"\n \"timeout\" \"1.0\"\n \"buffer\" \"0.0\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"10.0\"\n \"auth\"\n {{\n  \"token\" \"{token}\"\n }}\n \"data\"\n {{\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n  \"player_match_stats\" \"1\"\n }}\n}}\n"
     )
 }
 
@@ -41,7 +42,7 @@ pub async fn make_token(ctx: &mut Ctx) -> R {
     let token = format!("g_{}_{}", s.user_id, new_id(32));
     let exp = (s.kind == Kind::Pc).then(|| (now_ms() + CLUB_TTL_MS).min(s.expires_at));
     crate::hub::gsi_set(&ctx.env, &s.user_id, Some((&token_hash(&token), exp))).await?;
-    ok(json!({ "token": token, "cfg": config_text(&ctx.own_origin(), &token) }))
+    ok(json!({ "token": token, "cfg": config_text(&ctx.own_origin().replacen("https://", "http://", 1), &token) }))
 }
 
 pub async fn drop_token(ctx: &mut Ctx) -> R {

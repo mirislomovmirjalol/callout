@@ -174,7 +174,7 @@ impl LiveGate {
 }
 
 pub fn live_event(l: &Live, at: u64) -> Value {
-    json!({ "ev": "live", "map": l.map, "phase": l.phase, "round": l.round, "ct": l.ct, "t": l.t, "health": l.health, "armor": l.armor, "money": l.money, "roundKills": l.round_kills, "alive": l.health > 0, "at": at })
+    json!({ "ev": "live", "map": l.map, "phase": l.phase, "round": l.round, "ct": l.ct, "tScore": l.t, "health": l.health, "armor": l.armor, "money": l.money, "roundKills": l.round_kills, "alive": l.health > 0, "at": at })
 }
 
 #[cfg(test)]

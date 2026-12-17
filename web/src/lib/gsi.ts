@@ -55,9 +55,10 @@ let lastCfg = ''
  * our file there. Chrome cannot write under Program Files, so this is the main way. It runs nothing it downloads.
  */
 export function psCommand(cfg: string): string {
-  const flat = cfg.replace(/\s*\n\s*/g, ' ').trim().replaceAll("'", "''")
+  // A double-quoted PowerShell string: quotes as `" and line breaks as `n, so the file keeps its lines.
+  const body = cfg.trim().replaceAll('`', '').replaceAll('$', '').replaceAll('"', '`"').replace(/\r?\n/g, '`n')
   return [
-    `$c='${flat}'`,
+    `$c="${body}\`n"`,
     `$s=(gp HKCU:\\Software\\Valve\\Steam -ea 0).SteamPath`,
     `$l=@($s)`,
     `$v="$s/steamapps/libraryfolders.vdf"`,

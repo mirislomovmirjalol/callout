@@ -45,8 +45,13 @@ export function onGame(fn: (ev: GameEvent) => void): () => void {
 export function handleGame(m: { [k: string]: unknown }) {
   const seenAt = Date.now()
   if (m.ev === 'live') {
-    const live = m as unknown as GameLive
+    // The server names the T score tScore: `t` is the message type.
+    const live = { ...(m as unknown as GameLive), t: Number(m.tScore ?? 0) }
     gameStore.patch({ live, seenAt, map: live.map || gameStore.get().map })
+    return
+  }
+  if (m.ev === 'hello') {
+    gameStore.patch({ seenAt })
     return
   }
   if (m.ev !== 'death' && m.ev !== 'kill' && m.ev !== 'round' && m.ev !== 'map') return

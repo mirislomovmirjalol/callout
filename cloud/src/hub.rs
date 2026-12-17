@@ -133,6 +133,8 @@ struct GsiState {
     prev: Option<crate::core::gsi::Snap>,
     gate: crate::core::gsi::LiveGate,
     bucket: Bucket,
+    /// When the PC last heard anything from us (ms): a `hello` keeps "Connected" true in the menus.
+    sent_at: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
@@ -276,12 +278,24 @@ impl Hub {
             if !g.bucket.take(now as f64, 30.0, 1000.0 / 30.0) {
                 return Response::ok("ok");
             }
-            let Some(cur) = gsi::parse(&body) else { return Response::ok("ok") };
-            let mut out = gsi::events(g.prev.as_ref(), &cur, now);
-            if g.gate.pass(&cur.live(), now) {
-                out.insert(0, gsi::live_event(&cur.live(), now));
+            let mut out = match gsi::parse(&body) {
+                Some(cur) => {
+                    let mut out = gsi::events(g.prev.as_ref(), &cur, now);
+                    if g.gate.pass(&cur.live(), now) {
+                        out.insert(0, gsi::live_event(&cur.live(), now));
+                    }
+                    g.prev = Some(cur);
+                    out
+                }
+                // In the menus there is no player: nothing to report but that the game is there.
+                None => Vec::new(),
+            };
+            if out.is_empty() && now.saturating_sub(g.sent_at) >= 5_000 {
+                out.push(serde_json::json!({ "ev": "hello", "at": now }));
             }
-            g.prev = Some(cur);
+            if !out.is_empty() {
+                g.sent_at = now;
+            }
             out
         };
         for mut ev in out {
