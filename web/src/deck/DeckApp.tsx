@@ -16,6 +16,7 @@ import { colorOf } from './util'
 import { keepAwake } from './wake'
 import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
+import { plans } from '@/lib/tactics'
 
 const TABS = [
   { id: 'game', label: 'Game', icon: 'game' },
@@ -146,6 +147,15 @@ export function DeckApp() {
     leaveTimer.current = window.setTimeout(() => setLeaving(null), 200)
     setTab(next)
   }
+
+  // Somebody pressed "Show to team" in the playbook: look at it.
+  const shownAt = useStore(plans, (s) => s.shown?.at ?? 0)
+  const seenShown = useRef(shownAt)
+  useEffect(() => {
+    if (shownAt === seenShown.current) return
+    seenShown.current = shownAt
+    pick('plan')
+  })
 
   // The first time fresh game data arrives, show it. After that the tab is the person's to choose.
   useEffect(() => {

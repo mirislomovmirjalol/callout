@@ -566,7 +566,11 @@ impl Space {
                 return Ok(());
             }
         }
-        let Some(m) = v.get("m").and_then(|m| m.as_str()).filter(|m| tac::valid_key(m)).map(str::to_string) else { return Ok(()) };
+        let plan_op = op.starts_with("plan_");
+        let Some(m) = v.get("m").and_then(|m| m.as_str()).filter(|m| if plan_op { tac::valid_key(m) } else { tac::valid_board_key(m) }).map(str::to_string) else { return Ok(()) };
+        if plan_op {
+            return self.plan_message(me, &from, &v, op, &m).await;
+        }
         if op != "live" && !self.tac.borrow().boards.contains_key(&m) {
             if let Some(strokes) = self.state.storage().get::<Vec<tac::Stroke>>(&format!("tac:{m}")).await.ok().flatten() {
                 // Another message may have filled it while this read was in flight: keep that.
@@ -601,6 +605,42 @@ impl Space {
                 self.state.storage().delete(&key).await?;
             } else {
                 self.state.storage().put(&key, &strokes).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The playbook ops of `tac` (`plan_add|update|del|list|show`, see core/tac.rs): plans are kept per map in storage
+    /// (`plans:<map>`), changes go to everyone else, `plan_list` answers the sender only.
+    async fn plan_message(&self, me: &Attachment, from: &str, v: &serde_json::Value, op: &str, m: &str) -> Result<()> {
+        if !self.tac.borrow().plans.contains_key(m) {
+            if let Some(plans) = self.state.storage().get::<Vec<tac::Plan>>(&format!("plans:{m}")).await.ok().flatten() {
+                self.tac.borrow_mut().plans.entry(m.to_string()).or_insert(plans);
+            }
+        }
+        // No await between changing the plans and sending the change.
+        let out = tac::apply_plan(&mut self.tac.borrow_mut(), op, v, from);
+        if let Some(text) = &out.text {
+            for ws in self.state.get_websockets() {
+                let Ok(Some(a)) = ws.deserialize_attachment::<Attachment>() else { continue };
+                let id = a.member.as_ref().map(|x| x.id().to_string()).or(a.phone.as_ref().map(|p| p.id.clone()));
+                let mine = a.member.as_ref().map(|x| x.id()) == me.member.as_ref().map(|x| x.id()) && a.phone.as_ref().map(|p| &p.id) == me.phone.as_ref().map(|p| &p.id);
+                if if out.reply { mine } else { id.is_some_and(|id| id != from) } {
+                    let _ = ws.send_with_str(text);
+                }
+            }
+        }
+        if out.changed {
+            let plans = self.tac.borrow().plans.get(m).cloned().unwrap_or_default();
+            for k in &out.drop_boards {
+                self.tac.borrow_mut().boards.remove(k);
+                self.state.storage().delete(&format!("tac:{k}")).await?;
+            }
+            let key = format!("plans:{m}");
+            if plans.is_empty() {
+                self.state.storage().delete(&key).await?;
+            } else {
+                self.state.storage().put(&key, &plans).await?;
             }
         }
         Ok(())
