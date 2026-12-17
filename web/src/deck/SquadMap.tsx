@@ -39,7 +39,18 @@ function Cross({ x, y, color }: { x: number; y: number; color: string }) {
   )
 }
 
-export function SquadMap({ map, squad, meAlive }: { map: string; squad: SquadMember[]; meAlive: boolean }) {
+/** A thrown grenade to mark on the map (drawn when the map supports it). */
+export interface NadeMark {
+  id: string
+  x: number
+  y: number
+  yaw: number
+  kind: 'smoke' | 'molotov' | 'flash' | 'he'
+  color: number
+  left: number
+}
+
+export function SquadMap({ map, squad, meAlive }: { map: string; squad: SquadMember[]; meAlive: boolean; marks?: NadeMark[] }) {
   const base = useMemo(() => mapFor(map), [map])
   const trails = squad.map((m) => m.trail)
   const win = replayWindow(trails)

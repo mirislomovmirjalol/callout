@@ -71,3 +71,58 @@ test('only the new game shape is read from DeckState', () => {
   assert.equal(gameOf({ game: { map: 'x', health: 1 } }), null)
   assert.ok(gameOf({ game: { me: { health: 1 }, squad: [], bomb: null, ago: 0 } }))
 })
+
+// ---- grenades, round clock, edge cues ----
+import { clockStep, clockView, detectThrow, nadeView, NO_CLOCK, roundTimeFor, T } from '../src/lib/nades-core.ts'
+import { edgeCue, historyCells } from '../src/deck/game-core.ts'
+
+test('a throw is a drop of the grenade in hand', () => {
+  const prev = { map: 'de_mirage', round: 3, alive: true, weapon: 'smokegrenade', grenades: ['smokegrenade', 'flashbang'] }
+  assert.equal(detectThrow(prev, { ...prev, grenades: ['flashbang'] }), 'smoke')
+  assert.equal(detectThrow(prev, { ...prev, round: 4, grenades: ['flashbang'] }), null)
+  assert.equal(detectThrow(prev, { ...prev, alive: false, grenades: [] }), null)
+  assert.equal(detectThrow({ ...prev, weapon: 'ak47' }, { ...prev, grenades: ['flashbang'] }), null)
+})
+
+test('smoke and fire phases', () => {
+  const s = { kind: 'smoke' as const, at: 0 }
+  assert.equal(nadeView(s, 1000).phase, 'flying')
+  assert.equal(nadeView(s, T.smokePop + 5000).phase, 'active')
+  assert.equal(nadeView(s, T.smokePop + T.smokeLife - 2000).phase, 'fading')
+  assert.equal(nadeView(s, T.smokePop + T.smokeLife).phase, 'gone')
+  assert.equal(nadeView({ kind: 'molotov', at: 0 }, T.firePop + T.fireLife - 1500).phase, 'fading')
+  assert.equal(nadeView({ kind: 'flash', at: 0 }, 3500).phase, 'gone')
+})
+
+test('round clock learns the freeze time and starts at live', () => {
+  const a = { map: 'm', round: 1, roundPhase: 'freezetime' }
+  let t = clockStep(NO_CLOCK, null, a, 0)
+  t = clockStep(t, a, { ...a, roundPhase: 'live' }, 15_000)
+  assert.deepEqual([t.roundStartedAt, t.lastFreezeMs], [15_000, null]) // the first freeze was not seen from its start: no length learned
+  const b = { map: 'm', round: 2, roundPhase: 'freezetime' }
+  t = clockStep(t, { ...a, roundPhase: 'live' }, b, 100_000)
+  t = clockStep(t, b, { ...b, roundPhase: 'live' }, 115_000)
+  assert.deepEqual(t, { roundStartedAt: 115_000, freezeStartedAt: null, lastFreezeMs: 15_000 })
+  const me = { roundPhase: 'live', mode: 'competitive', bomb: '', phase: 'live' }
+  assert.equal(clockView(t, me).endsAt, 115_000 + 115_000)
+  assert.equal(clockView(t, { ...me, bomb: 'planted' }).endsAt, null)
+  assert.equal(roundTimeFor('casual'), 135_000)
+  assert.equal(roundTimeFor('scrimcomp2v2'), 90_000)
+  assert.equal(roundTimeFor('deathmatch'), null)
+})
+
+test('edge cue priority and history cells', () => {
+  const me = { team: 'CT', alive: true, defuseKit: false }
+  const g = (extra: object) => ({ me, squad: [], bomb: null, ago: 0, ...extra }) as never
+  const bomb = { state: 'planted', plantedAt: 0, blowsAt: 40_000 }
+  assert.equal(edgeCue(g({ bomb }), 20_000).kind, 'none')
+  assert.equal(edgeCue(g({ bomb }), 35_000).kind, 'bomb')
+  assert.equal(edgeCue(g({ bomb }), 30_100).hard, true) // just crossed the 10 s no-kit cut-off
+  assert.equal(edgeCue(g({ bomb }), 33_000).hard, false)
+  const smoke = [{ id: 'a', kind: 'smoke', x: 0, y: 0, yaw: 0, at: 0, color: 0, me: true }]
+  assert.equal(edgeCue(g({ nades: smoke }), T.smokePop + T.smokeLife - 2000).kind, 'smoke')
+  assert.equal(edgeCue(g({ nades: smoke, bomb }), 35_000 - 1000 + 0).kind, 'bomb')
+  assert.equal(edgeCue(g({ clock: { phase: 'live', endsAt: 100_000 } }), 95_000).kind, 'round')
+  const h = historyCells(['ct_win_defuse', 't_win_bomb'], 'T')
+  assert.deepEqual(h.map((c) => [c.side, c.reason, c.mine]), [['CT', 'defuse', false], ['T', 'bomb', true]])
+})

@@ -306,13 +306,12 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 @media (prefers-reduced-motion: reduce) { .mg.new, .mt.new, .ev.new, .panel.enter .stile { animation: none; } .strip { transition-duration: 1ms; } .seg::before { transition-duration: 1ms; } .people.swap { animation: fade-in 160ms ease-out; } }
 
 /* ---------- game tab ---------- */
-.g { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; --m: min(100%, 42dvh); transition: opacity 300ms; }
+.g { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; transition: opacity 300ms; }
 .g::-webkit-scrollbar { display: none; }
 .g.stale { opacity: .6; }
 .g-l, .g-r { display: contents; }
 .g-l { order: 1; }
 .g-r > * { order: 2; flex: none; }
-.g-r > .g-bomb { order: 0; }
 .g-none { margin: auto 0; }
 .gm { order: 1; flex: none; position: relative; width: var(--m); aspect-ratio: 1; align-self: center; border-radius: 22px; background: var(--tile); overflow: hidden; }
 .gm svg { display: block; width: 100%; height: 100%; }
@@ -381,10 +380,60 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 .g-stats b { display: block; font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: -.02em; }
 .g-stats small { display: block; }
 .g .clipbtn:disabled { opacity: .5; }
-@media (orientation: landscape) and (max-height: 520px) {
-  .g { flex-direction: row; gap: 12px; overflow: hidden; --m: calc(100dvh - 92px); }
+/* The top row: round clock, score, bomb. */
+.g-top { order: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.g-clock, .g-score { border-radius: 20px; background: var(--tile); padding: 6px 14px; display: flex; align-items: baseline; gap: 8px; min-height: 46px; }
+.g-clock { flex: 1 1 0; align-items: center; }
+.g-clock b { font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -.03em; }
+.g-clock small { font-size: 13px; font-weight: 600; color: var(--text2); }
+.g-score { flex: 1 1 0; justify-content: center; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text2); }
+.g-score b { font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -.03em; color: var(--text2); }
+.g-score b.ct { color: #4FA8FF; }
+.g-score b.t { color: #F2B91F; }
+.g-score b:not(.mine) { opacity: .75; }
+.g-score u { text-decoration: none; margin: 0 4px; }
+.g-top .g-bomb { flex: 1 1 100%; }
+/* Round history. */
+.g-hist { order: 0; list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; justify-content: center; }
+.g-hist li { flex: 1 1 0; max-width: 24px; min-width: 0; height: 22px; border-radius: 5px; display: grid; place-items: center; color: #0B0B0B; opacity: .45; }
+.g-hist li.ct { background: #4FA8FF; }
+.g-hist li.t { background: #F2B91F; }
+.g-hist li.mine { opacity: 1; box-shadow: 0 0 0 1.5px var(--text); }
+.g-hist svg { width: 10px; height: 10px; }
+/* Grenades in the air or burning. */
+.g-nades { order: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.g-nades li { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 8px; border-radius: 17px; background: var(--tile); font-size: 16px; font-variant-numeric: tabular-nums; transition: background-color 160ms, color 160ms; }
+.g-nades li i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.g-nades li.flying { opacity: .7; }
+.g-nades li.warn-smoke { background: #fff; color: #0B0B0B; }
+.g-nades li.warn-fire { background: #FF7A1A; color: #0B0B0B; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The screen edge warning. Only opacity animates. */
+.edge { position: fixed; inset: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); z-index: 60; pointer-events: none; border-radius: var(--screen-r, 44px); --ec: var(--red); }
+.edge.bomb { --ec: #FF3B47; }
+.edge.molotov { --ec: #FF7A1A; }
+.edge.smoke { --ec: #E8E8EC; }
+.edge.round { --ec: #FFB020; }
+.edge i { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--ec), inset 0 0 26px 6px var(--ec); }
+.edge .glow { animation: edge-pulse var(--p, 1s) ease-in-out infinite; }
+.edge .hard { box-shadow: inset 0 0 0 8px var(--ec), inset 0 0 60px 20px var(--ec); animation: edge-hard 600ms ease-out both; }
+@keyframes edge-pulse { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+@keyframes edge-hard { 0% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .edge .glow { animation: none; opacity: .8; } .edge .hard { animation: none; opacity: 0; } }
+
+/* Layout follows the size of the Game tab itself: map on top and cards below in a tall space, map left and cards right in a wide one. */
+.gq { flex: 1; min-height: 0; display: flex; flex-direction: column; container: g / size; }
+.g { --m: min(100cqw, 44cqh); }
+@container g (min-aspect-ratio: 1/1) and (min-width: 520px) {
+  .g { flex-direction: row; gap: 12px; overflow: hidden; --m: min(100cqh, 56cqw); }
   .g-l { display: block; flex: none; order: 0; }
   .g-r { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; overflow-y: auto; scrollbar-width: none; }
   .g-r > * { order: 0; }
   .gm { align-self: flex-start; }
+}
+@container g (min-width: 680px) and (max-aspect-ratio: 1/1) {
+  .g-r { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; order: 2; }
+  .g-r > * { order: 0; }
+  .g-top, .g-hist, .g-nades, .g-r > .clipbtn, .g-r > .g-stats { grid-column: 1 / -1; }
+  .g-l { order: 1; }
 }

@@ -7,7 +7,8 @@ import { PIECES_PER_TICK, backlog, canSendPiece } from './clip-send-core'
 import { clipsStore, type Clip } from './clips'
 import { gameStore } from './game'
 import type { DeckGameState } from './game-types'
-import { squadMembers, squadStore } from './squad-game'
+import { clockView } from './nades-core'
+import { squadMembers, squadNades, squadStore } from './squad-game'
 import { recorderStore } from './recorder'
 import {
   CLIP_CHUNK_BYTES,
@@ -185,9 +186,11 @@ function trimChat(m: ChatMessage): ChatMessage {
 
 /** What the phone's Game tab gets: my state, the squad, the bomb. Null while the game has been quiet for 30 s. */
 function buildGame(): DeckGameState | null {
-  const { live, seenAt, bomb } = gameStore.get()
-  if (!live || !seenAt || Date.now() - seenAt > 30_000) return null
-  return { me: live, squad: squadMembers(), bomb, ago: Math.round((Date.now() - seenAt) / 1000) }
+  const { live, seenAt, bomb, roundStartedAt, freezeStartedAt, lastFreezeMs } = gameStore.get()
+  const now = Date.now()
+  if (!live || !seenAt || now - seenAt > 30_000) return null
+  // Every time in here is this PC's clock; `now` lets the phone shift them to its own.
+  return { me: live, squad: squadMembers(), bomb, ago: Math.round((now - seenAt) / 1000), now, nades: squadNades(now), clock: clockView({ roundStartedAt, freezeStartedAt, lastFreezeMs }, live) }
 }
 
 export function buildState(): DeckState {
@@ -479,7 +482,7 @@ function gameChanged() {
   gameTimer = window.setTimeout(() => {
     gameTimer = 0
     const g = buildGame()
-    const sig = g ? JSON.stringify({ ...g, ago: 0 }) : ''
+    const sig = g ? JSON.stringify({ ...g, ago: 0, now: 0 }) : ''
     if (sig === gameSig) return
     gameSig = sig
     gameSentAt = performance.now()

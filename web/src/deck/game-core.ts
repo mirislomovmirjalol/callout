@@ -1,6 +1,7 @@
 // The pure parts of the phone's Game tab: map transform, replay, bomb clock, money. No React, no DOM.
 import type { DeckGameState, GamePos, GameMe } from '../lib/game-types.ts'
 import type { MapDef } from './maps/types.ts'
+import { nadeView, type NadePhase } from '../lib/nades-core.ts'
 
 /** The one place the phone reads the game from DeckState. The PC sends `DeckGameState`; an older PC sends the old strip, which is ignored. */
 export function gameOf(st: { game?: unknown } | null | undefined): DeckGameState | null {
@@ -148,4 +149,98 @@ export function grenadeList(g: string[]): { name: string; n: number }[] {
   const counts = new Map<string, number>()
   for (const k of g) counts.set(k, (counts.get(k) ?? 0) + 1)
   return [...counts].map(([k, n]) => ({ name: gunName(k), n }))
+}
+
+// ---------- clocks, round history, edge cues ----------
+
+const offsets = new WeakMap<object, number>()
+let steady: number | null = null
+/** ms to add to a PC time to get this phone's time. Measured once per state the PC sent (`now` is the PC's clock at the moment it built it); 0 for an older PC. */
+export function clockOffset(game: Pick<DeckGameState, 'now'>, localNow = Date.now()): number {
+  if (typeof game.now !== 'number') return 0
+  let o = offsets.get(game)
+  if (o === undefined) {
+    o = localNow - game.now
+    // Every state measures it a little differently (network jitter): keep the old value unless the clocks really moved.
+    o = steady !== null && Math.abs(o - steady) < 500 ? steady : o
+    steady = o
+    offsets.set(game, o)
+  }
+  return o
+}
+
+export type RoundReason = 'elim' | 'bomb' | 'defuse' | 'time' | 'other'
+export interface HistoryCell {
+  side: 'CT' | 'T'
+  reason: RoundReason
+  /** The round was won by my team. */
+  mine: boolean
+}
+
+/** The round history strip: one cell per round, oldest first, from the game's own names ("ct_win_defuse"). */
+export function historyCells(history: string[] | undefined, team: GameMe['team']): HistoryCell[] {
+  const out: HistoryCell[] = []
+  for (const h of history ?? []) {
+    const side = h.startsWith('ct_') ? 'CT' : h.startsWith('t_') ? 'T' : null
+    if (!side) continue
+    const reason: RoundReason = h.endsWith('elimination') ? 'elim' : h.endsWith('bomb') ? 'bomb' : h.endsWith('defuse') ? 'defuse' : h.endsWith('time') ? 'time' : 'other'
+    out.push({ side, reason, mine: side === team })
+  }
+  return out
+}
+
+export interface NadeChip {
+  id: string
+  kind: 'smoke' | 'molotov' | 'flash' | 'he'
+  color: number
+  me: boolean
+  phase: NadePhase
+  left: number
+}
+
+/** The live grenades with their phase at phone time `now`, the ones ending soonest first. */
+export function nadeChips(game: DeckGameState, now: number): NadeChip[] {
+  const off = clockOffset(game)
+  return (game.nades ?? [])
+    .map((n) => ({ id: n.id, kind: n.kind, color: n.color, me: n.me, ...nadeView({ kind: n.kind, at: n.at + off }, now) }))
+    .filter((c) => c.phase !== 'gone')
+    .sort((a, b) => a.left - b.left)
+}
+
+export interface EdgeCue {
+  kind: 'bomb' | 'molotov' | 'smoke' | 'round' | 'none'
+  /** Milliseconds of one pulse; shorter as the bomb gets closer. */
+  period: number
+  /** The extra hard flash at the defuse cut-off (CTs), for a moment after it is crossed. */
+  hard: boolean
+}
+const NONE: EdgeCue = { kind: 'none', period: 1000, hard: false }
+
+/** Seconds of bomb left, with the cut-off for a CT with / without a kit. */
+export const DEFUSE_CUTOFF = { kit: 5, noKit: 10 }
+export const HARD_MS = 600
+export const ROUND_WARN = 10
+
+/** Which border pulse is on now (phone time). The highest priority wins: bomb, molotov, smoke, round clock. */
+export function edgeCue(game: DeckGameState, now: number): EdgeCue {
+  const off = clockOffset(game)
+  const bomb = game.bomb
+  if (bomb && bomb.state === 'planted') {
+    const left = (bomb.blowsAt + off - now) / 1000
+    if (left > 0 && left <= 10) {
+      const period = left > 7 ? 1000 : left > 5 ? 800 : left > 3 ? 600 : left > 1.5 ? 400 : 250
+      const cut = game.me.defuseKit ? DEFUSE_CUTOFF.kit : DEFUSE_CUTOFF.noKit
+      const since = (cut - left) * 1000
+      return { kind: 'bomb', period, hard: game.me.team === 'CT' && game.me.alive && since >= 0 && since < HARD_MS }
+    }
+  }
+  const chips = nadeChips(game, now).filter((c) => c.phase === 'fading')
+  if (chips.some((c) => c.kind === 'molotov')) return { kind: 'molotov', period: 500, hard: false }
+  if (chips.some((c) => c.kind === 'smoke')) return { kind: 'smoke', period: 700, hard: false }
+  const clock = game.clock
+  if (clock && clock.phase === 'live' && clock.endsAt !== null && !(bomb && bomb.state === 'planted')) {
+    const left = (clock.endsAt + off - now) / 1000
+    if (left > 0 && left <= ROUND_WARN) return { kind: 'round', period: 900, hard: false }
+  }
+  return NONE
 }

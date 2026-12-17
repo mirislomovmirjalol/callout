@@ -1,7 +1,8 @@
 // The squad's game state: what my PC tells the room, and what the teammates' PCs tell mine.
 // The room server only relays it (about 3 a second per PC) and keeps nothing.
 import { gameStore, TRAIL_MS } from './game'
-import type { GamePos, SquadMember } from './game-types'
+import type { DeckNade, GamePos, SquadMember } from './game-types'
+import { nadeView, T as NADE_T, type Nade } from './nades-core'
 import type { ServerMessage, SquadGameShare } from './protocol'
 import { sendDeck, setRoomGameHandler, sessionStore } from './session'
 import { createStore } from './store'
@@ -12,6 +13,8 @@ const DROP_MS = 15_000 // a teammate who has been silent this long is gone
 
 interface Heard {
   m: SquadMember
+  /** Their grenades, times in my clock. */
+  nades: Nade[]
 }
 
 const heard = new Map<string, Heard>()
@@ -38,7 +41,16 @@ function onShare(msg: Extract<ServerMessage, { t: 'game' }>) {
   let diedAt = prev?.diedAt ?? null
   if (msg.me.alive) diedAt = null
   else if (prev?.alive) diedAt = trail[trail.length - 1] ?? null
+  // Grenades come as ages: my own clock turns them into times. The lowest-latency sighting (the earliest) wins.
+  const nades: Nade[] = []
+  for (const n of Array.isArray(msg.nades) ? msg.nades.slice(0, NADE_T.maxNades) : []) {
+    if (!n || typeof n.id !== 'string' || ![n.x, n.y, n.yaw, n.age].every(Number.isFinite)) continue
+    const at = now - n.age
+    const old = prev ? known?.nades.find((o) => o.id === n.id) : undefined
+    nades.push({ id: n.id, kind: n.kind, x: n.x, y: n.y, yaw: n.yaw, at: old ? Math.min(old.at, at) : at })
+  }
   heard.set(msg.from, {
+    nades,
     m: {
       id: msg.from,
       name: who?.name ?? prev?.name ?? 'Teammate',
@@ -92,19 +104,31 @@ export function squadMembers(): SquadMember[] {
   return out
 }
 
+/** Everybody's live grenades, mine first, with the thrower's colour. Times in this PC's clock. */
+export function squadNades(now = Date.now()): DeckNade[] {
+  const out: DeckNade[] = []
+  const s = sessionStore.get()
+  const self = s.selfId ? member(s.selfId) : undefined
+  for (const n of gameStore.get().nades) out.push({ ...n, color: self?.color ?? 0, me: true })
+  for (const h of heard.values()) for (const n of h.nades) out.push({ ...n, id: `${h.m.id}:${n.id}`, color: h.m.color, me: false })
+  return out.filter((n) => nadeView(n, now).phase !== 'gone')
+}
+
 // ---- send -----------------------------------------------------------------------------------
 
 let lastSend = 0
 let timer = 0
 
 function share(): SquadGameShare | null {
-  const { live, pos, seenAt } = gameStore.get()
+  const { live, pos, seenAt, nades } = gameStore.get()
+  const now = Date.now()
   if (!live || !live.map || live.phase === '' || live.phase === 'gameover' || Date.now() - seenAt > FRESH_MS) return null
   const fresh = pos && Date.now() - pos.at < FRESH_MS ? pos : null
   const p: GamePos | null = live.alive ? fresh : null
   return {
     me: { team: live.team, alive: live.alive, health: live.health, money: live.money, primary: live.primary },
     pos: p ? { x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: p.at } : null,
+    nades: nades.filter((n) => nadeView(n, now).phase !== 'gone').map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, yaw: n.yaw, age: Math.max(0, now - n.at) })),
   }
 }
 
