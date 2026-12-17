@@ -57,14 +57,29 @@ let lastCfg = ''
 export function psCommand(cfg: string): string {
   // A double-quoted PowerShell string: quotes as `" and line breaks as `n, so the file keeps its lines.
   const body = cfg.trim().replaceAll('`', '').replaceAll('$', '').replaceAll('"', '`"').replace(/\r?\n/g, '`n')
+  const token = /"token"\s+"([^"]+)"/.exec(cfg)?.[1] ?? ''
+  const uri = /"uri"\s+"([^"]+)"/.exec(cfg)?.[1] ?? ''
+  const game = 'steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\cfg'
+  // Named loop variables (no $_) and no regex escapes: pasting through chats and launchers tends to eat those.
   return [
     `$c="${body}\`n"`,
+    `$k='${token}'`,
+    `$u='${uri}'`,
+    `$r=@()`,
+    // 1. The running game knows where it is: game\bin\win64\cs2.exe -> game\csgo\cfg.
+    `$p=Get-Process cs2 -ea 0|select -f 1`,
+    `if($p){$r+=(Split-Path (Split-Path (Split-Path $p.Path)))+'\\csgo\\cfg'}`,
+    // 2. Steam and its libraries.
     `$s=(gp HKCU:\\Software\\Valve\\Steam -ea 0).SteamPath`,
-    `$l=@($s)`,
-    `$v="$s/steamapps/libraryfolders.vdf"`,
-    `if(Test-Path $v){$l+=(sls '"path"\\s+"(.+)"' $v).Matches|%{$_.Groups[1].Value -replace '\\\\\\\\','\\'}}`,
-    `$d=$l|%{"$_/steamapps/common/${CFG_FOLDER}"}|?{Test-Path $_}|select -f 1`,
-    `if($d){Set-Content "$d/${CFG_FILE}" $c -enc ascii;'Callout: done. Restart CS2.'}else{'Callout: CS2 not found. Use Pick folder instead.'}`,
+    `$b=@($s)`,
+    `$v="$s\\steamapps\\libraryfolders.vdf"`,
+    `if(Test-Path $v){foreach($m in (sls '"path"\\s+"(.+)"' $v).Matches){$b+=$m.Groups[1].Value.Replace('\\\\','\\')}}`,
+    // 3. The usual folders on every drive (clubs move games around).
+    `foreach($d in (Get-PSDrive -PSProvider FileSystem).Root){$b+=$d+'SteamLibrary';$b+=$d+'Steam';$b+=$d+'Program Files (x86)\\Steam';$b+=$d+'Games\\Steam';$b+=$d+'Games\\SteamLibrary'}`,
+    `foreach($x in $b){if($x){$r+="$x\\${game}"}}`,
+    `$w=0`,
+    `foreach($x in ($r|select -Unique)){if(Test-Path $x){Set-Content "$x\\${CFG_FILE}" $c -enc ascii;"Wrote: $x";$w++}}`,
+    `if($w){try{irm -Method Post -Uri $u -ContentType application/json -Body ('{"provider":{"steamid":"1"},"auth":{"token":"'+$k+'"}}')|Out-Null;'Callout: test sent. The Game page should say Connected. Then restart CS2.'}catch{'Callout: written, but this PC cannot reach the Callout server.'}}else{'Callout: CS2 not found. Start CS2, then run this again.'}`,
   ].join(';')
 }
 

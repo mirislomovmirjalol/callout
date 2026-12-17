@@ -170,9 +170,10 @@ export function GameBody() {
         <div className="grp">
           <h3 className="lbl">{gsi.copied ? 'Copied. Now:' : 'Copy this, then:'}</h3>
           <ol className="note" style={{ margin: '0 4px 8px', paddingLeft: 18 }}>
+            <li>Start CS2 (it helps find the game)</li>
             <li>Press Win + R, type powershell, press Enter</li>
             <li>Paste with Ctrl + V, press Enter</li>
-            <li>Restart CS2 once</li>
+            <li>Wait for Connected below, then restart CS2</li>
           </ol>
           <CopyLine text={gsi.command} />
           <p className="note" style={{ margin: '0 4px' }}>It finds CS2 through Steam and writes {CFG_FILE}. Nothing else.</p>
