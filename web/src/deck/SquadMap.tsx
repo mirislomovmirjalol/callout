@@ -18,7 +18,7 @@ export interface MapMark {
 }
 
 type Floor = 'upper' | 'lower'
-const CHUNKS = 10
+const CHUNKS = 24
 const rotKey = (id: string) => `callout.map.rot.${id}`
 const readRot = (id: string) => {
   try {
@@ -58,7 +58,8 @@ function Dot({ s, name, color, me, still, dim }: { s: Spot; name: string; color:
 function Cross({ x, y, color, dim }: { x: number; y: number; color: string; dim: boolean }) {
   return (
     <g transform={`translate(${x} ${y})`} className={`gm-x${dim ? ' off' : ''}`} style={{ ['--c' as string]: color } as React.CSSProperties}>
-      <path d="M-17-17L17 17M17-17L-17 17" />
+      <path className="gm-x-o" d="M-20-20L20 20M20-20L-20 20" />
+      <path d="M-20-20L20 20M20-20L-20 20" />
     </g>
   )
 }
@@ -107,7 +108,8 @@ function pieces(pts: P2[], shown: Floor): { d: string; o: number }[] {
     cur.p.push(at)
     prev = at
   })
-  return out.filter((c) => c.p.length > 1).map((c) => ({ d: c.p.join(' '), o: (0.12 + 0.85 * ((c.b + 1) / CHUNKS)) * (c.dim ? 0.2 : 1) }))
+  return out.filter((c) => c.p.length > 1).map((c) => ({ d: c.p.join(' '), // Start of the round almost clear, now fully solid; eased so the recent part stays strong.
+    o: (0.06 + 0.94 * Math.pow((c.b + 1) / CHUNKS, 1.6)) * (c.dim ? 0.2 : 1) }))
 }
 
 /** `replay`: play the last 10 s once on its own at this speed (the death replay), then call `onDone`. */

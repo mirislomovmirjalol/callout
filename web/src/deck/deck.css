@@ -335,10 +335,11 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 .gm-pt { fill: var(--c); stroke: #fff; stroke-width: 6px; paint-order: stroke; }
 .gm-me { fill: none; stroke: #fff; stroke-width: 7px; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .6)); }
 .gm-tag { fill: #fff; font-size: 32px; font-weight: 700; paint-order: stroke; stroke: rgba(0, 0, 0, .75); stroke-width: 8px; stroke-linejoin: round; pointer-events: none; }
-.gm-x path { stroke: var(--c); stroke-width: 10px; stroke-linecap: round; fill: none; }
+.gm-x path { stroke: var(--c); stroke-width: 11px; stroke-linecap: round; fill: none; }
+.gm-x path.gm-x-o { stroke: #000; stroke-width: 19px; opacity: .6; }
 .gm-trail, .gm-trail-o { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.gm-trail { stroke: var(--c); stroke-width: 7px; }
-.gm-trail-o { stroke: #000; stroke-width: 12px; }
+.gm-trail { stroke: var(--c); stroke-width: 9px; }
+.gm-trail-o { stroke: #000; stroke-width: 15px; }
 .gm-mark-bg { fill: rgba(0, 0, 0, .65); stroke: var(--c); stroke-width: 5px; }
 .gm-glyph { fill: #fff; stroke: #fff; stroke-width: 2px; stroke-linejoin: round; }
 .gm-arrow { fill: none; stroke: var(--c); stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .7)); }
