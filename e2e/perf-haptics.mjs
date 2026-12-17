@@ -17,7 +17,7 @@ for (const mode of ['android', 'ios']) {
   await page.waitForFunction(() => window.__callout?.channels().length > 0);
   await page.waitForTimeout(1000);
   await page.locator('.dbtn[aria-label="Mute"]').click();      // tap
-  await page.locator('.dbtn[aria-label="Soundboard"]').click(); // tray open
+  await page.locator('.dbtn[aria-label="Sounds"]').click(); // tray open
   await page.waitForTimeout(500);
   const r1 = await page.evaluate(() => ({ v: window.__v.slice(), sw: window.__sw }));
   // from a timer or a script click: must NOT fire

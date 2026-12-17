@@ -98,7 +98,9 @@ async function open(browser, space, name, hz, level = 0.3) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
   await page.goto(`${BASE_URL}/r/${space}`, { waitUntil: 'domcontentloaded' });
-  await page.getByPlaceholder(/name/i).first().fill(name);
+  const field = page.getByPlaceholder(/name/i).first();
+  await page.getByRole('button', { name: /^join$/i }).first().waitFor();
+  if (await field.count()) await field.fill(name);
   await page.getByRole('button', { name: /^join$/i }).first().click();
   await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
   return { name, page, ctx };

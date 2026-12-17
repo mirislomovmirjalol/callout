@@ -100,7 +100,7 @@
 :root[data-layout=side] .hdr-slot { height: 100%; max-width: none; }
 
 .stage { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.people-area { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 4px 0 8px; }
+.people-area { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 8px; }
 .people-area::-webkit-scrollbar { display: none; }
 .stage.has-ptt .people-area { padding-bottom: 68px; }
 :root[data-layout=side] .stage.has-ptt .people-area { padding-bottom: 8px; padding-right: 68px; }

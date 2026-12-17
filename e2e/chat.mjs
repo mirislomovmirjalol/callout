@@ -106,7 +106,7 @@ try {
   check('and from another channel back', await until('', async () => (await chatOf(anna)).includes('Cleo: Cleo from team 1')));
 
   // ---- soundboard
-  await anna.page.getByRole('button', { name: 'Soundboard' }).click();
+  await anna.page.getByRole('button', { name: 'Sounds', exact: true }).click();
   await anna.page.getByRole('button', { name: 'Horn' }).click();
   const horn = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'airhorn'));
   check('a soundboard clip arrives for someone in the channel', horn && horn.name === 'Anna' && horn.played === true, JSON.stringify(horn));
@@ -118,13 +118,15 @@ try {
   await bea.page.getByRole('button', { name: /Anna/ }).first().click();
   await bea.page.getByRole('button', { name: 'Mute their sounds' }).click();
   await sleep(300);
-  await anna.page.getByRole('button', { name: 'Soundboard' }).click();
+  await anna.page.getByRole('button', { name: 'Sounds', exact: true }).click();
   await anna.page.getByRole('button', { name: 'Nice' }).click();
   const ding = await until('', async () => (await soundsOf(bea)).find((s) => s.sound === 'ding'));
   check('muted sounds are skipped for that listener', ding && ding.played === false, JSON.stringify(ding));
   await anna.page.keyboard.press('Escape');
 
   // ---- slow down
+  // Sounds and Chat share the side panel, so go back to Chat first.
+  await anna.page.keyboard.press('t');
   const input = anna.page.locator('#chat-input');
   for (let i = 0; i < 12; i++) {
     await input.fill(`spam ${i}`);

@@ -28,3 +28,4 @@ node_modules/
 /cloud/build/
 /cloud/.wrangler/
 /cloud/.wrangler-test/
+/screenshots/

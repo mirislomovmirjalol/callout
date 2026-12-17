@@ -80,8 +80,8 @@ async function trial(label, open, close) {
   return worst;
 }
 const dock = (n) => page.locator(`.dbtn[aria-label="${n}"]`);
-await trial('sounds (close button)', () => dock('Soundboard').click(), () => page.locator('.tray .close').click());
-await trial('sounds (scrim)', () => dock('Soundboard').click(), () => page.mouse.click(5, 5));
+await trial('sounds (close button)', () => dock('Sounds').click(), () => page.locator('.tray .close').click());
+await trial('sounds (scrim)', () => dock('Sounds').click(), () => page.mouse.click(5, 5));
 await trial('settings (Escape)', () => page.evaluate(() => document.querySelector('.rail button, [aria-label="Settings"]')?.click()), () => page.keyboard.press('Escape'));
 await trial('invite (close)', () => page.locator('.rcard button:has-text("Invite"), button:has-text("Invite")').first().click(), () => page.locator('.tray .close').click());
 await browser.close();
