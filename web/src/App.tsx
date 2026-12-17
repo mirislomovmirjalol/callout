@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Notices, Reconnecting } from '@/components/Notices'
 import { TrayHost, loadSteps } from '@/components/tray/TrayHost'
+import { ServiceBar, loadMoments } from '@/components/shell/Services'
 import { Home } from '@/pages/Home'
 import { loadAccount } from '@/lib/account'
 import { leaveSession, preloadRoom } from '@/lib/join'
@@ -14,6 +15,7 @@ const Lobby = lazy(() => import('@/pages/Lobby').then((m) => ({ default: m.Lobby
 const Room = lazy(() => import('@/pages/Room').then((m) => ({ default: m.Room })))
 const Download = lazy(() => import('@/pages/Download'))
 const LinkPage = lazy(() => import('@/pages/LinkPage'))
+const Moments = lazy(loadMoments)
 
 export default function App() {
   const route = useRoute()
@@ -26,13 +28,17 @@ export default function App() {
     void loadAccount()
     preloadRoom()
     const idle = window.requestIdleCallback as typeof window.requestIdleCallback | undefined
-    const warm = () => void loadSteps()
+    const warm = () => {
+      void loadSteps()
+      void loadMoments()
+    }
     if (idle) idle(warm, { timeout: 4000 })
     else window.setTimeout(warm, 1500)
   }, [])
 
-  // Navigating elsewhere (back button, link) ends the call.
+  // Navigating elsewhere (back button, link) ends the call. Moments is the other service of the same app: the call keeps running there.
   useEffect(() => {
+    if (route.page === 'moments') return
     if (phase !== 'lobby' && (route.page !== 'room' || route.space !== sessionSpace)) leaveSession()
   }, [route, phase, sessionSpace])
 
@@ -43,6 +49,7 @@ export default function App() {
   let page
   if (route.page === 'download') page = <Download />
   else if (route.page === 'link') page = <LinkPage key={route.kind + route.code} kind={route.kind} code={route.code} />
+  else if (route.page === 'moments') page = <Moments tab={route.tab} />
   else if (route.page === 'home' || stayHome) page = <Home />
   else if (phase === 'room') page = <Room />
   else page = <Lobby key={route.space} room={route.space} />
@@ -51,6 +58,7 @@ export default function App() {
     <div id="app">
       <div id="shift">
         <Suspense fallback={stayHome || (travel?.kind === 'home' && route.page === 'room') ? <Home /> : null}>{page}</Suspense>
+        {(route.page === 'home' || route.page === 'moments') && !stayHome && <ServiceBar />}
         <TrayHost />
       </div>
       <Notices />
