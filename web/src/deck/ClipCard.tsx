@@ -1,5 +1,5 @@
 // "How I died" and the live strip. Both sit on top of the Room tab's list and only exist while there is something to show.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clips, type PhoneClip } from './client'
 import { Icon } from './icons'
 import { select } from '@/lib/haptics'
@@ -75,15 +75,13 @@ function Player({ clip, onClose }: { clip: PhoneClip; onClose: () => void }) {
 /** Before the first match: what will show here, and what is still missing. */
 export function GameHint({ rec }: { rec: boolean }) {
   return (
-    <div className="live stale" role="note">
-      <p style={{ margin: 0, fontSize: 14, lineHeight: '20px' }}>
-        {rec ? 'Recording. Start a match: your HP, money and round show here, and how you died plays here after each death.' : 'Turn on Record on the PC (Clips button), then play a match. Your HP, money and round show here, and how you died plays here.'}
-      </p>
-    </div>
+    <p className="hint" role="note">
+      {rec ? 'Recording. Your HP and how you died show here.' : 'Turn on Record on the PC to see how you died here.'}
+    </p>
   )
 }
 
-export function ClipCard() {
+export function ClipCard({ fallback }: { fallback?: ReactNode }) {
   const items = useStore(clips, (s) => s.items)
   const [picked, setPicked] = useState<string | null>(null)
   const [hidden, setHidden] = useState<string | null>(null)
@@ -95,7 +93,7 @@ export function ClipCard() {
   }, [newest])
   const death = items.find((c) => c.kind === 'death')
   const shown = items.find((c) => c.id === picked) ?? death ?? items[0]
-  if (!shown || hidden === shown.id) return null
+  if (!shown || hidden === shown.id) return <>{fallback}</>
   const others = items.filter((c) => c.id !== shown.id)
   return (
     <div className="clipwrap">
