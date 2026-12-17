@@ -1,4 +1,5 @@
 import { RemoteAudio, type Playout } from './playback'
+import { dropVoice, tapVoice } from './replay'
 import type { SignalData } from './protocol'
 import { mungeOpusSdp } from './sdp'
 import { collectStats, type LinkStats } from './stats'
@@ -175,6 +176,8 @@ export class PeerLink {
       const stream = event.streams[0] ?? new MediaStream([event.track])
       this.audio?.destroy()
       this.audio = new RemoteAudio(this.env.ctx, stream, this.env.gain(this.id), this.env.boosted(this.id), this.env.pan(this.id))
+      // Replay listens to a copy of the stream beside the playback above; it never sits inside it.
+      tapVoice(this.id, stream)
     }
     pc.onicecandidate = (event) => {
       if (this.pc !== pc || !event.candidate) return
@@ -190,6 +193,7 @@ export class PeerLink {
     window.clearTimeout(this.retryTimer)
     this.audio?.destroy()
     this.audio = null
+    dropVoice(this.id)
     const pc = this.pc
     this.pc = null
     this.sender = null

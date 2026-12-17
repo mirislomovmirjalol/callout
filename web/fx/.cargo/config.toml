@@ -1,0 +1,3 @@
+# A 64 kB stack is plenty (the deepest call keeps under 8 kB) and keeps each worklet's memory small.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=65536"]

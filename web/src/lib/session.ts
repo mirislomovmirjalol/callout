@@ -22,6 +22,8 @@ import { featureStore } from './features-settings'
 import { layout, positionsActive } from './positions-core'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
+import { resetVoiceFx } from './voice-fx'
+import { muteVoice, onReplaySound, stopReplay } from './replay'
 import { refreshSquads } from './account'
 import { registerSquadTitle, roomOfSquad } from './identity'
 import { navigate } from './router'
@@ -152,6 +154,7 @@ function applyGains() {
   const fadeMs = duck === ducked ? undefined : duck ? DUCK_IN_MS : DUCK_OUT_MS
   ducked = duck
   const place = placeOf(peers)
+  for (const peer of peers) muteVoice(peer.id, isLocalMuted(peer.name))
   for (const peer of peers) mesh?.setGain(peer.id, targetGain(peer.name, deafened, duck), getVolume(peer.name) > 100, fadeMs, place ? (place[peer.id] ?? 0) : null)
 }
 
@@ -204,6 +207,8 @@ function cleanup() {
   levelStore.set({ level: -120, open: false })
   stopClips()
   resetChat()
+  resetVoiceFx()
+  stopReplay()
 }
 
 function backToLobby(error: LobbyError | null) {
@@ -409,6 +414,11 @@ const colorOf = (id: string) => findMember(id)?.color
 /** The server echoes my own clip back too, so it is played here and nowhere else. */
 function onSound(from: string, sound: string) {
   const who = findMember(from)
+  if (sound === 'replay') {
+    // Not a clip: every browser plays its own last 8 seconds of talking (replay.ts).
+    if (who) onReplaySound(from, who, from === sessionStore.get().selfId)
+    return
+  }
   const label = soundLabel(sound)
   if (!who || !label) return
   const { deafened } = sessionStore.get()

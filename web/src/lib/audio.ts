@@ -635,6 +635,14 @@ export class AudioEngine {
     return { stream, noiseSuppression: this.micFiltered }
   }
 
+  /**
+   * The last link of the chain: the soft clipper and the output track's destination. The voice changer
+   * (voice-fx-node.ts) is put between them while a voice other than Normal is chosen, and only then.
+   */
+  get tail(): { from: AudioNode; to: AudioNode } {
+    return { from: this.limiter, to: this.dest }
+  }
+
   /** What is actually sent: gate output after the makeup gain and soft clipper. Null until start(). */
   get postGateNode(): AudioNode | null {
     return this.gate ? this.limiter : null
