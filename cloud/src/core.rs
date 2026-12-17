@@ -23,12 +23,16 @@ pub const MAX_PASSWORD_LEN: usize = 128;
 pub const MAX_FRAME_BYTES: usize = 64 << 10;
 pub const DEFAULT_CHANNEL: &str = "lobby";
 
-const DEFAULT_CHANNELS: [(&str, &str); 4] = [
-    ("lobby", "Lobby"),
-    ("team-1", "Team 1"),
-    ("team-2", "Team 2"),
-    ("afk", "AFK"),
-];
+/// A new space starts with the Lobby only; every other channel is made by somebody (`create_channel`).
+const DEFAULT_CHANNELS: [(&str, &str); 1] = [("lobby", "Lobby")];
+
+/// The look a person or room can choose (same names as the account API, `api::squads::look`).
+pub const GLYPHS: [&str; 8] = ["bolt", "moon", "flame", "leaf", "star", "crown", "ghost", "wave"];
+
+/// A glyph name the server knows, else `None` (anything else in a `join` is ignored).
+pub fn clean_glyph(s: Option<&str>) -> Option<String> {
+    s.filter(|g| GLYPHS.contains(g)).map(String::from)
+}
 
 /// Error codes sent as `{"t":"error","code":...}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +106,9 @@ pub struct In {
     /// `join`: the colour this person would like, used when nobody in the space has it.
     #[serde(default)]
     pub color: Option<u32>,
+    /// `join`: the glyph this person picked (one of `GLYPHS`; anything else is ignored).
+    #[serde(default)]
+    pub glyph: Option<String>,
     #[serde(default)]
     pub text: Option<String>,
     #[serde(default)]
@@ -129,6 +136,9 @@ pub struct Peer {
     pub away: bool,
     /// Teammate colour index: the lowest one free in the space when they joined.
     pub color: u32,
+    /// The glyph this person chose when joining, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glyph: Option<String>,
     /// The signed-in account behind this peer, set only by the server from a verified session. Guests have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uid: Option<String>,
@@ -387,6 +397,7 @@ impl Space {
                 ptt: m.ptt.unwrap_or(false),
                 away: m.away.unwrap_or(false),
                 color,
+                glyph: clean_glyph(m.glyph.as_deref()),
                 uid: self.join_account.as_ref().map(|a| a.uid.clone()),
                 host: self.join_account.as_ref().is_some_and(|a| a.host),
             },
@@ -424,6 +435,13 @@ impl Space {
         if self.members.is_empty() {
             if !self.permanent {
                 self.meta = None; // custom channels go with the space
+            } else if let Some(me) = self.meta.as_mut() {
+                // A squad room is permanent, so its channels would pile up for good: when it empties, only the
+                // Lobby stays (the chat stays too).
+                let before = me.channels.len();
+                me.channels.truncate(0);
+                me.channels.extend(DEFAULT_CHANNELS.iter().map(|(id, name)| ChannelDef { id: id.to_string(), name: name.to_string() }));
+                self.meta_dirty = before != me.channels.len() || self.meta_dirty;
             }
             return vec![];
         }
@@ -549,9 +567,18 @@ impl Space {
             }
             return Ok(self.enter(id, &ch, now_ms));
         }
-        let count = self.meta.as_ref().map_or(0, |me| me.channels.len());
+        let mut count = self.meta.as_ref().map_or(0, |me| me.channels.len());
         if count >= MAX_CHANNELS {
-            return Err(Code::TooManyChannels);
+            // At the limit: reclaim channels somebody made and nobody is in (never the Lobby).
+            let occupied: Vec<String> = self.members.iter().map(|m| m.channel.clone()).collect();
+            if let Some(me) = self.meta.as_mut() {
+                me.channels.retain(|c| c.id == DEFAULT_CHANNEL || occupied.contains(&c.id));
+                count = me.channels.len();
+            }
+            if count >= MAX_CHANNELS {
+                return Err(Code::TooManyChannels);
+            }
+            self.meta_dirty = true;
         }
         let mut base = channel_slug(name);
         if base.is_empty() {

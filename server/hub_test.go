@@ -120,6 +120,17 @@ func (c *testClient) join(space, name string, extra ...map[string]any) map[strin
 	return w
 }
 
+// makeChannels has c create the named channels, then go back to the lobby. A new space has only the Lobby.
+func (c *testClient) makeChannels(names ...string) {
+	c.t.Helper()
+	for _, n := range names {
+		c.send(map[string]any{"t": "create_channel", "name": n})
+		c.next("moved")
+	}
+	c.send(map[string]any{"t": "move", "channel": "lobby"})
+	c.next("moved")
+}
+
 func (c *testClient) errCode() string {
 	c.t.Helper()
 	return c.next("error")["code"].(string)
@@ -189,10 +200,10 @@ func TestJoinWelcomeAndSnapshot(t *testing.T) {
 	for _, raw := range w["channels"].([]any) {
 		order = append(order, raw.(map[string]any)["id"].(string))
 	}
-	if strings.Join(order, ",") != "lobby,team-1,team-2,afk" {
-		t.Fatalf("default channels: %v", order)
+	if strings.Join(order, ",") != "lobby" {
+		t.Fatalf("a new space has the Lobby only: %v", order)
 	}
-	if chs["team-1"].name != "Team 1" || chs["afk"].name != "AFK" {
+	if chs["lobby"].name != "Lobby" {
 		t.Fatalf("names: %v", chs)
 	}
 	if len(chs["lobby"].peers) != 1 || chs["lobby"].peers[0]["name"] != "Alice" || chs["lobby"].peers[0]["id"] != a.id {
@@ -204,8 +215,8 @@ func TestJoinWelcomeAndSnapshot(t *testing.T) {
 			t.Fatalf("peer info lacks %q", k)
 		}
 	}
-	if len(chs["team-1"].peers) != 0 {
-		t.Fatal("empty channels must still list (as empty)")
+	if _, ok := chs["lobby"].peers[0]["glyph"]; ok {
+		t.Fatal("no glyph chosen, none sent")
 	}
 
 	// A second joiner: both get a snapshot with two people.
@@ -213,6 +224,23 @@ func TestJoinWelcomeAndSnapshot(t *testing.T) {
 	v := a.settle(func(v map[string]chView) bool { return len(v["lobby"].peers) == 2 })
 	if v["lobby"].peers[1]["name"] != "Bob" || v["lobby"].peers[1]["muted"] != true {
 		t.Fatalf("snapshot after join: %v", v["lobby"])
+	}
+}
+
+func TestGlyphIsCheckedAndCarried(t *testing.T) {
+	_, url := newTestServer(t)
+	a, b := dial(t, url), dial(t, url)
+	w := a.join("g", "A", map[string]any{"glyph": "flame"})
+	if g := channelsOf(w)["lobby"].peers[0]["glyph"]; g != "flame" {
+		t.Fatalf("glyph in welcome: %v", g)
+	}
+	b.join("g", "B", map[string]any{"glyph": "<script>"})
+	v := a.settle(func(v map[string]chView) bool { return len(v["lobby"].peers) == 2 })
+	if v["lobby"].peers[0]["glyph"] != "flame" {
+		t.Fatalf("others see the glyph: %v", v["lobby"].peers[0])
+	}
+	if _, ok := v["lobby"].peers[1]["glyph"]; ok {
+		t.Fatalf("an unknown glyph is ignored: %v", v["lobby"].peers[1])
 	}
 }
 
@@ -256,6 +284,7 @@ func TestMove(t *testing.T) {
 	a, b := dial(t, url), dial(t, url)
 	a.join("s", "A")
 	b.join("s", "B")
+	a.makeChannels("Team 1")
 
 	a.send(map[string]any{"t": "move", "channel": "team-1"})
 	if m := a.next("moved"); m["channel"] != "team-1" {
@@ -284,6 +313,7 @@ func TestChannelFullOnMoveAndJoin(t *testing.T) {
 		c.join("full", fmt.Sprintf("P%d", i))
 		clients = append(clients, c)
 	}
+	clients[0].makeChannels("Team 2")
 	late := dial(t, url)
 	late.send(map[string]any{"t": "join", "space": "full", "name": "Late"})
 	if code := late.errCode(); code != "channel_full" {
@@ -305,9 +335,15 @@ func TestChannelFullOnMoveAndJoin(t *testing.T) {
 func TestSpaceFull(t *testing.T) {
 	_, url := newTestServer(t)
 	channels := []string{"lobby", "team-1", "team-2", "afk"}
-	n := 0
+	first := dial(t, url)
+	first.join("big", "P0")
+	first.makeChannels("Team 1", "Team 2", "AFK")
+	n := 1
 	for _, ch := range channels {
 		for i := 0; i < maxPeersPerChannel; i++ {
+			if ch == "lobby" && i == 0 {
+				continue // P0 is already there
+			}
 			c := dial(t, url)
 			c.join("big", fmt.Sprintf("P%d", n), map[string]any{"channel": ch})
 			n++
@@ -339,8 +375,6 @@ func TestCreateChannel(t *testing.T) {
 	if v[id].name != "Scrim Room" || !hasPeer(v[id], a.id) || hasPeer(v["lobby"], a.id) {
 		t.Fatalf("snapshot: %+v", v)
 	}
-	// Custom channels sort after the defaults.
-	a.send(map[string]any{"t": "ping"})
 
 	// Same name again goes to the existing channel instead of duplicating it.
 	b.send(map[string]any{"t": "create_channel", "name": "scrim room"})
@@ -348,9 +382,13 @@ func TestCreateChannel(t *testing.T) {
 		t.Fatalf("dup create should move to existing: %v", m)
 	}
 
-	// A default's name resolves to the default.
-	b.send(map[string]any{"t": "create_channel", "name": "team 1"})
+	// "Team 1" is made on demand and its id is team-1; asking for it by name again goes there.
+	b.send(map[string]any{"t": "create_channel", "name": "Team 1"})
 	if m := b.next("moved"); m["channel"] != "team-1" {
+		t.Fatalf("got %v", m)
+	}
+	a.send(map[string]any{"t": "create_channel", "name": "team 1"})
+	if m := a.next("moved"); m["channel"] != "team-1" {
 		t.Fatalf("got %v", m)
 	}
 
@@ -367,19 +405,30 @@ func TestCreateChannel(t *testing.T) {
 		t.Fatalf("name length %d", got)
 	}
 
-	// Up to 12 channels; the 13th is refused.
-	for i := len(defaultChannels) + 2; i < maxChannels; i++ {
-		a.send(map[string]any{"t": "create_channel", "name": fmt.Sprintf("Extra %d", i)})
-		a.next("moved")
+	// Up to 12 channels; the 13th is refused while every one of them has somebody in it.
+	// Now: Lobby, scrim-room (empty), team-1 (a and b), the 24-letter one (a is there). Put people in the rest.
+	everyone := []*testClient{a, b}
+	d := dial(t, url)
+	d.join("s", "D")
+	d.send(map[string]any{"t": "move", "channel": "scrim-room"})
+	d.next("moved")
+	everyone = append(everyone, d)
+	for i := 4; i < maxChannels; i++ {
+		m := dial(t, url)
+		m.join("s", fmt.Sprintf("M%d", i))
+		m.send(map[string]any{"t": "create_channel", "name": fmt.Sprintf("Extra %d", i)})
+		m.next("moved")
+		everyone = append(everyone, m)
 	}
 	a.send(map[string]any{"t": "create_channel", "name": "One Too Many"})
 	if code := a.errCode(); code != "too_many_channels" {
 		t.Fatalf("got %s", code)
 	}
 
-	// Custom channels vanish with the space.
-	_ = a.conn.Close(websocket.StatusNormalClosure, "")
-	_ = b.conn.Close(websocket.StatusNormalClosure, "")
+	// Made channels vanish with the space.
+	for _, c := range everyone {
+		_ = c.conn.Close(websocket.StatusNormalClosure, "")
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		hub.mu.Lock()
@@ -400,13 +449,32 @@ func TestCreateChannel(t *testing.T) {
 	}
 }
 
+func TestFullChannelListReclaimsEmptyMadeChannels(t *testing.T) {
+	_, url := newTestServer(t)
+	a := dial(t, url)
+	a.join("r", "A")
+	for i := 1; i < maxChannels; i++ {
+		a.send(map[string]any{"t": "create_channel", "name": fmt.Sprintf("Room %d", i)})
+		a.next("moved")
+	}
+	// a stands in the last one (kept while they are in it); the ten before it are empty, so the 13th name fits.
+	a.send(map[string]any{"t": "create_channel", "name": "Fresh"})
+	if m := a.next("moved"); m["channel"] != "fresh" {
+		t.Fatalf("got %v", m)
+	}
+	v := a.settle(func(v map[string]chView) bool { _, ok := v["fresh"]; return ok })
+	if _, ok := v["room-1"]; ok || len(v) != 3 || !hasPeer(v["fresh"], a.id) {
+		t.Fatalf("empty made channels should be gone; the Lobby, the one a stood in and the new one stay: %+v", v)
+	}
+}
+
 func TestRelayIsolationBetweenChannels(t *testing.T) {
 	_, url := newTestServer(t)
 	a, b, c := dial(t, url), dial(t, url), dial(t, url)
 	a.join("s", "A")
 	b.join("s", "B")
 	c.join("s", "C")
-	c.send(map[string]any{"t": "move", "channel": "team-1"})
+	c.send(map[string]any{"t": "create_channel", "name": "Team 1"})
 	c.next("moved")
 	b.settle(func(v map[string]chView) bool { return hasPeer(v["team-1"], c.id) })
 

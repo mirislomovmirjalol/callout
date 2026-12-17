@@ -141,7 +141,7 @@ func (h *Hub) join(ctx context.Context, c *Client, m inMsg) error {
 		h.spaces[spaceName] = s
 	}
 	c.space, c.channel = s, ch
-	c.info = peerInfo{ID: c.id, Name: name, Muted: m.Muted, Deafened: m.Deafened, Color: s.pickColor(m.Color)}
+	c.info = peerInfo{ID: c.id, Name: name, Muted: m.Muted, Deafened: m.Deafened, Color: s.pickColor(m.Color), Glyph: cleanGlyph(m.Glyph)}
 	if m.Ptt != nil {
 		c.info.Ptt = *m.Ptt
 	}
@@ -239,7 +239,7 @@ func (h *Hub) createChannel(c *Client, rawName string) error {
 		s.enter(c, ch)
 		return nil
 	}
-	if len(s.channels) >= maxChannels {
+	if len(s.channels) >= maxChannels && !s.reclaimEmpty() {
 		return errTooMany
 	}
 	base := channelSlug(name)

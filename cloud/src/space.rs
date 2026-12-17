@@ -656,7 +656,12 @@ impl Space {
         // Mark the socket as gone so a late listing cannot resurrect it.
         let _ = ws.serialize_attachment(Attachment::default());
         if model.members.is_empty() && att.route.starts_with("sq-") {
-            // A squad's channels and chat stay for the next time.
+            // A squad's chat stays for the next time; its made channels do not (only the Lobby is kept), so they
+            // cannot pile up. Written only when that changed something.
+            if let (true, Some(meta)) = (model.meta_dirty, &model.meta) {
+                *self.meta.borrow_mut() = Some(meta.clone());
+                self.state.storage().put("meta", meta).await?;
+            }
         } else if model.members.is_empty() {
             self.state.storage().delete_all().await?;
             *self.meta.borrow_mut() = None;

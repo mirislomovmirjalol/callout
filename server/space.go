@@ -17,19 +17,29 @@ const (
 	defaultChannel = "lobby"
 )
 
-// defaultChannels are created, in this order, for every new space.
+// defaultChannels are created for every new space: the Lobby only. Anything else is made by somebody (create_channel).
 var defaultChannels = []struct{ id, name string }{
 	{"lobby", "Lobby"},
-	{"team-1", "Team 1"},
-	{"team-2", "Team 2"},
-	{"afk", "AFK"},
+}
+
+// glyphs are the look names a person can pick on join (same list as the account API and the Worker).
+var glyphs = []string{"bolt", "moon", "flame", "leaf", "star", "crown", "ghost", "wave"}
+
+// cleanGlyph returns g when it is one of the known glyph names, else "" (anything else is ignored).
+func cleanGlyph(g string) string {
+	for _, k := range glyphs {
+		if g == k {
+			return g
+		}
+	}
+	return ""
 }
 
 type Space struct {
 	name     string
 	password string
 	clients  map[string]*Client
-	channels []*Channel // display order: defaults first, then custom in creation order
+	channels []*Channel // display order: the Lobby first, then made channels in creation order
 	chat     []chatMsg  // the last maxChatHistory messages, oldest first
 	chatSeq  uint64
 
@@ -120,6 +130,20 @@ func (s *Space) broadcastSnapshot() {
 	for _, c := range s.clients {
 		c.enqueue(msg)
 	}
+}
+
+// reclaimEmpty drops channels somebody made and nobody is in (never the Lobby) and reports whether any went.
+// Used only at the channel limit, so a room never gets stuck full of empty channels.
+func (s *Space) reclaimEmpty() bool {
+	kept := s.channels[:0:0]
+	for _, ch := range s.channels {
+		if ch.id == defaultChannel || len(ch.members) > 0 {
+			kept = append(kept, ch)
+		}
+	}
+	changed := len(kept) != len(s.channels)
+	s.channels = kept
+	return changed
 }
 
 func (ch *Channel) remove(c *Client) {

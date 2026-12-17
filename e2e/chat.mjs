@@ -6,6 +6,7 @@
 // clip arrives and plays; "Mute their sounds" silences one person's clips; sending too fast shows a notice.
 import { chromium } from 'playwright';
 import { randomBytes } from 'node:crypto';
+import { makeChannels } from './lib/rooms.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
 const space = `chat-${randomBytes(3).toString('hex')}`;
@@ -71,7 +72,10 @@ const browser = await chromium.launch({
 });
 
 try {
+  // A new space has the Lobby only: somebody makes Team 1 first, and goes once Anna is in.
+  const maker = await makeChannels(BASE_URL, space, ['Team 1']);
   const anna = await openPerson(browser, 'Anna');
+  maker.close();
   const bea = await openPerson(browser, 'Bea');
   await until('both in the space', async () => (await anna.page.evaluate(() => window.__callout.peers().length)) === 1);
 

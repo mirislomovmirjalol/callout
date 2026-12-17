@@ -21,6 +21,7 @@ type inMsg struct {
 	Ptt      *bool           `json:"ptt,omitempty"`
 	Away     *bool           `json:"away,omitempty"`
 	Color    *int            `json:"color,omitempty"` // join: the colour this person would like, used when free
+	Glyph    string          `json:"glyph,omitempty"` // join: the glyph this person picked (one of glyphs)
 	Text     string          `json:"text,omitempty"`
 	Sound    string          `json:"sound,omitempty"`
 	Action   string          `json:"action,omitempty"` // deck_cmd
@@ -35,7 +36,8 @@ type peerInfo struct {
 	Deafened bool   `json:"deafened"`
 	Ptt      bool   `json:"ptt"`
 	Away     bool   `json:"away"`
-	Color    int    `json:"color"` // teammate color index, lowest one free in the space
+	Color    int    `json:"color"`           // teammate color index, lowest one free in the space
+	Glyph    string `json:"glyph,omitempty"` // the glyph chosen on join, if any
 }
 
 type channelInfo struct {

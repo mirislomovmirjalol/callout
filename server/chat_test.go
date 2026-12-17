@@ -17,7 +17,10 @@ func joinAs(t *testing.T, url, space, name, channel string) *testClient {
 func TestChatReachesEveryChannelAndIsReplayed(t *testing.T) {
 	_, url := newTestServer(t)
 	a := joinAs(t, url, "chat", "Anna", "lobby")
-	b := joinAs(t, url, "chat", "Boris", "team-1")
+	b := joinAs(t, url, "chat", "Boris", "lobby")
+	b.makeChannels("Team 1")
+	b.send(map[string]any{"t": "move", "channel": "team-1"})
+	b.next("moved")
 
 	a.send(map[string]any{"t": "chat", "text": "  rush\nB ‮ "})
 	for _, c := range []*testClient{a, b} {
@@ -54,7 +57,10 @@ func TestSoundStaysInChannel(t *testing.T) {
 	_, url := newTestServer(t)
 	a := joinAs(t, url, "sounds", "Anna", "lobby")
 	b := joinAs(t, url, "sounds", "Boris", "lobby")
-	c := joinAs(t, url, "sounds", "Cem", "team-1")
+	c := joinAs(t, url, "sounds", "Cem", "lobby")
+	c.makeChannels("Team 1")
+	c.send(map[string]any{"t": "move", "channel": "team-1"})
+	c.next("moved")
 	a.send(map[string]any{"t": "sound", "sound": "airhorn"})
 	if m := b.next("sound"); m["sound"] != "airhorn" || m["from"] != a.id {
 		t.Fatalf("unexpected sound: %v", m)
