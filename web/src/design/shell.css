@@ -326,3 +326,15 @@ input, textarea, select { font-size: max(16px, 1em); }
 :root[data-input=touch] .gpick { grid-template-columns: repeat(4, 1fr); }
 :root[data-input=touch] .cpick { grid-template-columns: repeat(5, 1fr); }
 :root[data-input=touch] .gp, :root[data-input=touch] .cp { aspect-ratio: auto; height: 44px; border-radius: 22px; }
+
+/* ---------- native feel (Home Screen app and phones) ---------- */
+/* Controls are not text (extends the rule above): no tap flash, no 300 ms wait. Text inputs and chat text stay selectable. */
+button, [role=button], [role=radio], [role=tab], [role=switch], summary, a, label[for], .rcard, .ibtn, .back {
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation;
+}
+input, textarea, [contenteditable=true], .mg, .msg, .mtext, code { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
+input[type=range], input[type=checkbox], input[type=radio] { font-size: inherit; touch-action: manipulation; }
+@media (display-mode: standalone) {
+  /* Pages pad themselves with --safe-t/r/b/l (the closed iPhone Duo reports 0 / 84 / 20 / 0, status bar on the right); this keeps the ground behind them the page colour. */
+  html, body { background: var(--page); overscroll-behavior: none; }
+}
