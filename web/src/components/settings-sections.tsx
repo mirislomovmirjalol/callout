@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import '@/design/sound.css'
 import { Icon } from '@/components/Icon'
 import { LevelMeter } from '@/components/LevelMeter'
-import { Segmented } from '@/components/Segmented'
-import { Group, Note, Panel, Row, ToggleRow } from '@/components/settings-parts'
+import { Places } from '@/components/Places'
+import { Group, Panel, Row, ToggleRow } from '@/components/settings-parts'
 import { Kbd, keyLabel, ShortcutList } from '@/components/Shortcuts'
 import { tray } from '@/components/tray/tray-store'
-import { Btn, ChoiceList, PillSlider } from '@/components/tray/ui'
+import { Btn, ChoiceList, PillSlider, Row as NavRow, Segment, ToggleRow as SwitchRow } from '@/components/tray/ui'
 import { useDevices } from '@/hooks/use-devices'
 import { useMicPreview } from '@/hooks/use-mic-preview'
 import { usePtt } from '@/hooks/use-ptt'
@@ -14,10 +15,12 @@ import { canChooseOutput, GATE_LOOKAHEAD_MS, gateLookaheadMs, SUPPRESSION_LATENC
 import { beginRebind, cancelRebind, setInPageKey } from '@/lib/ptt'
 import { getEngine, levelStore, sessionStore } from '@/lib/session'
 import { playCue } from '@/lib/sounds'
-import { MIC_GAIN_MAX_DB, updateSettings, useSetting, type Suppression, type ThemeChoice, type TransmitMode } from '@/lib/settings'
+import { MIC_GAIN_MAX_DB, updateSettings, useSetting, type Suppression, type TransmitMode } from '@/lib/settings'
+import { useFeature } from '@/lib/features-settings'
+import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { toggleOverlay, useOverlayOpen } from '@/overlay/controller'
+import { isOverlaySupported, toggleOverlay, useOverlayOpen } from '@/overlay/controller'
 import { overlayPrefs, setOverlayShowAll } from '@/overlay/prefs'
 
 /** Level of the live pipeline in a room, or a throwaway preview outside one. */
@@ -29,108 +32,108 @@ function useLiveLevel(): number {
   return phase === 'room' ? roomLevel : level
 }
 
-// ---------------------------------------------------------------- voice
+// ---------------------------------------------------------------- the sound page
 
 const MODE_OPTIONS: Array<{ value: TransmitMode; label: string }> = [
   { value: 'voice', label: 'Voice' },
-  { value: 'ptt', label: 'Push-to-talk' },
+  { value: 'ptt', label: 'Push to talk' },
   { value: 'open', label: 'Open mic' },
 ]
 
 const MODE_TEXT: Record<TransmitMode, string> = {
-  voice: 'The mic opens when you speak louder than the gate. Quiet rooms only: at a PC club neighbours can open it too.',
-  ptt: 'The mic is closed until you hold your key. The right choice when people around you are loud.',
-  open: 'Everything the mic hears is sent, always. Use headphones and a quiet room.',
+  voice: 'Your mic opens when you speak. In a loud club, others can open it too.',
+  ptt: 'Your mic is shut until you hold your key. Best when people around you are loud.',
+  open: 'Your mic is always sending. Use headphones in a quiet room.',
 }
 
-export function VoiceSection() {
+const NOISE_NAME: Record<Suppression, string> = { off: 'Off', browser: 'Browser', rnnoise: 'AI', gtcrn: 'Max' }
+const DEFAULT_DEVICE = 'default'
+
+function deviceName(devices: MediaDeviceInfo[], id: string, fallback: string) {
+  if (!id || id === DEFAULT_DEVICE) return 'System default'
+  return devices.find((d) => d.deviceId === id)?.label || fallback
+}
+
+/** Everything about how you sound, in one place: the places first, because they fix most things in one tap. */
+export function SoundSection() {
   const mode = useSetting('transmitMode')
-  const threshold = useSetting('threshold')
-  const level = useLiveLevel()
+  const micId = useSetting('micId')
+  const outputId = useSetting('outputId')
+  const { inputs, outputs } = useDevices()
   const ptt = usePtt()
-
   return (
-    <Panel description="How your mic decides when to transmit.">
-      <div className="sgroup">
-        <Segmented label="Transmit mode" value={mode} options={MODE_OPTIONS} onChange={(value) => updateSettings({ transmitMode: value })} />
-        <Note>{MODE_TEXT[mode]}</Note>
+    <div className="sound">
+      <Places />
+      <div className="stack">
+        <NavRow icon="wave" label="Check my mic" value="10 seconds" onClick={() => tray.go('doctor')} />
+        <NavRow icon="mic" label="Microphone" value={deviceName(inputs, micId, 'Microphone')} onClick={() => tray.go('settings.mic')} />
+        {canChooseOutput() && <NavRow icon="headphones" label="Headphones" value={deviceName(outputs, outputId, 'Speaker')} onClick={() => tray.go('settings.out')} />}
       </div>
-
-      {mode === 'voice' && (
-        <section className="sgroup">
-          <h3 className="lbl">Sensitivity</h3>
-          <div className="tilebox">
-            <div className="pad" style={{ display: 'grid', gap: 14 }}>
-              <LevelMeter level={level} threshold={threshold} />
-              <PillSlider
-                label="Gate"
-                value={threshold}
-                min={-80}
-                max={-10}
-                step={1}
-                format={(v) => `${v} dB`.replace('-', '\u2212')}
-                onChange={(next) => updateSettings({ threshold: next })}
-              />
-              <p className="note">Put the tick above the background and well below your voice. Further left is more sensitive.</p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {mode === 'ptt' && (
-        <Group>
-          <Row
-            title="Push to talk key"
-            description={
-              ptt.status === 'connected' && ptt.key
-                ? `Helper key: ${ptt.key}. In this tab: ${keyLabel(ptt.inPageKey)}.`
-                : `In this tab: ${keyLabel(ptt.inPageKey)}. Run the helper to use it inside the game.`
-            }
-          >
-            <Btn small tone="quiet" label="Set up" onClick={() => tray.go('settings.ptt')} />
-          </Row>
-        </Group>
-      )}
-
-      <MicVolumeGroup />
-
-      <Group title="Loud room">
-        <Row title="Check my microphone" description="Listens to the room and to you, then sets the gate, or suggests push to talk.">
-          <Btn small tone="quiet" label="Check" onClick={() => tray.go('doctor')} />
-        </Row>
-      </Group>
-    </Panel>
+      <div className="grp">
+        <h3 className="lbl">Talk with</h3>
+        <Segment label="Talk with" value={mode} options={MODE_OPTIONS} onChange={(value) => updateSettings({ transmitMode: value })} />
+        <p className="note" style={{ margin: '0 4px' }}>{MODE_TEXT[mode]}</p>
+        {mode === 'ptt' && <NavRow icon="keyboard" label="Push to talk key" value={ptt.status === 'connected' && ptt.key ? ptt.key : keyLabel(ptt.inPageKey)} onClick={() => tray.go('settings.ptt')} />}
+      </div>
+      <NavRow icon="sliders" label="Fine-tune" onClick={() => tray.go('settings.tune')} />
+    </div>
   )
 }
 
-/** Makeup gain after the gate. Auto keeps your speech near -18 dBFS so friends do not have to boost you. */
-function MicVolumeGroup() {
+/** Fine-tune: one row per idea, each its own short page. */
+export function TuneSection() {
+  const mode = useSetting('transmitMode')
+  const suppression = useSetting('suppression')
+  const threshold = useSetting('threshold')
+  const auto = useSetting('micAuto')
+  const gain = useSetting('micGainDb')
+  return (
+    <div className="stack">
+      <NavRow icon="wave" label="Noise filter" value={NOISE_NAME[suppression]} onClick={() => tray.go('settings.noise')} />
+      {mode === 'voice' && <NavRow icon="mic" label="How loud you must be" value={`${Math.round(threshold)} dB`.replace('-', '\u2212')} onClick={() => tray.go('settings.gate')} />}
+      <NavRow icon="volume" label="Mic volume" value={auto ? 'Auto' : `+${gain.toFixed(1)} dB`} onClick={() => tray.go('settings.level')} />
+      <NavRow icon="monitor" label="Delay" onClick={() => tray.go('settings.delay')} />
+    </div>
+  )
+}
+
+/** How loud you must be before the mic opens. */
+export function GateSection() {
+  const mode = useSetting('transmitMode')
+  const threshold = useSetting('threshold')
+  const level = useLiveLevel()
+  if (mode !== 'voice') {
+    return (
+      <div className="onepage">
+        <p className="note">This is only used when you talk with Voice. You are on {mode === 'ptt' ? 'Push to talk' : 'Open mic'}.</p>
+        <Btn tone="quiet" label="Talk with Voice" onClick={() => updateSettings({ transmitMode: 'voice' })} />
+      </div>
+    )
+  }
+  return (
+    <div className="onepage">
+      <div className="tilebox">
+        <div className="pad" style={{ display: 'grid', gap: 14 }}>
+          <LevelMeter level={level} threshold={threshold} />
+          <PillSlider label="Gate" value={threshold} min={-80} max={-10} step={1} format={(v) => `${v} dB`.replace('-', '\u2212')} onChange={(next) => updateSettings({ threshold: next })} />
+        </div>
+      </div>
+      <p className="note">Talk, then put the mark above the room noise and below your voice. Further left opens the mic for quieter sounds.</p>
+    </div>
+  )
+}
+
+/** Mic volume: Auto, or a boost you set. */
+export function LevelSection() {
   const auto = useSetting('micAuto')
   const gain = useSetting('micGainDb')
   const text = `${gain >= 0.05 ? '+' : ''}${gain.toFixed(1)} dB`
   return (
-    <Group title="Mic volume">
-      <ToggleRow
-        id="mic-auto"
-        title="Auto"
-        description="Brings your voice to a good level for everyone. Only your own speech counts, never the noise around you."
-        checked={auto}
-        onChange={(checked) => updateSettings({ micAuto: checked })}
-      />
-      <div className="pad" style={{ display: 'grid', gap: 10 }}>
-        <PillSlider
-          label="Boost"
-          value={gain}
-          min={0}
-          max={MIC_GAIN_MAX_DB}
-          step={0.5}
-          disabled={auto}
-          format={() => (auto ? `${text} auto` : text)}
-          onChange={(next) => updateSettings({ micGainDb: next })}
-        />
-        <p className="note">Applied after the gate, so the gate stays as it is. Loud peaks are rounded off softly.</p>
-      </div>
-    </Group>
+    <div className="onepage">
+      <SwitchRow icon="volume" label="Auto" hint="Keeps your voice at a good level for everyone" on={auto} onChange={(checked) => updateSettings({ micAuto: checked })} />
+      <PillSlider label="Boost" value={gain} min={0} max={MIC_GAIN_MAX_DB} step={0.5} disabled={auto} format={() => (auto ? `${text} auto` : text)} onChange={(next) => updateSettings({ micGainDb: next })} />
+      <p className="note">Applies after the gate, so the gate stays as it is. Loud peaks are rounded off softly.</p>
+    </div>
   )
 }
 
@@ -144,53 +147,31 @@ const NOISE_OPTIONS: Array<{ value: Suppression; label: string }> = [
 ]
 
 const NOISE_TEXT: Record<Suppression, string> = {
-  off: 'Your mic, untouched. Lowest delay, every keystroke and fan included.',
-  browser: 'The browser’s built-in filter. Light, and no extra delay from us.',
-  rnnoise: 'RNNoise runs on your device and removes keyboard clatter, fans and room hiss. The default.',
-  gtcrn: 'GTCRN is a heavier neural model that also pushes back voices in the background. It adds some delay.',
+  off: 'Nothing is removed. Fastest, but keys and fans get through.',
+  browser: 'Your browser\u2019s own filter. Light, and adds no delay.',
+  rnnoise: 'Removes keys, fans and hiss. A good start.',
+  gtcrn: 'Also hides voices behind you. Made for loud clubs.',
 }
 
 export function NoiseSection() {
   const suppression = useSetting('suppression')
   const highpass = useSetting('highpass')
   const echoCancellation = useSetting('echoCancellation')
-
+  const ms = SUPPRESSION_LATENCY_MS[suppression]
   return (
-    <Panel description="Cleans up your mic before it leaves your device.">
-      <div className="sgroup">
-        <Segmented
-          label="Noise suppression"
-          value={suppression}
-          options={NOISE_OPTIONS}
-          onChange={(value) => updateSettings({ suppression: value })}
-        />
-        <Note>
-          {NOISE_TEXT[suppression]}{' '}
-          <b style={{ fontWeight: 500, color: 'var(--text)', whiteSpace: 'nowrap' }} className="num">
-            {SUPPRESSION_LATENCY_MS[suppression] > 0
-              ? `+${Math.round(SUPPRESSION_LATENCY_MS[suppression])} ms delay.`
-              : 'No added delay.'}
-          </b>
-        </Note>
+    <div className="onepage">
+      <Segment label="Noise filter" value={suppression} options={NOISE_OPTIONS} onChange={(value) => updateSettings({ suppression: value })} />
+      <p className="note">
+        {NOISE_TEXT[suppression]}{' '}
+        <b style={{ fontWeight: 500, color: 'var(--text)', whiteSpace: 'nowrap' }} className="num">
+          {ms > 0 ? `Adds ${Math.round(ms)} ms.` : 'Adds no delay.'}
+        </b>
+      </p>
+      <div className="stack">
+        <SwitchRow label="Voice focus" hint="Cuts rumble and hiss. Best on a headset" on={highpass} onChange={(checked) => updateSettings({ highpass: checked })} />
+        <SwitchRow label="Stop echo" hint="Keeps speakers from looping back. Off is cleaner on headphones" on={echoCancellation} onChange={(checked) => updateSettings({ echoCancellation: checked })} />
       </div>
-      <Group>
-        <ToggleRow
-          id="highpass"
-          title="Headset voice focus"
-          description="Cuts rumble below 100 Hz and a little hiss on top. Made for close-talk headset mics."
-          checked={highpass}
-          onChange={(checked) => updateSettings({ highpass: checked })}
-        />
-        <ToggleRow
-          id="echo"
-          title="Echo cancellation"
-          description="Stops speaker sound from looping back. Turn it off with headphones for a purer signal."
-          checked={echoCancellation}
-          onChange={(checked) => updateSettings({ echoCancellation: checked })}
-        />
-      </Group>
-      <LatencyGroup />
-    </Panel>
+    </div>
   )
 }
 
@@ -237,8 +218,8 @@ function LatencyLine({ label, value, strong }: { label: string; value: string; s
   )
 }
 
-/** What your voice is delayed by before it leaves the mic chain, recomputed live from the settings. */
-function LatencyGroup() {
+/** What delays your voice before it leaves you, worked out from your settings. */
+export function DelaySection() {
   const suppression = useSetting('suppression')
   const mode = useSetting('transmitMode')
   const instantGate = useSetting('instantGate')
@@ -251,32 +232,22 @@ function LatencyGroup() {
   const fmt = (n: number) => `${Math.round(n)} ms`
 
   return (
-    <Group title="Latency">
-      <LatencyLine label="Noise suppression" value={suppression === 'browser' ? 'in capture' : fmt(noiseMs)} />
-      <LatencyLine label="Gate look-ahead" value={mode === 'voice' ? fmt(gateMs) : '0 ms'} />
-      <LatencyLine label="Audio output" value={output === null ? '…' : `~${fmt(output)}`} />
-      <LatencyLine label="Total on this device" value={output === null ? '…' : `~${fmt(total)}`} strong />
-      <ToggleRow
-        id="instant-gate"
-        title={`Instant gate, ${GATE_LOOKAHEAD_MS} ms faster`}
-        description="Turns the gate’s look-ahead off. A little faster, but the first few milliseconds of a word can be clipped."
-        checked={instantGate}
-        onChange={(checked) => updateSettings({ instantGate: checked })}
-      />
-      <ToggleRow
-        id="low-latency-output"
-        title="Lowest output latency"
-        description="Asks the browser for its smallest audio buffer, about 15 ms less delay. Turns itself off if your device cannot keep up. Applies the next time you join."
-        checked={lowLatency}
-        onChange={(checked) => updateSettings({ lowLatencyOutput: checked })}
-      />
-    </Group>
+    <div className="onepage">
+      <div className="tilebox">
+        <LatencyLine label="Noise filter" value={suppression === 'browser' ? 'in the browser' : fmt(noiseMs)} />
+        <LatencyLine label="Gate" value={fmt(gateMs)} />
+        <LatencyLine label="Speakers" value={output === null ? '\u2026' : `~${fmt(output)}`} />
+        <LatencyLine label="Total" value={output === null ? '\u2026' : `~${fmt(total)}`} strong />
+      </div>
+      <div className="stack">
+        <SwitchRow label={`Instant gate, ${GATE_LOOKAHEAD_MS} ms faster`} hint="Opens the mic at once. The first sound of a word can be clipped" on={instantGate} onChange={(checked) => updateSettings({ instantGate: checked })} />
+        <SwitchRow label="Smallest audio buffer" hint="About 15 ms faster. Applies the next time you join" on={lowLatency} onChange={(checked) => updateSettings({ lowLatencyOutput: checked })} />
+      </div>
+    </div>
   )
 }
 
 // ---------------------------------------------------------------- devices
-
-const DEFAULT_DEVICE = 'default'
 
 function deviceChoices(devices: MediaDeviceInfo[], noun: string) {
   return [
@@ -294,16 +265,12 @@ export function MicSection() {
   const choices = deviceChoices(inputs, 'Microphone')
   const known = choices.some((c) => c.id === micId)
   return (
-    <div>
-      <div className="meter">
+    <div className="onepage">
+      <div className="lvl">
         <Icon name="mic" />
-        <div style={{ flex: 1 }}>
-          <LevelMeter level={level} />
-        </div>
+        <LevelMeter level={level} />
         <span className="db num">{`${Math.round(Math.max(-80, level))} dB`.replace('-', '\u2212')}</span>
       </div>
-      <Btn label="Check my microphone" onClick={() => tray.go('doctor')} />
-      <h3 className="lbl mt">Device</h3>
       <ChoiceList label="Microphone" choices={choices} value={known ? micId : DEFAULT_DEVICE} onChange={(id) => updateSettings({ micId: id === DEFAULT_DEVICE ? '' : id })} />
     </div>
   )
@@ -314,69 +281,55 @@ export function OutputSection() {
   const outputId = useSetting('outputId')
   const choices = deviceChoices(outputs, 'Speaker')
   const known = choices.some((c) => c.id === outputId)
-  if (!canChooseOutput()) return <p className="note">Your browser plays through the system default output. Change it in your system sound settings.</p>
+  if (!canChooseOutput()) return <p className="note">Your browser plays through the system default. Change it in your system sound settings.</p>
+  return <ChoiceList label="Headphones" choices={choices} value={known ? outputId : DEFAULT_DEVICE} onChange={(id) => updateSettings({ outputId: id === DEFAULT_DEVICE ? '' : id })} />
+}
+
+// ---------------------------------------------------------------- alerts
+
+export function AlertsSection() {
+  const cues = useSetting('cues')
+  const volume = useSetting('cueVolume')
+  const soundVolume = useSetting('soundVolume')
+  const assistant = useFeature('assistant')
   return (
-    <div>
-      <h3 className="lbl">Device</h3>
-      <ChoiceList label="Output" choices={choices} value={known ? outputId : DEFAULT_DEVICE} onChange={(id) => updateSettings({ outputId: id === DEFAULT_DEVICE ? '' : id })} />
+    <div className="onepage">
+      <SwitchRow icon="bell" label="Sound cues" hint="Soft tones when people join, leave or mute" on={cues} onChange={(checked) => updateSettings({ cues: checked })} />
+      <div className="grp">
+        <PillSlider label="Cue volume" value={Math.round(volume * 100)} min={0} max={100} step={5} disabled={!cues} onChange={(next) => updateSettings({ cueVolume: next / 100 })} onCommit={(next) => playCue('join', next / 100)} />
+        <PillSlider label="Soundboard volume" value={Math.round(soundVolume * 100)} min={0} max={100} step={5} onChange={(next) => updateSettings({ soundVolume: next / 100 })} />
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {(['join', 'leave', 'mute'] as const).map((kind) => (
+          <Btn key={kind} small tone="quiet" label={kind[0].toUpperCase() + kind.slice(1)} aria-label={`Play the ${kind} cue`} disabled={!cues} onClick={() => playCue(kind, volume)} style={{ flex: 1 }} />
+        ))}
+      </div>
+      <NavRow icon="talk" label="Voice assistant" value={assistant ? 'On' : 'Off'} onClick={() => tray.go('settings.assistant')} />
     </div>
   )
 }
 
-// ---------------------------------------------------------------- sounds
+// ---------------------------------------------------------------- more
 
-export function SoundsSection() {
-  const cues = useSetting('cues')
+export function MoreSection() {
+  const positions = useFeature('positions')
   const haptics = useSetting('haptics')
-  const volume = useSetting('cueVolume')
-  const soundVolume = useSetting('soundVolume')
   return (
-    <Panel description="Short cues when people join, leave, move or change state.">
-      <Group>
-        <ToggleRow
-          id="cues"
-          title="Sound cues"
-          description="Soft tones for join, leave, move, mute, deafen and push to talk."
-          checked={cues}
-          onChange={(checked) => updateSettings({ cues: checked })}
-        />
-        <ToggleRow
-          id="haptics"
-          title="Haptics"
-          description="A short tap on your phone for presses, tabs, sounds and sent messages."
-          checked={haptics}
-          onChange={(checked) => updateSettings({ haptics: checked })}
-        />
-      </Group>
-      <div className="sgroup">
-        <PillSlider
-          label="Cue volume"
-          value={Math.round(volume * 100)}
-          min={0}
-          max={100}
-          step={5}
-          disabled={!cues}
-          onChange={(next) => updateSettings({ cueVolume: next / 100 })}
-          onCommit={(next) => playCue('join', next / 100)}
-        />
-        <PillSlider
-          label="Soundboard volume"
-          value={Math.round(soundVolume * 100)}
-          min={0}
-          max={100}
-          step={5}
-          onChange={(next) => updateSettings({ soundVolume: next / 100 })}
-        />
-      </div>
-      <section className="sgroup">
-        <h3 className="lbl">Preview</h3>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {(['join', 'leave', 'mute'] as const).map((kind) => (
-            <Btn key={kind} small tone="quiet" label={kind[0].toUpperCase() + kind.slice(1)} disabled={!cues} onClick={() => playCue(kind, volume)} style={{ flex: 1 }} />
-          ))}
-        </div>
-      </section>
-    </Panel>
+    <div className="stack">
+      <NavRow icon="keyboard" label="Shortcuts" onClick={() => tray.go('settings.keys')} />
+      {isOverlaySupported() && <NavRow icon="monitor" label="Overlay" onClick={() => tray.go('settings.overlay')} />}
+      <NavRow icon="users" label="Voice positions" value={positions ? 'On' : 'Off'} onClick={() => tray.go('settings.positions')} />
+      <NavRow icon="flask" label="Voice lab" onClick={() => tray.go('settings.lab')} />
+      <SwitchRow icon="phone" label="Vibration" hint="A short tap on your phone for presses and messages" on={haptics} onChange={(checked) => updateSettings({ haptics: checked })} />
+      <NavRow
+        icon="download"
+        label="Desktop app"
+        onClick={() => {
+          tray.close()
+          navigate('/download')
+        }}
+      />
+    </div>
   )
 }
 
@@ -407,7 +360,7 @@ export function PttSection() {
   const searching = ptt.status === 'connecting' || ptt.status === 'off'
 
   return (
-    <Panel description="Browsers cannot see keys while the game has focus. A tiny helper on your PC can.">
+    <Panel description="A browser cannot see keys while your game is in front. A small helper on your PC can.">
       <Group title="Helper">
         <div className="pad" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
           <span aria-hidden="true" className={cn('dot', connected ? 'ok' : searching ? 'warn' : '')} style={{ marginTop: 7 }} />
@@ -459,31 +412,6 @@ export function PttSection() {
         </Row>
       </Group>
     </Panel>
-  )
-}
-
-// ---------------------------------------------------------------- appearance
-
-const THEMES: Array<{ value: ThemeChoice; label: string; bg: string; bar: string }> = [
-  { value: 'light', label: 'Light', bg: '#fff', bar: '#E3E3E7' },
-  { value: 'dark', label: 'Dark', bg: '#000', bar: '#2E2E2E' },
-  { value: 'system', label: 'System', bg: '#fff', bar: '#bbb' },
-]
-
-export function AppearanceSection() {
-  const theme = useSetting('theme')
-  return (
-    <div className="theme3" role="radiogroup" aria-label="Theme">
-      {THEMES.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === theme} className="th" onClick={() => updateSettings({ theme: o.value })}>
-          <span className="sw" style={{ background: o.value === 'system' ? 'linear-gradient(90deg,#fff 50%,#000 50%)' : o.bg, boxShadow: 'inset 0 0 0 1px rgba(128,128,128,.35)' }}>
-            <i style={{ top: 12, background: o.bar }} />
-            <i style={{ top: 24, width: '40%', right: 'auto', background: o.bar }} />
-          </span>
-          {o.label}
-        </button>
-      ))}
-    </div>
   )
 }
 
