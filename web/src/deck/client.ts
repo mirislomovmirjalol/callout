@@ -1,6 +1,6 @@
 // The phone's end of the deck: one WebSocket to the PC's space, state mirrored from the PC,
 // commands sent back. Reconnects by itself; a dead token ends in the "gone" state.
-import type { DeckState, DeckCommand } from '@/lib/deck-protocol'
+import type { DeckState, DeckCommand, DeckClipKind, DeckClipMessage } from '@/lib/deck-protocol'
 import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
 
@@ -46,6 +46,68 @@ export const deck = createStore<DeckView>({
   rtt: null,
   pcLost: false,
 })
+
+/** A clip that arrived whole, playable through its Blob URL. */
+export interface PhoneClip {
+  id: string
+  kind: DeckClipKind
+  title: string
+  map: string
+  round: number
+  at: number
+  url: string
+}
+
+/** Newest first. Only the newest death clip and the last 3 others are kept. */
+export const clips = createStore<{ items: PhoneClip[] }>({ items: [] })
+
+interface Partial_ {
+  parts: Array<Uint8Array | undefined>
+  got: number
+  meta?: DeckClipMessage['meta']
+}
+const incoming = new Map<string, Partial_>()
+const KEEP_OTHERS = 3
+
+function fromBase64(b64: string): Uint8Array {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+function keepNewest(items: PhoneClip[]): PhoneClip[] {
+  const death = items.find((c) => c.kind === 'death')
+  const others = items.filter((c) => c !== death).slice(0, KEEP_OTHERS)
+  const keep = new Set<PhoneClip>([...(death ? [death] : []), ...others])
+  items.forEach((c) => !keep.has(c) && URL.revokeObjectURL(c.url))
+  return items.filter((c) => keep.has(c))
+}
+
+function onClipPiece(m: DeckClipMessage) {
+  if (typeof m.id !== 'string' || typeof m.d !== 'string' || !(m.total > 0 && m.total <= 400) || !(m.seq >= 0 && m.seq < m.total)) return
+  let p = incoming.get(m.id)
+  if (!p) {
+    // A phone keeps one clip in flight at a time: an unfinished older one is dropped.
+    if (incoming.size >= 2) incoming.delete(incoming.keys().next().value as string)
+    p = { parts: new Array(m.total).fill(undefined), got: 0 }
+    incoming.set(m.id, p)
+  }
+  if (!p.parts[m.seq]) {
+    try {
+      p.parts[m.seq] = fromBase64(m.d)
+    } catch {
+      return
+    }
+    p.got++
+  }
+  if (m.meta) p.meta = m.meta
+  if (p.got < m.total || !p.meta) return
+  incoming.delete(m.id)
+  const blob = new Blob(p.parts as BlobPart[], { type: p.meta.mime || 'video/mp4' })
+  const item: PhoneClip = { id: m.id, kind: p.meta.kind, title: p.meta.title, map: p.meta.map, round: p.meta.round, at: p.meta.at, url: URL.createObjectURL(blob) }
+  clips.set({ items: keepNewest([item, ...clips.get().items.filter((c) => c.id !== m.id)]) })
+}
 
 /** Speaking levels change 15 times a second; they live apart so only the rings re-render. */
 export const levels = createStore<{ l: number[] }>({ l: [] })
@@ -203,6 +265,9 @@ function onMessage(raw: string, sock: WebSocket) {
       return
     case 'deck_levels':
       if (deck.get().state && m.n === deck.get().state!.n) levels.set({ l: m.l as number[] })
+      return
+    case 'deck_clip':
+      onClipPiece(m as unknown as DeckClipMessage)
       return
     case 'deck_chat': {
       const msgs = m.m as ChatMessage[]

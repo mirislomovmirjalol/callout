@@ -70,6 +70,41 @@ export interface DeckState {
   /** The room's saved colour and glyph on this PC. */
   look: { color: ObjectColor; glyph: GlyphName }
   notices: DeckNotice[]
+  /** Counter-Strike, when Callout is getting its data. Older PCs do not send it. */
+  game?: DeckGame | null
+  /** The PC is recording its screen. */
+  rec?: boolean
+}
+
+/** The live strip on the phone. Numbers come from the game; `ago` is how old they are, in seconds. */
+export interface DeckGame {
+  map: string
+  phase: string
+  round: number
+  ct: number
+  t: number
+  health: number
+  money: number
+  alive: boolean
+  ago: number
+}
+
+/**
+ * A clip goes from the PC to the phone as base64 pieces of CLIP_CHUNK_BYTES (before base64), in order.
+ * The first piece (seq 0) also says what the clip is. The phone keeps the newest death clip and the last 3 others.
+ */
+export const CLIP_CHUNK_BYTES = 192 * 1024
+export type DeckClipKind = 'death' | 'moment' | 'manual'
+export interface DeckClipMessage {
+  t: 'deck_clip'
+  id: string
+  seq: number
+  total: number
+  /** base64 of this piece. */
+  d: string
+  /** Only with seq 0. */
+  meta?: { kind: DeckClipKind; title: string; map: string; round: number; at: number; mime: string }
+  to?: string
 }
 
 /**
@@ -92,6 +127,7 @@ export type DeckCommand =
   | { action: 'local_mute'; args: { id: string; on: boolean } }
   | { action: 'sound'; args: { sound: string } }
   | { action: 'chat'; args: { text: string } }
+  | { action: 'clip' }
   | { action: 'setting'; args: { key: DeckSettingKey; value: string | number | boolean } }
 
 /** Phone-side view of the chat: the PC trims long texts to keep frames small. */

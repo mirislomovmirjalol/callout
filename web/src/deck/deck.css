@@ -108,6 +108,35 @@ input, textarea, select { font: inherit; font-size: 16px; letter-spacing: inheri
 .big.on:active { background: var(--red); }
 .big.on small { opacity: .82; }
 
+/* ---------- clips and the live strip ---------- */
+.clipbtn { grid-column: 1 / -1; height: 64px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; padding: 0 20px; border-radius: 24px; }
+.clipbtn small { margin-top: 0; }
+.clipbtn:disabled { opacity: .5; }
+.live { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 14px 20px 0; padding: 10px 8px; border-radius: 20px; background: var(--tile); text-align: center; transition: opacity 300ms; }
+.live.stale { opacity: .5; }
+.live.dead b:first-child { color: var(--red); }
+.live b { display: block; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -.02em; }
+.live small { display: block; font-size: 12px; line-height: 16px; color: var(--text2); }
+.clipwrap { margin: 14px 20px 0; }
+.ccard { position: relative; border-radius: 24px; background: var(--tile); overflow: hidden; animation: rise 260ms var(--ease); }
+.chead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 8px 12px 18px; }
+.ct { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.01em; }
+.cs { font-size: 14px; line-height: 18px; color: var(--text2); }
+.cx { width: 44px; height: 44px; margin-top: -6px; border-radius: 50%; display: grid; place-items: center; color: var(--text2); flex: none; }
+.cx:active { background: var(--tile-p); }
+.ccard video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 46dvh; object-fit: contain; background: #000; }
+.cslow { position: absolute; right: 12px; bottom: 12px; min-width: 56px; height: 36px; padding: 0 12px; border-radius: 18px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 14px; font-weight: 600; text-align: center; transition: background-color 120ms; }
+.cslow[aria-pressed=true] { background: #fff; color: #000; }
+.cchips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 0; scrollbar-width: none; }
+.cchips::-webkit-scrollbar { display: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .live { margin: 8px 4px 0 4px; }
+  .clipwrap { margin: 8px 4px 0; }
+  .ccard video { max-height: 56dvh; }
+  .clipbtn { height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .ccard { animation: none; } }
+
 /* ---------- rows, tiles, controls ---------- */
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 16px; border-radius: 18px; background: var(--tile); font-weight: 500; font-size: 16px; text-align: left; transition: transform 120ms var(--ease), background-color 120ms; position: relative; }
 button.row:active { transform: scale(.98); background: var(--tile-p); }

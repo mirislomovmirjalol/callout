@@ -1,0 +1,26 @@
+/* Clips tray and the Game page. Same tiles and radii as the rest of the tray. */
+.cgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ctile { display: flex; flex-direction: column; min-width: 0; border-radius: 18px; background: var(--tile); overflow: hidden; }
+.ctile.playing { grid-column: 1 / -1; }
+.cthumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: #000; color: #fff; overflow: hidden; }
+.cthumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ctile.playing .cthumb video { object-fit: contain; }
+.cthumb .ic { position: relative; opacity: .9; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .5)); }
+.cmeta { padding: 10px 12px 4px; min-width: 0; }
+.cmeta b { display: block; font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmeta small { display: block; font-size: 13px; line-height: 18px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cacts { display: flex; gap: 4px; padding: 2px 6px 6px; }
+.cacts button { flex: 1; min-height: 44px; border-radius: 14px; font-size: 14px; font-weight: 500; transition: background-color 120ms; }
+.cacts button:active { background: var(--tile-p); }
+.cacts .del { color: var(--red); }
+@media (hover: hover) and (pointer: fine) { .cacts button:hover { background: var(--tile-p); } }
+.pathline { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 6px 4px 6px 14px; border-radius: 18px; background: var(--tile); }
+.pathline code { flex: 1; min-width: 0; font: 400 13px/18px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; user-select: all; }
+.pathline button { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--text2); }
+.pathline button:active { background: var(--tile-p); }
+.saved-ok .sdot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--text2); }
+.saved-ok .sdot.on { background: var(--green); }
+/* the red dot on the dock's Clips button while recording */
+.dbtn .recdot { position: absolute; right: 8px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--tile); animation: recpulse 1.6s ease-in-out infinite; }
+@keyframes recpulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .dbtn .recdot { animation: none; } }

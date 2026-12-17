@@ -1,0 +1,179 @@
+import '@/design/sound.css'
+import '@/design/clips.css'
+import { useEffect, useMemo, useState } from 'react'
+import { Icon } from '@/components/Icon'
+import { tray } from '@/components/tray/tray-store'
+import { Btn, Row, ToggleRow } from '@/components/tray/ui'
+import { useAccount } from '@/lib/account'
+import { canRecord, clipNow, toggleRecording } from '@/lib/clip-actions'
+import { clipsStore, deleteClip, listClips, type Clip } from '@/lib/clips'
+import { gameStore } from '@/lib/game'
+import { CFG_FILE, CFG_FOLDER, connectCs2, STEAM_PATH, useGsi } from '@/lib/gsi'
+import { recorderStore } from '@/lib/recorder'
+import { useStore } from '@/lib/store'
+
+/** A Blob URL that lives as long as the component. */
+function useBlobUrl(blob: Blob): string {
+  const url = useMemo(() => URL.createObjectURL(blob), [blob])
+  useEffect(() => () => URL.revokeObjectURL(url), [url])
+  return url
+}
+
+const fileName = (c: Clip) => `callout-${(c.title || c.kind).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${c.id.slice(0, 6)}.mp4`
+
+function saveFile(c: Clip) {
+  const url = URL.createObjectURL(c.blob)
+  Object.assign(document.createElement('a'), { href: url, download: fileName(c) }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
+
+function ago(at: number): string {
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000))
+  if (s < 60) return 'Just now'
+  if (s < 3600) return `${Math.round(s / 60)} min ago`
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`
+  return `${Math.round(s / 86400)} d ago`
+}
+
+function Thumb({ clip, playing }: { clip: Clip; playing: boolean }) {
+  const url = useBlobUrl(clip.blob)
+  // Only the one being played loads fully; the others show their first frame.
+  return playing ? <video src={url} autoPlay controls playsInline loop /> : <video src={`${url}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} />
+}
+
+function ClipTile({ clip, playing, onPlay }: { clip: Clip; playing: boolean; onPlay: () => void }) {
+  const sub = [clip.round ? `Round ${clip.round}` : '', clip.map.replace(/^de_/, ''), ago(clip.at)].filter(Boolean).join(' · ')
+  return (
+    <div className={`ctile${playing ? ' playing' : ''}`}>
+      <button type="button" className="cthumb" aria-label={`Play ${clip.title}`} onClick={onPlay}>
+        <Thumb clip={clip} playing={playing} />
+        {!playing && <Icon name="film" size={26} />}
+      </button>
+      <div className="cmeta">
+        <b>{clip.title}</b>
+        <small>{sub}</small>
+      </div>
+      <div className="cacts">
+        <button type="button" onClick={() => saveFile(clip)}>
+          Save .mp4
+        </button>
+        <button type="button" className="del" onClick={() => void deleteClip(clip.id)}>
+          Delete
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** The Clips tray: turn recording on, clip the last 30 seconds, play, save or delete. */
+export function ClipsBody() {
+  const rec = useStore(recorderStore, (s) => s)
+  const clips = useStore(clipsStore, (s) => s.clips)
+  const [playing, setPlaying] = useState<string | null>(null)
+  useEffect(() => void listClips(), [])
+  if (!canRecord()) {
+    return (
+      <div className="onepage">
+        <p className="note">Recording needs Chrome, Edge or the desktop app on a computer.</p>
+      </div>
+    )
+  }
+  const on = rec.state === 'on'
+  const hint = rec.state === 'asking' ? 'Pick your game screen' : rec.state === 'error' ? (rec.error ?? 'Could not record') : on ? 'Keeping the last 30 seconds' : 'Keeps the last 30 seconds of your screen'
+  return (
+    <div className="onepage">
+      <div className="stack">
+        <ToggleRow icon="record" label="Record" hint={hint} on={on || rec.state === 'asking'} onChange={() => toggleRecording()} />
+        <Btn label="Clip the last 30 seconds" disabled={!on} onClick={() => void clipNow()} />
+      </div>
+      {clips.length === 0 ? (
+        <p className="note">Clips of your deaths and best rounds show up here. Press K to clip any time.</p>
+      ) : (
+        <div className="cgrid">
+          {clips.map((c) => (
+            <ClipTile key={c.id} clip={c} playing={playing === c.id} onPlay={() => setPlaying(playing === c.id ? null : c.id)} />
+          ))}
+        </div>
+      )}
+      <Row icon="sliders" label="Game settings" onClick={() => tray.go('settings.game')} />
+    </div>
+  )
+}
+
+/** Copy button that says what happened. */
+function CopyLine({ text }: { text: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <div className="pathline">
+      <code>{text}</code>
+      <button
+        type="button"
+        aria-label="Copy path"
+        onClick={() => {
+          void navigator.clipboard?.writeText(text).then(() => {
+            setDone(true)
+            setTimeout(() => setDone(false), 1500)
+          })
+        }}
+      >
+        <Icon name={done ? 'check' : 'copy'} size={18} />
+      </button>
+    </div>
+  )
+}
+
+function useNow(ms: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(id)
+  }, [ms])
+  return now
+}
+
+function Status({ connected }: { connected: boolean }) {
+  const seen = useStore(gameStore, (s) => s.lastSeen)
+  const now = useNow(1000)
+  const secs = seen ? Math.max(0, Math.round((now - seen) / 1000)) : null
+  const fresh = secs !== null && secs < 30
+  const text = fresh ? `Connected, last seen ${secs} s ago` : seen ? `Last seen ${secs! < 90 ? `${secs} s` : `${Math.round(secs! / 60)} min`} ago` : connected ? 'Waiting for CS2' : 'Not connected yet'
+  return (
+    <div className="saved-ok" role="status">
+      <span className={`sdot${fresh ? ' on' : ''}`} aria-hidden="true" />
+      <span>{text}</span>
+    </div>
+  )
+}
+
+/** Settings > More > Game. */
+export function GameBody() {
+  const user = useAccount((s) => s.user)
+  const gsi = useGsi()
+  const seen = useStore(gameStore, (s) => s.lastSeen)
+  if (!user) {
+    return (
+      <div className="onepage">
+        <p className="note">Sign in first, so the game knows whose account to send to.</p>
+        <Btn label="Sign in" onClick={() => tray.go('signin')} />
+      </div>
+    )
+  }
+  const connected = gsi.phase === 'done' || gsi.phase === 'manual' || !!seen
+  return (
+    <div className="onepage">
+      <p className="note">Callout learns from CS2 when you die and when you do well. It adds one small file and never touches the game itself.</p>
+      <Status connected={connected} />
+      <Btn label={gsi.phase === 'working' ? 'Connecting' : connected ? 'Connect again' : 'Connect CS2'} disabled={gsi.phase === 'working'} onClick={() => void connectCs2()} />
+      {gsi.phase === 'done' && <p className="note">Added {CFG_FILE}. Restart CS2 once.</p>}
+      {gsi.phase === 'done' && gsi.warn && <p className="note warn">That folder is not named cfg. If CS2 stays quiet, pick the cfg folder.</p>}
+      {gsi.phase === 'manual' && <p className="note">The file is in your downloads. Put it in the cfg folder below, then restart CS2 once.</p>}
+      {gsi.phase === 'error' && <p className="note bad">{gsi.error}</p>}
+      <div className="grp">
+        <h3 className="lbl">Pick this folder</h3>
+        <CopyLine text={CFG_FOLDER} />
+        <p className="note" style={{ margin: '0 4px' }}>Usual place on Windows:</p>
+        <CopyLine text={STEAM_PATH} />
+      </div>
+    </div>
+  )
+}

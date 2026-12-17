@@ -2,10 +2,16 @@
 // commands into calls of the same functions the UI uses (mute, deafen, move, volume, sound, chat, settings).
 // The server only relays; pairing codes and phone tokens live with this socket (see docs/protocol.md).
 import { chatStore } from './chat'
+import { clipNow } from './clip-actions'
+import { clipsStore, type Clip } from './clips'
+import { gameStore } from './game'
+import { recorderStore } from './recorder'
 import {
+  CLIP_CHUNK_BYTES,
   DECK_CHAT_KEEP,
   DECK_CHAT_TEXT_MAX,
   type DeckChannel,
+  type DeckGame,
   type DeckDevice,
   type DeckLevels,
   type DeckNoise,
@@ -145,6 +151,14 @@ function trimChat(m: ChatMessage): ChatMessage {
   return m.text.length > DECK_CHAT_TEXT_MAX ? { ...m, text: m.text.slice(0, DECK_CHAT_TEXT_MAX) } : m
 }
 
+/** The live strip: the game's last numbers, while they are fresh. */
+function buildGame(): DeckGame | null {
+  const { live, lastSeen } = gameStore.get()
+  if (!live || !lastSeen || Date.now() - lastSeen > 30_000) return null
+  const { map, phase, round, ct, t, health, money, alive } = live
+  return { map, phase, round, ct, t, health, money, alive, ago: Math.round((Date.now() - lastSeen) / 1000) }
+}
+
 export function buildState(): DeckState {
   const s = sessionStore.get()
   const set = settingsStore.get()
@@ -194,6 +208,8 @@ export function buildState(): DeckState {
     sounds: SOUNDS.map((x) => ({ id: x.id, label: x.label, color: x.color as ObjectColor })),
     look: getRoomLook(s.space),
     notices: noticeStore.get().list.slice(-12),
+    game: buildGame(),
+    rec: recorderStore.get().state === 'on',
   }
 }
 
@@ -317,6 +333,9 @@ export function applyCommand(action: string, args: unknown): boolean {
     }
     case 'sound':
       return typeof a.sound === 'string' && SOUNDS.some((x) => x.id === a.sound) && sendSound(a.sound)
+    case 'clip':
+      void clipNow()
+      return true
     case 'chat':
       return typeof a.text === 'string' && sendChat(a.text)
     case 'setting':
@@ -416,6 +435,9 @@ sessionStore.subscribe(() => {
   scheduleState()
 })
 settingsStore.subscribe(scheduleState)
+// The live strip changes about twice a second at most; the 30 ms limit in scheduleState keeps it cheap.
+gameStore.subscribe(scheduleState)
+recorderStore.subscribe(scheduleState)
 noticeStore.subscribe(scheduleState)
 
 let lastChatId = 0
@@ -456,4 +478,37 @@ sessionStore.subscribe(() => {
   const inRoom = sessionStore.get().phase === 'room'
   if (inRoom && !wasInRoom) void readDevices()
   wasInRoom = inRoom
+})
+
+// ---- clips: PC to phone ----------------------------------------------------------------------------
+
+/** The clip ids already handed over. Clips older than this page are the ones loaded from storage: they are not new. */
+const sentClips = new Set<string>()
+const pageStart = Date.now()
+
+function toBase64(bytes: Uint8Array): string {
+  let s = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
+/** Sends one clip in order, a piece at a time, yielding between pieces so the voice path never waits on it. */
+export async function sendClip(c: Clip, to?: string): Promise<void> {
+  const total = Math.max(1, Math.ceil(c.blob.size / CLIP_CHUNK_BYTES))
+  for (let seq = 0; seq < total; seq++) {
+    if (!deckStore.get().phones.length) return
+    const bytes = new Uint8Array(await c.blob.slice(seq * CLIP_CHUNK_BYTES, (seq + 1) * CLIP_CHUNK_BYTES).arrayBuffer())
+    const meta = seq === 0 ? { kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, mime: c.blob.type || 'video/mp4' } : undefined
+    if (!sendDeck({ t: 'deck_clip', id: c.id, seq, total, d: toBase64(bytes), ...(meta ? { meta } : {}), ...(to ? { to } : {}) })) return
+    await new Promise((r) => setTimeout(r, 30))
+  }
+}
+
+let clipQueue: Promise<void> = Promise.resolve()
+clipsStore.subscribe(() => {
+  const list = clipsStore.get().clips
+  const fresh = list.filter((c) => c.at >= pageStart && !sentClips.has(c.id))
+  fresh.forEach((c) => sentClips.add(c.id))
+  if (!deckStore.get().phones.length) return
+  for (const c of fresh.reverse()) clipQueue = clipQueue.then(() => sendClip(c)).catch(() => undefined)
 })

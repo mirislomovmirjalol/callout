@@ -43,6 +43,8 @@ const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({
 const AssistantBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.AssistantBody })))
 const PositionsBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PositionsBody })))
 const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ default: m.PlaceBody })))
+const ClipsBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.ClipsBody })))
+const GameBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.GameBody })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
 
 const THEMES: Array<{ value: ThemeChoice; label: string }> = [
@@ -126,6 +128,22 @@ function PlaceStep(props: { id?: string }) {
   )
 }
 
+function ClipsStep() {
+  return (
+    <Suspense fallback={null}>
+      <ClipsBody />
+    </Suspense>
+  )
+}
+
+function GameStep() {
+  return (
+    <Suspense fallback={null}>
+      <GameBody />
+    </Suspense>
+  )
+}
+
 function PhoneBody() {
   return (
     <Suspense fallback={null}>
@@ -136,10 +154,12 @@ function PhoneBody() {
 
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
 
-export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | `settings.${string}`>, StepDef> = {
+export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | 'clips' | `settings.${string}`>, StepDef> = {
   settings: def('Settings', SettingsList),
   doctor: def('Check my mic', DoctorBody),
   phone: def('Phone remote', PhoneBody),
+  clips: def('Clips', ClipsStep),
+  'settings.game': def('Game', GameStep),
   'settings.sound': def('Sound', SoundSection),
   'settings.place': def('Sound place', PlaceStep, { title: (p) => (p.id ? 'Sound place' : 'Save this place') }),
   'settings.tune': def('Fine-tune', TuneSection),

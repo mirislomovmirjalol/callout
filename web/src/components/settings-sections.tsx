@@ -17,6 +17,7 @@ import { getEngine, levelStore, sessionStore } from '@/lib/session'
 import { playCue } from '@/lib/sounds'
 import { MIC_GAIN_MAX_DB, updateSettings, useSetting, type Suppression, type TransmitMode } from '@/lib/settings'
 import { useFeature } from '@/lib/features-settings'
+import { canRecord } from '@/lib/clip-actions'
 import { navigate } from '@/lib/router'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -319,6 +320,7 @@ export function MoreSection() {
       <NavRow icon="keyboard" label="Shortcuts" onClick={() => tray.go('settings.keys')} />
       {isOverlaySupported() && <NavRow icon="monitor" label="Overlay" onClick={() => tray.go('settings.overlay')} />}
       <NavRow icon="users" label="Voice positions" value={positions ? 'On' : 'Off'} onClick={() => tray.go('settings.positions')} />
+      {canRecord() && <NavRow icon="film" label="Game" value="CS2" onClick={() => tray.go('settings.game')} />}
       <NavRow icon="flask" label="Voice lab" onClick={() => tray.go('settings.lab')} />
       <SwitchRow icon="phone" label="Vibration" hint="A short tap on your phone for presses and messages" on={haptics} onChange={(checked) => updateSettings({ haptics: checked })} />
       <NavRow

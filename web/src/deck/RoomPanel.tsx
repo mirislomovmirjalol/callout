@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { command, deck, levels, setDeafened, setMuted } from './client'
 import { Filled, Glyph } from './icons'
+import { ClipCard, LiveStrip } from './ClipCard'
 import { Circle, LiveCircle, Roll, Sheet, Slider, SwitchRow } from './ui'
 import { RESIZE, Spring } from './spring'
 import { usePresence } from '@/lib/presence'
@@ -218,9 +219,20 @@ export function RoomPanel() {
               <small>{deafened ? 'Tap to hear' : 'You hear all'}</small>
             </span>
           </button>
+          {(st.game || st.rec) && (
+            <button type="button" className="big clipbtn" disabled={!st.rec} onClick={() => { tick(); command({ action: 'clip' }) }}>
+              <Filled name="film" size={26} />
+              <span>
+                Clip
+                <small>{st.rec ? 'Save the last 30 seconds' : 'Turn on Record on the PC'}</small>
+              </span>
+            </button>
+          )}
         </div>
       </div>
       <div className="scroll rright">
+        {st.game && <LiveStrip game={st.game} />}
+        <ClipCard />
         {people.length === 0 ? (
           <p className="empty">Nobody here yet.</p>
         ) : (

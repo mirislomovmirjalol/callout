@@ -23,6 +23,7 @@ export function ShortcutList() {
     { keys: [keyLabel(inPageKey)], action: 'Hold to talk', note: transmitMode === 'ptt' ? 'While this tab is focused' : 'Needs push to talk' },
     { keys: ['1', 'to', '9'], action: 'Jump to a channel' },
     { keys: ['S'], action: 'Open the sounds' },
+    { keys: ['K'], action: 'Clip the last 30 seconds', note: 'While recording' },
     { keys: ['R'], action: 'Replay the last thing said' },
     { keys: ['T'], action: 'Write in the chat', note: 'Enter does the same when nothing else is focused. Esc leaves it.' },
     { keys: ['?'], action: 'Show this list' },

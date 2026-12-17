@@ -250,6 +250,7 @@ export function isClubDevice(): boolean {
 export async function signOut() {
   const club = isClubDevice()
   if (club) await syncMod?.flushNow().catch(() => undefined)
+  if (club) await import('./gsi').then((m) => m.forgetGame()).catch(() => undefined)
   syncMod?.stopSync()
   try {
     await api('/logout', 'POST', {})

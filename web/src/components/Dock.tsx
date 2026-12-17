@@ -3,6 +3,8 @@ import { Icon, type IconName } from '@/components/Icon'
 import { keyLabel } from '@/components/Shortcuts'
 import { tray } from '@/components/tray/tray-store'
 import { usePtt } from '@/hooks/use-ptt'
+import { canRecord } from '@/lib/clip-actions'
+import { recorderStore } from '@/lib/recorder'
 import { panelStore, toggleChat, toggleSounds } from '@/lib/panel'
 import { useLayout } from '@/lib/layout'
 import { useUnread } from '@/lib/chat'
@@ -27,12 +29,14 @@ interface DockButtonProps {
   off?: boolean
   leave?: boolean
   live?: boolean
+  /** A red dot while something is being recorded. */
+  rec?: boolean
   count?: number
   onClick: () => void
 }
 
 /** A 48px circle in the dock. Hover shows its name and key; the label appears at once when moving between buttons. */
-function DockButton({ icon, label, hotkey, pressed, off, leave, live, count, onClick }: DockButtonProps) {
+function DockButton({ icon, label, hotkey, pressed, off, leave, live, rec, count, onClick }: DockButtonProps) {
   const tip = useRef<HTMLSpanElement>(null)
   return (
     <button
@@ -50,6 +54,7 @@ function DockButton({ icon, label, hotkey, pressed, off, leave, live, count, onC
     >
       <Icon name={icon} size={22} />
       {live !== undefined && <span className={cn('live', live && 'on')} aria-hidden="true" />}
+      {rec && <span className="recdot" aria-hidden="true" />}
       {count ? (
         <span className="cnt" aria-label={`${count} unread`}>
           {count > 99 ? '99+' : count}
@@ -107,6 +112,7 @@ export function Dock(): ReactNode {
   const transmitting = useStore(sessionStore, (s) => s.transmitting)
   const unread = useUnread()
   const mode = useSetting('transmitMode')
+  const recording = useStore(recorderStore, (s) => s.state === 'on')
   const micOff = muted || deafened
   const chip = <TalkChip mode={mode} transmitting={transmitting} muted={micOff} float={lay === 'compact' || lay === 'side'} />
   return (
@@ -139,6 +145,7 @@ export function Dock(): ReactNode {
         {lay !== 'compact' && lay !== 'side' && chip}
         <DockButton icon="sound" label="Sounds" hotkey="S" pressed={lay === 'wide' ? panel === 'sounds' : undefined} onClick={toggleSounds} />
         <DockButton icon="chat" label="Chat" hotkey="C" pressed={lay === 'wide' ? panel === 'chat' : undefined} count={unread} onClick={toggleChat} />
+        {canRecord() && <DockButton icon="film" label={recording ? 'Clips, recording' : 'Clips'} hotkey="K" rec={recording} onClick={() => tray.toggle('clips')} />}
         <DockButton icon="sliders" label="Settings" onClick={() => tray.toggle('settings')} />
         <DockButton icon="leave" label="Leave" leave onClick={leaveToHome} />
       </div>
