@@ -46,10 +46,13 @@ export function registerSquadTitle(space: string, name: string) {
   squadTitles.set(space, name)
 }
 
-/** "evening-squad" to "Evening squad". The space name is a slug, the card shows it as a title. */
+/** The random end of a room made here: "-7kx3", a dash, a digit, three more, never all digits (so "team-2024" is a name). */
+const END = /-\d(?![0-9]{3}$)[0-9a-z]{3}$/
+
+/** "evening-squad-7kx3" and "evening-squad" are both "Evening squad". The space name is a slug, the card shows it as a title. */
 export function spaceTitle(space: string): string {
   const squad = squadTitles.get(space)
   if (squad) return squad
-  const words = space.replace(/-+/g, ' ').trim()
+  const words = space.replace(END, '').replace(/-+/g, ' ').trim()
   return words ? words[0].toUpperCase() + words.slice(1) : space
 }

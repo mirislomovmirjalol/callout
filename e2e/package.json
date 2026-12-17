@@ -9,6 +9,7 @@
     "test:channels": "node channels.mjs",
     "test:chat": "node chat.mjs",
     "test:lan": "node lan.mjs",
+    "screens": "node screens.mjs",
     "install-browser": "playwright install chromium"
   },
   "dependencies": {

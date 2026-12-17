@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./design/design.css";
+@import "./design/shell.css";
 
 @custom-variant dark (&:is(.dark *));
 

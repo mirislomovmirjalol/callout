@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
-import { RoomHeader } from '@/components/RoomCard'
+import { BigCard } from '@/components/RoomCard'
 import { tray } from '@/components/tray/tray-store'
-import { Btn, Row, TextField } from '@/components/tray/ui'
+import { Btn, TextField } from '@/components/tray/ui'
 import '@/lib/debug'
-import { appLink } from '@/lib/app-link'
-import { spaceTitle } from '@/lib/identity'
+import { peekLine, usePeek } from '@/lib/peek'
 import { addRecent } from '@/lib/recent'
 import { navigate } from '@/lib/router'
 import { clearLobbyError, joinSpace, leaveRoom, sessionStore, type LobbyErrorCode } from '@/lib/session'
@@ -72,7 +71,7 @@ function useOffline() {
   return offline
 }
 
-/** The page an invite link opens: a name, Join, done. */
+/** The page an invite link opens: who is inside, your name, Join. */
 export function Lobby({ room }: { room: string }) {
   const nickname = useSetting('nickname')
   const phase = useStore(sessionStore, (s) => s.phase)
@@ -80,24 +79,30 @@ export function Lobby({ room }: { room: string }) {
   const socket = useStore(sessionStore, (s) => s.socket)
   const offline = useOffline()
   const [password, setPassword] = useState('')
-  const [askPassword, setAskPassword] = useState(false)
-  const card = useRef<HTMLDivElement>(null)
+  const [changing, setChanging] = useState(false)
+  const card = useRef<HTMLElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const peek = usePeek(useMemo(() => [room], [room]))[room]
 
   const joining = phase === 'joining'
   const wrongPassword = error?.code === 'bad_password'
   const unreachable = joining && (offline || socket === 'reconnecting')
   const canJoin = nickname.trim().length > 0 && !joining
+  const asking = nickname.trim() === '' || changing
 
   useEffect(() => {
     if (wrongPassword) passwordRef.current?.focus()
   }, [wrongPassword, error])
+  useEffect(() => {
+    if (changing) nameRef.current?.focus()
+  }, [changing])
 
   const join = () => {
     const name = nickname.trim()
     updateSettings({ nickname: name })
     addRecent(room, name)
-    if (card.current) captureCard(card.current, room, 'header', true)
+    if (card.current) captureCard(card.current, room, 'invite', true)
     // Runs inside the user gesture: the AudioContext is created and resumed right here.
     void joinSpace(room, name, password)
   }
@@ -109,8 +114,8 @@ export function Lobby({ room }: { room: string }) {
 
   return (
     <main className="view pg-lobby" data-tray-inert aria-label="Join">
-      <div className="col">
-        <div className="head-row">
+      <div className="home">
+        <div className="top">
           <a
             href="/"
             className="back"
@@ -123,48 +128,65 @@ export function Lobby({ room }: { room: string }) {
             <Icon name="chevr" size={20} style={{ transform: 'scaleX(-1)' }} />
             Callout
           </a>
+          <span className="grow" />
           <button type="button" className="ibtn" aria-label="Settings" onClick={() => tray.open('settings')}>
             <Icon name="sliders" size={22} />
           </button>
         </div>
 
-        <div className="mt24">
-          <RoomHeader ref={card} space={room} sub="You are invited" />
-        </div>
-        <h1 className="sr">{spaceTitle(room)}</h1>
-
-        <form onSubmit={submit} className="stack-gap mt24">
-          {error && !joining && (
-            <ErrorNotice
-              code={error.code}
-              message={error.message}
-              onRetry={() => {
-                clearLobbyError()
-                join()
-              }}
-            />
-          )}
-          {unreachable && (
-            <div role="status" className="alert-card">
-              <b>{offline ? 'You are offline' : 'Cannot reach the server'}</b>
-              <p>{offline ? 'Joining continues by itself once you are back.' : 'Still trying. If this stays, check that the host is running.'}</p>
+        <div className="hblocks">
+          <section className="ha" aria-label="The room">
+            <div className="bigwrap">
+              <BigCard ref={card} space={room} status={peekLine(peek, 'You are invited')} people={peek?.people} n={peek?.n} />
             </div>
-          )}
+          </section>
 
-          <TextField
-            id="nickname"
-            label="Your name"
-            placeholder="Your name"
-            value={nickname}
-            maxLength={24}
-            autoComplete="nickname"
-            autoFocus={nickname === ''}
-            disabled={joining}
-            onChange={(e) => updateSettings({ nickname: e.target.value })}
-          />
+          <form onSubmit={submit} className="hb inv-b" aria-label="Join">
+            {error && !joining && (
+              <ErrorNotice
+                code={error.code}
+                message={error.message}
+                onRetry={() => {
+                  clearLobbyError()
+                  join()
+                }}
+              />
+            )}
+            {unreachable && (
+              <div role="status" className="alert-card">
+                <b>{offline ? 'You are offline' : 'Cannot reach the server'}</b>
+                <p>{offline ? 'Joining continues by itself once you are back.' : 'Still trying. If this stays, check that the host is running.'}</p>
+              </div>
+            )}
 
-          {askPassword || wrongPassword || password ? (
-            <div>
+            {asking ? (
+              <TextField
+                id="nickname"
+                ref={nameRef}
+                label="Your name"
+                placeholder="Your name"
+                value={nickname}
+                maxLength={24}
+                autoComplete="nickname"
+                autoCapitalize="words"
+                enterKeyHint="go"
+                autoFocus={nickname === ''}
+                disabled={joining}
+                onChange={(e) => updateSettings({ nickname: e.target.value })}
+                onBlur={() => nickname.trim() && setChanging(false)}
+              />
+            ) : (
+              <div className="as-row">
+                <span className="as-t">
+                  Joining as <b>{nickname.trim()}</b>
+                </span>
+                <button type="button" className="text-btn" disabled={joining} onClick={() => setChanging(true)}>
+                  Change
+                </button>
+              </div>
+            )}
+
+            {(wrongPassword || password) && (
               <div className="field" data-invalid={wrongPassword || undefined}>
                 <input
                   id="password"
@@ -175,7 +197,6 @@ export function Lobby({ room }: { room: string }) {
                   value={password}
                   maxLength={128}
                   autoComplete="off"
-                  autoFocus={askPassword && !wrongPassword}
                   disabled={joining}
                   onChange={(e) => {
                     setPassword(e.target.value)
@@ -183,34 +204,12 @@ export function Lobby({ room }: { room: string }) {
                   }}
                 />
               </div>
-              {!wrongPassword && <p className="note" style={{ margin: '8px 4px 0' }}>The first person in a room sets its password.</p>}
-            </div>
-          ) : (
-            <button type="button" className="link-btn" disabled={joining} onClick={() => setAskPassword(true)}>
-              Set a password
-            </button>
-          )}
+            )}
 
-          <div className="stack">
             <Btn type="submit" label={joining ? 'Joining' : 'Join'} disabled={!canJoin} />
             {joining && <Btn type="button" tone="quiet" label="Cancel" onClick={leaveRoom} />}
-          </div>
-
-          <Row icon="mic" label="Microphone" disabled={joining} onClick={() => tray.open('settings.mic')} />
-        </form>
-
-        <p className="foot-links">
-          <a href={appLink(room)}>Open in app</a>
-          <a
-            href="/download"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate('/download')
-            }}
-          >
-            Get the desktop app
-          </a>
-        </p>
+          </form>
+        </div>
       </div>
     </main>
   )

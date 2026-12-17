@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChatBody } from '@/components/ChatPanel'
+import { SoundsBody } from '@/components/Sounds'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { HeaderPreview } from '@/components/RoomPreview'
@@ -9,18 +10,17 @@ import type { StepDef } from '@/components/tray/step-types'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, type StepName } from '@/components/tray/tray-store'
 import { Btn, PillSlider, Row, TextField, ToggleRow } from '@/components/tray/ui'
-import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type GlyphName, type ObjectColor, type RoomLook } from '@/lib/identity'
+import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type RoomLook } from '@/lib/identity'
+import { roomEnd, slugify } from '@/lib/slug'
 import { freeRoomColor, removeRecent, useRoomLook } from '@/lib/recent'
 import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/limits'
 import { api, refreshSquads, useAccount } from '@/lib/account'
 import { enterSpace } from '@/lib/enter'
-import { finalizeSpace, sanitizeSpace, SPACE_RE } from '@/lib/router'
+import { finalizeSpace, SPACE_RE } from '@/lib/router'
 import { captureCard } from '@/lib/travel'
-import { createChannel, kickFromRoom, moveToChannel, sendSound, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
-import { setVolume, updateSettings, useSetting } from '@/lib/settings'
-import { SOUNDS } from '@/lib/soundboard'
+import { createChannel, kickFromRoom, moveToChannel, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
+import { setVolume, useSetting } from '@/lib/settings'
 import { ROUTE_LABEL } from '@/lib/stats'
-import { tap } from '@/lib/haptics'
 import { reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
 import { sameFields, useSelect } from '@/lib/ui-store'
@@ -168,53 +168,6 @@ function PeerStatsBody({ id }: { id: string }) {
   )
 }
 
-/* ------------------------------------------------------------------ sounds */
-
-function ripple(tile: HTMLElement, x?: number, y?: number) {
-  if (reducedMotion()) return
-  const r = tile.getBoundingClientRect()
-  const px = x ?? r.left + r.width / 2
-  const py = y ?? r.top + r.height / 2
-  const size = Math.hypot(r.width, r.height) * 2.1
-  const n = document.createElement('i')
-  n.className = 'ripple'
-  n.style.cssText = `left:${px - r.left}px;top:${py - r.top}px;width:${size}px;height:${size}px`
-  tile.appendChild(n)
-  n.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 0.5 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], { duration: 640, easing: 'cubic-bezier(.2,.7,.2,1)' }).onfinish = () => n.remove()
-}
-
-function SoundsBody() {
-  const volume = useSetting('soundVolume')
-  return (
-    <div>
-      <p className="note" style={{ margin: '-4px 4px 12px' }}>Plays for everyone in your channel.</p>
-      <div className="stiles">
-        {SOUNDS.map(({ id, label, color }) => (
-          <button
-            key={id}
-            type="button"
-            className="stile"
-            aria-label={label}
-            onClick={(e) => {
-              tap()
-              ripple(e.currentTarget, e.clientX || undefined, e.clientY || undefined)
-              sendSound(id)
-            }}
-          >
-            <span className="sdot" style={{ background: colorVar(color as ObjectColor) }}>
-              <Icon name={id as never} size={15} stroke={2} />
-            </span>
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
-      <div className="mt">
-        <PillSlider label="Volume" value={Math.round(volume * 100)} min={0} max={100} step={5} onChange={(v) => updateSettings({ soundVolume: v / 100 })} />
-      </div>
-    </div>
-  )
-}
-
 /* ------------------------------------------------------------------ invite */
 
 function InviteBody({ space, locked }: { space: string; locked?: boolean }) {
@@ -267,96 +220,77 @@ function NameField({ value, onChange, invalid }: { value: string; onChange: (v: 
   )
 }
 
-/** New room is two steps that share one draft: the name, then the look on a live card. */
-const draft = { text: '', name: '', glyph: 'moon' as GlyphName, color: 'violet' as ObjectColor, keep: false }
-
+/** New room is one step: the card as it will look, its name, glyph and colour, Create. */
 function NewRoomBody() {
   const nick = useSetting('nickname')
-  const [text, setText] = useState(() => {
-    if (!draft.keep) Object.assign(draft, { text: '', name: '' })
-    draft.keep = false
-    return draft.text
-  })
-  const [name, setName] = useState(draft.name)
-  const [need, setNeed] = useState(false)
-  const space = finalizeSpace(text)
-  const ok = SPACE_RE.test(space)
-  const hasNick = nick.trim() !== ''
-  const go = (e?: FormEvent) => {
-    e?.preventDefault()
-    if (!ok) return
-    if (!hasNick && !name.trim()) return setNeed(true)
-    const h = roomLook(space)
-    Object.assign(draft, { text, name, glyph: h.glyph, color: freeRoomColor(h.color), keep: true })
-    tray.go('newroom2')
-  }
-  return (
-    <form onSubmit={go}>
-      <TextField label="Room name" placeholder="Room name" maxLength={24} autoFocus autoComplete="off" autoCapitalize="none" enterKeyHint="next" value={text} onChange={(e) => setText(sanitizeSpace(e.target.value))} />
-      {!hasNick && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
-      <p className="note mt" style={{ margin: '12px 4px 16px' }}>Friends join with a link. Letters, numbers and hyphens.</p>
-      <Btn label="Continue" type="submit" disabled={!ok} />
-    </form>
-  )
-}
-
-function NewRoomLookBody() {
-  const nick = useSetting('nickname')
-  const [look, setLook] = useState<RoomLook>({ glyph: draft.glyph, color: draft.color })
-  const prev = useRef<HTMLDivElement>(null)
   const user = useAccount((s) => s.user)
+  const [name, setName] = useState('')
+  const [need, setNeed] = useState(false)
+  const hasNick = nick.trim() !== ''
+  const owner = (hasNick ? nick : name).trim()
+  const [typed, setTyped] = useState<string | null>(null)
+  const title = typed ?? (owner ? `${owner}'s room` : 'My room')
+  // The random end is picked once, so the id does not change while you type.
+  const end = useRef('')
+  if (!end.current) end.current = roomEnd()
+  const space = `${slugify(title) || 'room'}-${end.current}`
+  const [look, setLook] = useState<RoomLook>(() => {
+    const h = roomLook(space)
+    return { glyph: h.glyph, color: freeRoomColor(h.color) }
+  })
   const [squad, setSquad] = useState(false)
   const [bad, setBad] = useState('')
-  const space = finalizeSpace(draft.text)
-  const pick = (next: Partial<RoomLook>) => {
-    const l = { ...look, ...next }
-    Object.assign(draft, l, { keep: true })
-    setLook(l)
-  }
-  const create = async () => {
-    if (!SPACE_RE.test(space)) return
+  const [busy, setBusy] = useState(false)
+  const prev = useRef<HTMLDivElement>(null)
+  const create = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (busy) return
+    if (!hasNick && !name.trim()) return setNeed(true)
     let room = space
     if (squad && user) {
       // A squad is a permanent room owned by the account; its room name is made by the server.
+      setBusy(true)
       try {
-        const r = await api<{ room: string }>('/squads', 'POST', { name: spaceTitle(space), color: look.color, glyph: look.glyph })
+        const r = await api<{ room: string }>('/squads', 'POST', { name: title.trim() || 'Squad', color: look.color, glyph: look.glyph })
         room = r.room
         await refreshSquads()
       } catch {
-        setBad('The squad could not be made. Try again.')
-        return
+        setBusy(false)
+        return setBad('The squad could not be made. Try again.')
       }
     }
     const card = prev.current?.querySelector<HTMLElement>('.rcard')
     if (card) captureCard(card, room, 'flip', true)
-    draft.keep = false
-    if (enterSpace(room, nick.trim() ? undefined : draft.name, look)) tray.close({ noFocus: true })
+    if (enterSpace(room, hasNick ? undefined : name, look)) tray.close({ noFocus: true })
+    else setBusy(false)
   }
   return (
-    <div>
+    <form onSubmit={(e) => void create(e)}>
       <div className="prev" ref={prev}>
         <HeaderPreview space={space} look={look} />
       </div>
-      <div className="gpick" role="radiogroup" aria-label="Glyph">
+      <TextField label="Room name" placeholder="Room name" maxLength={24} autoComplete="off" enterKeyHint="go" value={title} onChange={(e) => setTyped(e.target.value)} />
+      {!hasNick && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
+      <div className="gpick mt" role="radiogroup" aria-label="Glyph">
         {GLYPHS.map((g) => (
-          <button key={g} type="button" className="gp" role="radio" aria-label={g} aria-checked={look.glyph === g} onClick={() => pick({ glyph: g })}>
+          <button key={g} type="button" className="gp" role="radio" aria-label={g} aria-checked={look.glyph === g} onClick={() => setLook({ ...look, glyph: g })}>
             <Glyph name={g} size={20} />
           </button>
         ))}
       </div>
       <div className="cpick" role="radiogroup" aria-label="Colour">
         {OBJECT_COLORS.map((c) => (
-          <button key={c} type="button" className="cp" data-c={c} role="radio" aria-label={c} aria-checked={look.color === c} style={{ '--c': colorVar(c) } as React.CSSProperties} onClick={() => pick({ color: c })} />
+          <button key={c} type="button" className="cp" data-c={c} role="radio" aria-label={c} aria-checked={look.color === c} style={{ '--c': colorVar(c) } as React.CSSProperties} onClick={() => setLook({ ...look, color: c })} />
         ))}
       </div>
       {user && (
         <div className="stack" style={{ marginBottom: 14 }}>
-          <ToggleRow icon="lock" label="Keep it as a squad" hint="Stays when everyone leaves, with members and chat" on={squad} onChange={setSquad} />
+          <ToggleRow icon="lock" label="Members only" hint="Only people you invite. Keeps its chat." on={squad} onChange={setSquad} />
         </div>
       )}
       {bad && <p className="note bad" role="status" style={{ margin: '0 4px 12px' }}>{bad}</p>}
-      <Btn label={squad ? 'Create squad' : 'Create'} onClick={() => void create()} />
-    </div>
+      <Btn label={busy ? 'Creating' : 'Create'} type="submit" disabled={busy || !title.trim()} />
+    </form>
   )
 }
 
@@ -460,6 +394,38 @@ function NewChannelBody() {
   )
 }
 
+/* ------------------------------------------------------------------ home screen */
+
+/** The two steps on an iPhone, drawn: the Share button, then Add to Home Screen. */
+function HomeScreenBody() {
+  return (
+    <div className="hs-steps">
+      <div className="hs-step">
+        <span className="hs-n num">1</span>
+        <span className="hs-t">Tap Share in the bar</span>
+        <span className="hs-art" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 15V3.5M8 7l4-4 4 4" />
+            <path d="M7.5 10H7a2 2 0 0 0-2 2v6.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V12a2 2 0 0 0-2-2h-.5" />
+          </svg>
+        </span>
+      </div>
+      <div className="hs-step">
+        <span className="hs-n num">2</span>
+        <span className="hs-t">Choose Add to Home Screen</span>
+        <span className="hs-art wide" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
+            <path d="M12 8v8M8 12h8" />
+          </svg>
+          <span>Add to Home Screen</span>
+        </span>
+      </div>
+      <p className="note">Callout then opens full screen, like any other app.</p>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ registry */
 
 export const STEPS: Record<StepName, StepDef> = {
@@ -469,7 +435,8 @@ export const STEPS: Record<StepName, StepDef> = {
   invite: { title: () => 'Invite', Body: InviteBody },
   removeroom: { title: (p) => spaceTitle(String(p.space ?? '')), Body: RemoveRoomBody },
   newroom: { title: () => 'New room', Body: NewRoomBody },
-  newroom2: { title: () => 'Make it yours', Body: NewRoomLookBody },
+  newroom2: { title: () => 'New room', Body: NewRoomBody },
+  homescreen: { title: () => 'Home Screen', Body: HomeScreenBody },
   join: { title: () => 'Join with a link', Body: JoinBody },
   channels: { title: () => 'Channels', Body: ChannelsBody },
   newchannel: { title: () => 'New channel', Body: NewChannelBody },

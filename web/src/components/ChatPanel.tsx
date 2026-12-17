@@ -4,11 +4,20 @@ import { PersonCircle } from '@/components/PersonCircle'
 import { CHAT_MAX_CHARS, chatStore, setChatVisible } from '@/lib/chat'
 import type { ChatMessage } from '@/lib/protocol'
 import { sendChat, sessionStore } from '@/lib/session'
-import { useStore } from '@/lib/store'
+import { createStore, useStore } from '@/lib/store'
 import { success } from '@/lib/haptics'
+import { CHAT_INPUT_ID } from '@/lib/panel'
 import { cn } from '@/lib/utils'
 
-export const CHAT_INPUT_ID = 'chat-input'
+
+/** What you typed and where you were reading outlive the panel: a window that changes layout swaps the tray for the
+ *  side panel (or back), and the new one must come up as the old one was. */
+const draftStore = createStore({ text: '' })
+let savedScroll: number | null = null
+export const resetChatDraft = () => {
+  draftStore.patch({ text: '' })
+  savedScroll = null
+}
 
 const GROUP_MS = 5 * 60_000
 const AT_BOTTOM_PX = 48
@@ -82,7 +91,8 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   const slowDown = useStore(chatStore, (s) => s.slowDown)
   const members = useStore(sessionStore, (s) => s.channels)
   const selfId = useStore(sessionStore, (s) => s.selfId)
-  const [draft, setDraft] = useState('')
+  const draft = useStore(draftStore, (s) => s.text)
+  const setDraft = (text: string) => draftStore.patch({ text })
   const [missed, setMissed] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
@@ -116,12 +126,20 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
     else setMissed((n) => n + added)
   }, [messages, selfId])
 
-  useEffect(toBottom, [])
+  // Back where you were reading, or at the end.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && savedScroll !== null) {
+      el.scrollTop = savedScroll
+      atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM_PX
+    } else toBottom()
+  }, [])
 
   const onScroll = () => {
     const el = scroller.current
     if (!el) return
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM_PX
+    savedScroll = atBottom.current ? null : el.scrollTop
     if (atBottom.current) setMissed(0)
   }
 

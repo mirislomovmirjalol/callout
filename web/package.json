@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "splash": "node scripts/splash.mjs",
     "test": "node --test \"tests/*.test.ts\""
   },
   "dependencies": {
