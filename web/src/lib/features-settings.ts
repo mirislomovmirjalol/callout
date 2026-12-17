@@ -7,7 +7,6 @@ import { createStore, useStore } from './store'
 export const ASSISTANT_EVENTS = ['joined', 'left', 'muted', 'unmuted', 'deafened', 'moved', 'lost', 'back', 'chat'] as const satisfies readonly AssistantSwitch[]
 
 export const ASSISTANT_LANGS = ['uz', 'ru', 'en'] as const satisfies readonly Lang[]
-export type AssistantLang = Lang
 
 export interface FeatureSettings {
   /** Voice assistant: short spoken notices. OFF by default. */

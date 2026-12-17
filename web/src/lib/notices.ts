@@ -1,4 +1,4 @@
-import { createStore, useStore } from './store'
+import { createStore } from './store'
 
 export type NoticeKind = 'join' | 'leave' | 'chat' | 'sound' | 'connection' | 'info' | 'error'
 
@@ -21,10 +21,6 @@ let nextId = 1
 export function pushNotice(kind: NoticeKind, text: string, color?: number) {
   const notice: Notice = { id: nextId++, kind, text, color, at: Date.now() }
   noticeStore.set((s) => ({ list: [...s.list, notice].slice(-MAX) }))
-}
-
-export function useNotices(): Notice[] {
-  return useStore(noticeStore, (s) => s.list)
 }
 
 /** Who a notice is about: "Malika joined", "Malika: hi", "You played Horn". */

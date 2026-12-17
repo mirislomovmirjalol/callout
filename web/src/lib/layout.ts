@@ -45,7 +45,6 @@ matchMedia(MOUSE).addEventListener('change', apply)
 export const layout = (): Layout => layoutStore.get().layout
 export const inputKind = (): InputKind => layoutStore.get().input
 export const useLayout = (): Layout => useSyncExternalStore(layoutStore.subscribe, () => layoutStore.get().layout)
-export const useInput = (): InputKind => useSyncExternalStore(layoutStore.subscribe, () => layoutStore.get().input)
 
 /** The safe areas in px, from the CSS variables (so tests can fake them). */
 export function safeInsets(): { t: number; r: number; b: number; l: number } {

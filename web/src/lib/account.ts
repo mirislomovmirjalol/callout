@@ -1,5 +1,5 @@
 import { handleGame } from './game'
-import { GLYPHS, OBJECT_COLORS, registerSquadTitle, roomOfSquad, type GlyphName, type ObjectColor } from './identity'
+import { GLYPHS, OBJECT_COLORS, registerSquadTitle, type GlyphName, type ObjectColor } from './identity'
 import { getMyColor, rememberMyColor } from './me'
 import { pushNotice } from './notices'
 import { settingsStore, updateSettings } from './settings'
@@ -323,8 +323,6 @@ export async function devSignIn(name: string, kind: 'phone' | 'pc' = isPhoneDevi
   return r.new
 }
 
-export const squadFor = (room: string): SquadSummary | undefined => accountStore.get().squads.find((s) => s.room === room)
-export const squadRoom = roomOfSquad
 
 /* ------------------------------------------------------------------ account socket (friend presence) */
 

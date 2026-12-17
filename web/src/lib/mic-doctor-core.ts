@@ -304,7 +304,6 @@ export function suggestGainDb(voiceDb: number): number {
 const LOOPBACK = /stereo mix|loopback|monitor of|what u hear|what you hear|cable output|blackhole|soundflower|voicemeeter|virtual/i
 const HEADSET = /hands-?free|headset|bluetooth|airpods|buds|\bhfp\b|wh-1000|wf-1000|bose|jabra|beats|pods/i
 
-export const looksLikeLoopback = (label: string) => LOOPBACK.test(label)
 export const looksLikeHeadset = (label: string) => HEADSET.test(label)
 
 function otherDevice(ctx: DoctorContext, skip?: (label: string) => boolean): Device | undefined {

@@ -3,8 +3,6 @@ import type { StepDef } from '@/components/tray/step-types'
 
 type Name = 'signin' | 'signin.phone' | 'account' | 'profile' | 'password' | 'devices' | 'friends' | 'squad' | 'squadinvite'
 const chunk = () => import('@/components/tray/account-steps')
-/** Warm the account pages when the browser is idle and an account exists. */
-export const warmAccount = () => void chunk()
 
 function page(name: Name): ComponentType {
   const Page = lazy(() => chunk().then((m) => ({ default: m.BODIES[name] as ComponentType })))

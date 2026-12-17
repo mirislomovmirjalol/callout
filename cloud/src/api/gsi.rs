@@ -32,7 +32,7 @@ thread_local! {
 /// Plain http on purpose: the game's HTTP client is not known to speak TLS, and what it sends is only game state.
 fn config_text(origin: &str, token: &str) -> String {
     format!(
-        "\"Callout\"\n{{\n \"uri\" \"{origin}/api/gsi\"\n \"timeout\" \"1.0\"\n \"buffer\" \"0.0\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"10.0\"\n \"auth\"\n {{\n  \"token\" \"{token}\"\n }}\n \"data\"\n {{\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n  \"player_match_stats\" \"1\"\n  \"player_position\" \"1\"\n  \"player_weapons\" \"1\"\n  \"map_round_wins\" \"1\"\n }}\n}}\n"
+        "\"Callout\"\n{{\n \"uri\" \"{origin}/api/gsi\"\n \"timeout\" \"1.0\"\n \"buffer\" \"0.0\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"10.0\"\n \"auth\"\n {{\n  \"token\" \"{token}\"\n }}\n \"data\"\n {{\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n  \"player_match_stats\" \"1\"\n  \"player_position\" \"1\"\n  \"player_weapons\" \"1\"\n  \"map_round_wins\" \"1\"\n  \"phase_countdowns\" \"1\"\n }}\n}}\n"
     )
 }
 

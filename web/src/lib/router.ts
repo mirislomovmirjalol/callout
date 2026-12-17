@@ -69,12 +69,6 @@ export function finalizeSpace(input: string): string {
   return sanitizeSpace(input).replace(/^-+/, '')
 }
 
-export function randomSpaceName(): string {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'
-  const bytes = crypto.getRandomValues(new Uint8Array(3))
-  return 'squad-' + Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')
-}
-
 function safeDecode(segment: string): string {
   try {
     return decodeURIComponent(segment)

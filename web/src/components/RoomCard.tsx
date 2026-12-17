@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { forwardRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { colorVar, spaceTitle, type RoomLook } from '@/lib/identity'
@@ -188,10 +188,3 @@ export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomH
     </div>
   )
 })
-
-export function onCardKey(e: KeyboardEvent, go: () => void) {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault()
-    go()
-  }
-}

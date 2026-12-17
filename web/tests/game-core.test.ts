@@ -102,13 +102,26 @@ test('round clock learns the freeze time and starts at live', () => {
   const b = { map: 'm', round: 2, roundPhase: 'freezetime' }
   t = clockStep(t, { ...a, roundPhase: 'live' }, b, 100_000)
   t = clockStep(t, b, { ...b, roundPhase: 'live' }, 115_000)
-  assert.deepEqual(t, { roundStartedAt: 115_000, freezeStartedAt: null, lastFreezeMs: 15_000 })
+  assert.deepEqual(t, { roundStartedAt: 115_000, freezeStartedAt: null, lastFreezeMs: 15_000, roundMs: null, ended: null })
   const me = { roundPhase: 'live', mode: 'competitive', bomb: '', phase: 'live' }
   assert.equal(clockView(t, me).endsAt, 115_000 + 115_000)
   assert.equal(clockView(t, { ...me, bomb: 'planted' }).endsAt, null)
   assert.equal(roundTimeFor('casual'), 135_000)
   assert.equal(roundTimeFor('scrimcomp2v2'), 90_000)
   assert.equal(roundTimeFor('deathmatch'), null)
+  // A round that runs out of time teaches the real length; one won by elimination does not.
+  const live = { map: 'm', round: 2, roundPhase: 'live', history: ['t_win_bomb'] }
+  let u = clockStep(t, { ...live, roundPhase: 'freezetime' }, live, 115_000)
+  u = clockStep(u, live, { ...live, roundPhase: 'over' }, 115_000 + 60_000)
+  u = clockStep(u, { ...live, roundPhase: 'over' }, { ...live, roundPhase: 'over', history: ['t_win_bomb', 'ct_win_time'] }, 175_100)
+  assert.equal(u.roundMs, 60_000)
+  assert.equal(clockView(u, me).endsAt, 115_000 + 60_000) // the learned length, not the mode's 1:55
+  let w = clockStep(t, { ...live, roundPhase: 'freezetime' }, live, 115_000)
+  w = clockStep(w, live, { ...live, roundPhase: 'over', history: ['t_win_bomb', 't_win_elimination'] }, 140_000)
+  assert.equal(w.roundMs, null)
+  // The game's own countdown wins while it is fresh.
+  assert.equal(clockView(t, me, { phase: 'live', endsAt: 999, at: 1000 }, 2000).endsAt, 999)
+  assert.equal(clockView(t, me, { phase: 'live', endsAt: 999, at: 1000 }, 9000).endsAt, 230_000)
 })
 
 test('edge cue priority and history cells', () => {

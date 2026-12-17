@@ -1,5 +1,3 @@
-import { levelStore } from '@/lib/session'
-import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
 export const METER_MIN = -80
@@ -32,10 +30,4 @@ export function LevelMeter({ level, threshold, className }: LevelMeterProps) {
       {threshold !== undefined && <div className="tick" style={{ left: `${toFraction(threshold) * 100}%` }} />}
     </div>
   )
-}
-
-/** Meter bound to the live pipeline level while in a room. */
-export function LiveLevelMeter({ threshold, className }: { threshold?: number; className?: string }) {
-  const level = useStore(levelStore, (s) => s.level)
-  return <LevelMeter level={level} threshold={threshold} className={className} />
 }

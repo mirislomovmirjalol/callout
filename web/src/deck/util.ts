@@ -2,13 +2,6 @@
 export const PALETTE = ['#1E9BFF', '#14B86A', '#FF8A1F', '#8B4DFF', '#10B5C4', '#F03FA8', '#E9A90C']
 export const colorOf = (i: number) => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length]
 
-/** The room card's colour comes from the space name, the same one every time. */
-export function spaceColor(space: string): string {
-  let h = 0
-  for (const ch of space) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return PALETTE[h % PALETTE.length]
-}
-
 export function prettySpace(space: string): string {
   const s = space.replace(/-/g, ' ').trim()
   return s ? s[0].toUpperCase() + s.slice(1) : 'Room'

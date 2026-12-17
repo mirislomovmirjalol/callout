@@ -3,12 +3,12 @@
 import type { GameMe, NadeKind } from './game-types.ts'
 
 export const T = {
-  /** Smoke: settles and blooms this long after the throw, then lasts `smokeLife` (fade included). */
-  smokePop: 1500,
-  smokeLife: 20_000,
+  /** Smoke: pops once it has stopped rolling (about 2 s after the throw), then the cloud lasts 18 s in CS2 (fade included). */
+  smokePop: 2000,
+  smokeLife: 18_000,
   /** Warn (and show "fading") this long before it ends. */
   smokeWarn: 3000,
-  /** Molotov / incendiary: lands (at most ~2 s after the throw), then burns. */
+  /** Molotov / incendiary: bursts on landing (at most 2 s after the throw), then burns about 7 s. */
   firePop: 1200,
   fireLife: 7000,
   fireWarn: 2000,
@@ -33,6 +33,8 @@ export interface Nade {
   y: number
   yaw: number
   at: number
+  /** False when nobody knew where the thrower stood: it has a timer but is not drawn on the map. */
+  placed?: boolean
 }
 
 const count = (g: string[], name: string) => g.filter((x) => x === name).length
@@ -58,7 +60,7 @@ export function nadeView(n: { kind: NadeKind; at: number }, now: number): { phas
   return { phase: warn > 0 && leftMs <= warn ? 'fading' : 'active', left: leftMs / 1000 }
 }
 
-/** Round length in ms for a game mode, null when the mode has no round clock. */
+/** Round length in ms for a game mode, null when the mode has no round clock. A guess: servers and practice can set their own. */
 export function roundTimeFor(mode: string): number | null {
   switch (mode) {
     case '':
@@ -81,21 +83,38 @@ export interface ClockTrack {
   freezeStartedAt: number | null
   /** How long the last freeze time of this match lasted. Null until one has been seen whole. */
   lastFreezeMs: number | null
+  /** The round length measured on this server (a round that ran out of time), null until one did. */
+  roundMs: number | null
+  /** A round that just ended: how long it ran, kept until the game names how it ended (the newest history entry). */
+  ended: { ms: number; len: number; last: string } | null
 }
-export const NO_CLOCK: ClockTrack = { roundStartedAt: null, freezeStartedAt: null, lastFreezeMs: null }
+export const NO_CLOCK: ClockTrack = { roundStartedAt: null, freezeStartedAt: null, lastFreezeMs: null, roundMs: null, ended: null }
 
-type Seen = Pick<GameMe, 'map' | 'round' | 'roundPhase'>
+type Seen = Pick<GameMe, 'map' | 'round' | 'roundPhase'> & { history?: string[] }
 
-/** Moves the clock on by one live state. The clock starts when the round phase becomes `live`; a freeze is only measured when it was seen from its start. */
+/**
+ * Moves the clock on by one live state. The clock starts when the round phase becomes `live`; a freeze is only measured
+ * when it was seen from its start. A round that ends on time (`ct_win_time`) teaches the real round length: both ends
+ * reach the PC by the same path, so the delay cancels out.
+ */
 export function clockStep(t: ClockTrack, prev: Seen | null, cur: Seen, now: number): ClockTrack {
-  if (!prev || prev.map !== cur.map) t = { ...NO_CLOCK }
+  if (!prev || prev.map !== cur.map) t = { ...NO_CLOCK, roundMs: t.roundMs }
+  const hist = cur.history ?? []
+  if (prev && prev.roundPhase === 'live' && cur.roundPhase === 'over' && t.roundStartedAt !== null) {
+    const before = prev.history ?? []
+    t = { ...t, ended: { ms: now - t.roundStartedAt, len: before.length, last: before.at(-1) ?? '' } }
+  }
+  if (t.ended && (hist.length !== t.ended.len || (hist.at(-1) ?? '') !== t.ended.last)) {
+    const ms = t.ended.ms
+    t = { ...t, ended: null, roundMs: hist.at(-1)?.endsWith('_time') && ms > 30_000 && ms < 600_000 ? ms : t.roundMs }
+  }
   const phaseChanged = !prev || prev.roundPhase !== cur.roundPhase || prev.round !== cur.round || prev.map !== cur.map
   if (!phaseChanged) return t
   if (cur.roundPhase === 'freezetime') return { ...t, roundStartedAt: null, freezeStartedAt: prev ? now : null }
   if (cur.roundPhase === 'live') {
     // The very first state we see being live: the start is unknown, so no clock rather than a wrong one.
     const lastFreezeMs = t.freezeStartedAt !== null ? now - t.freezeStartedAt : t.lastFreezeMs
-    return { roundStartedAt: prev ? now : null, freezeStartedAt: null, lastFreezeMs }
+    return { ...t, roundStartedAt: prev ? now : null, freezeStartedAt: null, lastFreezeMs }
   }
   return { ...t, freezeStartedAt: null }
 }
@@ -105,12 +124,28 @@ export interface ClockView {
   endsAt: number | null
 }
 
-/** The clock the phone shows (times in this device's ms). */
-export function clockView(t: ClockTrack, me: Pick<GameMe, 'roundPhase' | 'mode' | 'bomb' | 'phase'>): ClockView {
+/** The game's own countdown (spectators and GOTV only): its phase and when it ends, local ms. */
+export interface Countdown {
+  phase: string
+  endsAt: number
+  /** When it was heard (local ms): older than a few seconds it no longer counts. */
+  at: number
+}
+
+/**
+ * The clock the phone shows (times in this device's ms). The game's countdown wins when it is fresh; otherwise the round
+ * started when it went live and lasts what this server's rounds were seen to last (or the mode's usual length).
+ */
+export function clockView(t: ClockTrack, me: Pick<GameMe, 'roundPhase' | 'mode' | 'bomb' | 'phase'>, cd?: Countdown | null, now = 0): ClockView {
   if (me.phase !== 'live') return { phase: 'none', endsAt: null }
-  if (me.roundPhase === 'freezetime') return { phase: 'freeze', endsAt: t.freezeStartedAt !== null && t.lastFreezeMs !== null ? t.freezeStartedAt + t.lastFreezeMs : null }
+  const exact = cd && now - cd.at < 3000 ? cd : null
+  if (me.roundPhase === 'freezetime') {
+    if (exact?.phase === 'freezetime') return { phase: 'freeze', endsAt: exact.endsAt }
+    return { phase: 'freeze', endsAt: t.freezeStartedAt !== null && t.lastFreezeMs !== null ? t.freezeStartedAt + t.lastFreezeMs : null }
+  }
   if (me.roundPhase === 'live') {
-    const len = roundTimeFor(me.mode)
+    if (exact?.phase === 'live' && !me.bomb) return { phase: 'live', endsAt: exact.endsAt }
+    const len = t.roundMs ?? roundTimeFor(me.mode)
     // After the plant the round clock is over: the bomb clock takes its place.
     return { phase: 'live', endsAt: t.roundStartedAt !== null && len !== null && !me.bomb ? t.roundStartedAt + len : null }
   }

@@ -8,12 +8,6 @@ export type LinkType = 'lan' | 'direct' | 'relay'
 
 export const ROUTE_LABEL: Record<LinkType, string> = { lan: 'LAN', direct: 'Direct', relay: 'Relay' }
 
-/** Worst route first: one relayed peer makes the whole status line say Relay. */
-export function worstRoute(types: ReadonlyArray<LinkType | null>): LinkType | null {
-  for (const t of ['relay', 'direct', 'lan'] as const) if (types.includes(t)) return t
-  return null
-}
-
 export interface LinkStats {
   /** Round-trip time of the selected candidate pair in ms. */
   ping: number | null

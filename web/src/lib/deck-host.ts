@@ -7,7 +7,8 @@ import { PIECES_PER_TICK, backlog, canSendPiece } from './clip-send-core'
 import { clipsStore, deleteClip, type Clip } from './clips'
 import { phoneDeathClip } from './clips-auto'
 import { drop as dropRtc, dropAll as dropAllRtc, initDeckRtc, rtcSignal, streamingTo } from './deck-rtc'
-import { gameStore } from './game'
+import { bgTimeout } from './bg-timer'
+import { clockOf, gameStore } from './game'
 import type { DeckGameState } from './game-types'
 import { clockView } from './nades-core'
 import { squadMembers, squadNades, squadStore } from './squad-game'
@@ -163,7 +164,7 @@ function forgetTokens() {
 let wanted = false
 let seq = 0
 let lastSent = 0
-let flushTimer = 0
+let flushTimer = false
 let levelsTimer = 0
 let lastLevelsZero = false
 let devices: { inputs: DeckDevice[]; outputs: DeckDevice[] } = { inputs: [], outputs: [] }
@@ -245,7 +246,8 @@ function trimChat(m: ChatMessage): ChatMessage {
 
 /** What the phone's Game tab gets: my state, the squad, the bomb. Null while the game has been quiet for 30 s. */
 function buildGame(): DeckGameState | null {
-  const { live, seenAt, bomb, roundStartedAt, freezeStartedAt, lastFreezeMs } = gameStore.get()
+  const g = gameStore.get()
+  const { live, seenAt, bomb } = g
   const now = Date.now()
   if (!live || !seenAt || now - seenAt > 30_000) return null
   // The whole deck state goes in one frame (64 KiB cap): trails are thinned, more so with a bigger squad.
@@ -253,7 +255,7 @@ function buildGame(): DeckGameState | null {
   const max = members.length > 3 ? 60 : 90
   const squad = members.map((m) => ({ ...m, trail: wireTrail(m.trail, max), diedAt: m.diedAt && roundPos(m.diedAt) }))
   // Every time in here is this PC's clock; `now` lets the phone shift them to its own.
-  return { me: live, squad, bomb, ago: Math.round((now - seenAt) / 1000), now, nades: squadNades(now), clock: clockView({ roundStartedAt, freezeStartedAt, lastFreezeMs }, live) }
+  return { me: live, squad, bomb, ago: Math.round((now - seenAt) / 1000), now, nades: squadNades(now), clock: clockView(clockOf(g), live, g.cd, now) }
 }
 
 export function buildState(): DeckState {
@@ -336,8 +338,9 @@ function scheduleState() {
     lastSent = performance.now()
     return
   }
-  flushTimer = window.setTimeout(() => {
-    flushTimer = 0
+  flushTimer = true
+  bgTimeout(() => {
+    flushTimer = false
     if (deckStore.get().phones.length) sendState()
   }, wait)
 }
@@ -569,12 +572,14 @@ settingsStore.subscribe(scheduleState)
 // Game data reaches the phone at most 4 a second, and only when it changed (`ago` alone does not count).
 let gameSig = ''
 let gameSentAt = 0
-let gameTimer = 0
+let gameTimer = false
 function gameChanged() {
   if (deckStore.get().phones.length === 0 || gameTimer) return
   const wait = Math.max(0, 250 - (performance.now() - gameSentAt))
-  gameTimer = window.setTimeout(() => {
-    gameTimer = 0
+  gameTimer = true
+  // Not a plain timer: the PC tab is hidden behind the game, where those wait a second or more.
+  bgTimeout(() => {
+    gameTimer = false
     const g = buildGame()
     const sig = g ? JSON.stringify({ ...g, ago: 0, now: 0 }) : ''
     if (sig === gameSig) return

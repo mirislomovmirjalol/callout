@@ -597,9 +597,6 @@ function onServerMessage(message: ServerMessage) {
 export function kickFromRoom(peerId: string) {
   signaling?.send({ t: 'kick', to: peerId })
 }
-export function lockSquad(locked: boolean) {
-  signaling?.send({ t: 'lock', locked })
-}
 
 function onSpaceSnapshot(channels: ChannelInfo[]) {
   const state = sessionStore.get()

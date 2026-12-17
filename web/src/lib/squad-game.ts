@@ -7,6 +7,7 @@ import type { ServerMessage, SquadGameShare } from './protocol'
 import { sendDeck, setRoomGameHandler, sessionStore } from './session'
 import { createStore } from './store'
 import { pushTrail } from './trail'
+import { bgTimeout } from './bg-timer'
 
 const SEND_GAP = 334 // at most 3 a second
 const FRESH_MS = 10_000 // my game data is live while it is this young
@@ -49,7 +50,7 @@ function onShare(msg: Extract<ServerMessage, { t: 'game' }>) {
     if (!n || typeof n.id !== 'string' || ![n.x, n.y, n.yaw, n.age].every(Number.isFinite)) continue
     const at = now - n.age
     const old = prev ? known?.nades.find((o) => o.id === n.id) : undefined
-    nades.push({ id: n.id, kind: n.kind, x: n.x, y: n.y, yaw: n.yaw, at: old ? Math.min(old.at, at) : at })
+    nades.push({ id: n.id, kind: n.kind, x: n.x, y: n.y, yaw: n.yaw, at: old ? Math.min(old.at, at) : at, placed: n.placed !== false })
   }
   heard.set(msg.from, {
     nades,
@@ -119,7 +120,7 @@ export function squadNades(now = Date.now()): DeckNade[] {
 // ---- send -----------------------------------------------------------------------------------
 
 let lastSend = 0
-let timer = 0
+let timer = false
 
 function share(): SquadGameShare | null {
   const { live, pos, seenAt, nades } = gameStore.get()
@@ -130,12 +131,12 @@ function share(): SquadGameShare | null {
   return {
     me: { team: live.team, alive: live.alive, health: live.health, money: live.money, primary: live.primary },
     pos: p ? { x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: p.at } : null,
-    nades: nades.filter((n) => nadeView(n, now).phase !== 'gone').map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, yaw: n.yaw, age: Math.max(0, now - n.at) })),
+    nades: nades.filter((n) => nadeView(n, now).phase !== 'gone').map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, yaw: n.yaw, age: Math.max(0, now - n.at), placed: n.placed !== false })),
   }
 }
 
 function flush() {
-  timer = 0
+  timer = false
   if (sessionStore.get().phase !== 'room') return
   const body = share()
   if (!body) return
@@ -145,7 +146,8 @@ function flush() {
 
 function schedule() {
   if (timer || sessionStore.get().phase !== 'room') return
-  timer = window.setTimeout(flush, Math.max(0, SEND_GAP - (performance.now() - lastSend)))
+  timer = true
+  bgTimeout(flush, Math.max(0, SEND_GAP - (performance.now() - lastSend)))
 }
 
 let started = false

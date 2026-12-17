@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { levelStore, sessionStore } from '@/lib/session-state'
+import { sessionStore } from '@/lib/session-state'
 import { noticeStore, type Notice } from '@/lib/notices'
 import { overlayPrefs } from './prefs'
 
@@ -45,13 +45,6 @@ function subscribe(listener: () => void) {
 
 export function useHudModel(): HudModel {
   return useSyncExternalStore(subscribe, getModel)
-}
-
-/** 0..1, same mapping as the roster: -60 dBFS is silent, -15 dBFS is full scale. */
-export function levelOf(id: string): number {
-  const s = sessionStore.get()
-  if (id === (s.selfId ?? 'me')) return Math.min(1, Math.max(0, (levelStore.get().level + 60) / 45))
-  return s.peers.find((p) => p.id === id)?.level ?? 0
 }
 
 const NOTICE_MS = 5000

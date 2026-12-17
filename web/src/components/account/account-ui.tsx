@@ -115,13 +115,6 @@ export function LookForm({ initial, label, onSaved }: { initial: { name: string;
   )
 }
 
-/** A pastable look for an account that has none yet: the colour and glyph its name would get. */
-export function startingLook(name: string): { name: string; color: ObjectColor; glyph: GlyphName } {
-  let h = 0
-  for (const ch of name) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
-  return { name, color: OBJECT_COLORS[h % OBJECT_COLORS.length], glyph: GLYPHS[(h >>> 4) % GLYPHS.length] }
-}
-
 export function Notice({ text, kind = 'note' }: { text: string; kind?: 'note' | 'bad' }) {
   return (
     <p className={`note ${kind === 'bad' ? 'bad' : ''}`} role="status" style={{ margin: '0 4px 12px' }}>

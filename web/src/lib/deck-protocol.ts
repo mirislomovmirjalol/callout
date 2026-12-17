@@ -2,7 +2,6 @@
 // The server never looks inside any of this.
 import type { GlyphName, ObjectColor } from './identity'
 import type { DeckGameState } from './game-types'
-import type { ChatMessage } from './protocol'
 
 export interface DeckPerson {
   id: string
@@ -142,7 +141,5 @@ export type DeckCommand =
   | { action: 'clip_delete'; args: { id: string } }
   | { action: 'setting'; args: { key: DeckSettingKey; value: string | number | boolean } }
 
-/** Phone-side view of the chat: the PC trims long texts to keep frames small. */
-export type DeckChatMessage = ChatMessage
 export const DECK_CHAT_TEXT_MAX = 300
 export const DECK_CHAT_KEEP = 40

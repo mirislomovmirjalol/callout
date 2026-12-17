@@ -59,7 +59,7 @@ export interface SquadGameShare {
   me: { team: 'CT' | 'T' | ''; alive: boolean; health: number; money: number; primary: string }
   pos: { x: number; y: number; z: number; yaw: number; at: number } | null
   /** My grenades this round. `age` is ms since the throw: the clocks of two PCs differ, so no absolute times. */
-  nades?: { id: string; kind: 'smoke' | 'molotov' | 'flash' | 'he'; x: number; y: number; yaw: number; age: number }[]
+  nades?: { id: string; kind: 'smoke' | 'molotov' | 'flash' | 'he'; x: number; y: number; yaw: number; age: number; placed?: boolean }[]
 }
 
 export interface ClipPart {

@@ -4,7 +4,7 @@
 // The worklet and the playback code are in replay-impl.ts, which loads when the first voice arrives.
 import { createStore, useStore } from './store'
 
-import { isReplayKey, MIN_TALK_MS, REPLAY_MS } from './replay-core'
+import { MIN_TALK_MS, REPLAY_MS } from './replay-core'
 
 export { MIN_TALK_MS, REPLAY_MS }
 
@@ -58,15 +58,4 @@ export function requestReplay(): Promise<void> {
 /** The server relayed a `replay` from `who`. */
 export function onReplaySound(from: string, who: { name: string; color?: number }, self: boolean) {
   void load().then((m) => m.onReplaySound(from, who, self)).catch(quiet)
-}
-
-/**
- * The R key. Call it from a keydown handler while a room is on screen; it returns true when the key was a replay
- * request (and the caller should stop handling it). Ignores keys typed into fields and with modifiers held.
- */
-export function replayKey(event: KeyboardEvent): boolean {
-  if (!isReplayKey(event)) return false
-  event.preventDefault()
-  void requestReplay()
-  return true
 }

@@ -72,9 +72,6 @@ export function replayWindow(trails: GamePos[][]): { from: number; to: number } 
   return { from: to - REPLAY_MS, to }
 }
 
-// ---------- bomb ----------
-export const BOMB_MS = 40_000
-
 export interface BombView {
   state: 'planted' | 'defused' | 'exploded'
   /** Seconds left, 0 when it is over. */

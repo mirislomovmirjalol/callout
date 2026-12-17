@@ -87,7 +87,6 @@ export function useCurrentPlace(): Current | null {
 export function usePlaceCheck(): boolean {
   return !useClubCheckDone()
 }
-export const needsPlaceCheck = usePlaceCheck
 
 /** Uses a saved place or a ready-made one now. */
 export function applyPlace(id: string, quiet = false): boolean {

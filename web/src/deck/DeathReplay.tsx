@@ -5,31 +5,10 @@ import { buildDeathClip, hasLive, startDeathBuffer } from './death-buffer'
 import { gameOf } from './game-core'
 import { SquadMap } from './SquadMap'
 import type { SquadMember } from '@/lib/game-types'
-import { createStore, useStore } from '@/lib/store'
+import { useStore } from '@/lib/store'
 
-/** How long to wait for the clip before showing the map instead. */
 /** Without a path to replay, how long the death video may take to arrive before nothing is shown. */
 export const CLIP_WAIT_MS = 15_000
-const KEY = 'callout.deck.showDeath'
-
-function read(): boolean {
-  try {
-    return localStorage.getItem(KEY) !== '0'
-  } catch {
-    return true
-  }
-}
-
-/** The "Show my death" setting, on by default, kept on this phone. */
-export const showDeath = createStore<{ on: boolean }>({ on: read() })
-export function setShowDeath(on: boolean) {
-  showDeath.set({ on })
-  try {
-    localStorage.setItem(KEY, on ? '1' : '0')
-  } catch {
-    // not saved, still applied
-  }
-}
 
 interface View {
   at: number

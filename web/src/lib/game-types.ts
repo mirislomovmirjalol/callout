@@ -98,6 +98,8 @@ export interface DeckNade {
   /** The thrower's colour index, and whether it is me. */
   color: number
   me: boolean
+  /** False: where it was thrown from is not known (CS2 sends no position to players), so it is not drawn on the map. */
+  placed?: boolean
 }
 
 /** The round clock. Times are in the PC's clock; the phone shifts them with `DeckGameState.now`. */

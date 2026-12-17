@@ -158,8 +158,6 @@ const GLYPHS: ReactNode[] = [
   <path key="wave" d="M4.5 10v4M8.5 6.5v11M12.5 3.5v17M16.5 7.5v9M20 10.5v3" fill="none" strokeWidth="2.8" />,
 ]
 
-export const GLYPH_COUNT = GLYPHS.length
-
 export function Glyph({ index, size = 24 }: { index: number; size?: number }) {
   return (
     <svg className="gl" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">

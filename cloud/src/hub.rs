@@ -144,6 +144,7 @@ struct GsiState {
     prev: Option<crate::core::gsi::Snap>,
     gate: crate::core::gsi::LiveGate,
     pos_gate: crate::core::gsi::PosGate,
+    cd_gate: crate::core::gsi::CdGate,
     bucket: Bucket,
     /// When the PC last heard anything from us (ms): a `hello` keeps "Connected" true in the menus.
     sent_at: u64,
@@ -335,6 +336,9 @@ impl Hub {
                     let mut out = gsi::events(g.prev.as_ref(), &cur, now);
                     if g.gate.pass(&cur.live(), now) {
                         out.insert(0, gsi::live_event(&cur.live(), now));
+                    }
+                    if let Some(cd) = g.cd_gate.event(&cur, now) {
+                        out.push(cd);
                     }
                     if let Some(pos) = cur.pos_event(now) {
                         if g.pos_gate.pass(now) {

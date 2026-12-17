@@ -289,7 +289,7 @@ export const GameView = memo(function GameView({ game, rec, onClip, paused }: { 
   const now = useNow(200, paused)
   const offset = clockOffset(game, now)
   const chips = nadeChips(game, now)
-  const marks = chips.map((c) => ({ ...c, n: game.nades?.find((n) => n.id === c.id) })).flatMap((c) => (c.n ? [{ id: c.id, x: c.n.x, y: c.n.y, yaw: c.n.yaw, kind: c.kind, color: c.color, left: c.left }] : []))
+  const marks = chips.map((c) => ({ ...c, n: game.nades?.find((n) => n.id === c.id) })).flatMap((c) => (c.n && c.n.placed !== false ? [{ id: c.id, x: c.n.x, y: c.n.y, yaw: c.n.yaw, kind: c.kind, color: c.color, left: c.left }] : []))
   return (
     <div className="gq">
     <div className={`g${game.ago > 10 ? ' stale' : ''}`}>

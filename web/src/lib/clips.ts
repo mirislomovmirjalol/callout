@@ -2,7 +2,7 @@ import { settingsStore } from './settings'
 import { MAX_BYTES, MAX_CLIPS, pruneIds } from './clips-core'
 import { currentMatchId, onMatchStart } from './match'
 import { staleIds } from './moments-core'
-import { createStore, useStore } from './store'
+import { createStore } from './store'
 
 export type ClipKind = 'death' | 'moment' | 'manual'
 export interface Clip {
@@ -28,7 +28,6 @@ export interface Clip {
 
 /** Saved clips, newest first. Filled by `listClips()`, kept current by `saveClip` and `deleteClip`. */
 export const clipsStore = createStore<{ clips: Clip[]; loaded: boolean }>({ clips: [], loaded: false })
-export const useClips = <T>(select: (s: { clips: Clip[]; loaded: boolean }) => T) => useStore(clipsStore, select)
 
 const DB = 'callout-clips'
 const STORE = 'clips'

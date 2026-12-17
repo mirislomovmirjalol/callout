@@ -1,7 +1,7 @@
 import { saveClip, type Clip } from './clips'
 import { gameStore } from './game'
 import { clipRange, startIndex, windowRange, fitSize, nextProfile, shouldDrop, trimCount, wantKeyframe, PROFILES, RING_SECONDS, type Piece } from './recorder-core'
-import { createStore, useStore } from './store'
+import { createStore } from './store'
 import { LOW, LOW_CODECS, LOW_RING_SECONDS, lowFrameDue, type LiveCfg, type LiveChunk } from './live-video-core'
 
 /**
@@ -17,7 +17,6 @@ interface RecorderState {
   sound?: boolean
 }
 export const recorderStore = createStore<RecorderState>({ state: 'off' })
-export const useRecorder = <T>(select: (s: RecorderState) => T) => useStore(recorderStore, select)
 
 /* Types the DOM lib may not have yet. */
 interface TrackProcessorCtor<T> {

@@ -61,6 +61,11 @@ pub struct Snap {
     pub pos: Option<[f64; 3]>,
     /// Facing angle in degrees (0 = +x, counter-clockwise).
     pub yaw: Option<f64>,
+    /// The game's own countdown (`phase_countdowns`): `freezetime`, `live`, `bomb`, `defuse`, `over`, ... and seconds
+    /// left. CS2 sends it only to spectators and GOTV (also while you are dead and watching a teammate), never while
+    /// you play: when it is there it is exact, otherwise the PC estimates.
+    pub cd_phase: String,
+    pub cd_left: Option<f64>,
 }
 
 /// The part of a snap the phone shows. Sent only when it changed.
@@ -95,6 +100,8 @@ pub struct Live {
     pub wins: Vec<String>,
     pub mode: String,
     pub history: Vec<String>,
+    /// The player on screen is the account's own (false while dead and watching a teammate).
+    pub own: bool,
 }
 
 impl Snap {
@@ -129,6 +136,7 @@ impl Snap {
             wins: self.wins.clone(),
             mode: self.mode.clone(),
             history: self.history.clone(),
+            own: self.me,
         }
     }
 
@@ -303,6 +311,8 @@ pub fn parse(v: &Value) -> Option<Snap> {
         history: reasons[reasons.len().saturating_sub(HISTORY_LEN)..].to_vec(),
         pos: vec3(v, &["player", "position"]),
         yaw: forward.map(|f| f[1].atan2(f[0]).to_degrees()),
+        cd_phase: s(v, &["phase_countdowns", "phase"]),
+        cd_left: s(v, &["phase_countdowns", "phase_ends_in"]).trim().parse::<f64>().ok().filter(|x| x.is_finite() && *x >= 0.0),
     })
 }
 
@@ -318,6 +328,11 @@ pub fn events(prev: Option<&Snap>, cur: &Snap, at: u64) -> Vec<Value> {
         out.push(json!({ "ev": "bomb", "state": cur.bomb, "at": at }));
     }
     let Some(p) = prev else { return out };
+    // Alive on screen, then mid-round the game shows somebody else: I died and it cut straight to a teammate
+    // (sometimes no post with 0 health comes first).
+    if p.me && p.health > 0 && !cur.me && p.map == cur.map && p.round == cur.round && cur.phase == "live" && cur.round_phase == "live" {
+        out.push(json!({ "ev": "death", "round": cur.round, "map": cur.map, "at": at }));
+    }
     // Same player on screen both times, and it is me: only then do health and kills mean anything.
     if !(p.me && cur.me) || p.map != cur.map {
         return out;
@@ -364,6 +379,25 @@ impl LiveGate {
     }
 }
 
+/// The game's countdown goes out when its phase changes, else at most once a second.
+#[derive(Default, Debug)]
+pub struct CdGate {
+    last_at: u64,
+    phase: String,
+}
+
+impl CdGate {
+    pub fn event(&mut self, cur: &Snap, now: u64) -> Option<Value> {
+        let left = cur.cd_left?;
+        if cur.cd_phase.is_empty() || (cur.cd_phase == self.phase && now < self.last_at + 1000) {
+            return None;
+        }
+        self.last_at = now;
+        self.phase = cur.cd_phase.clone();
+        Some(json!({ "ev": "cd", "phase": cur.cd_phase, "endsIn": (left * 10.0).round() / 10.0, "at": now }))
+    }
+}
+
 /// At most `POS_EVERY_MS` between two `pos` events.
 pub const POS_EVERY_MS: u64 = 250;
 
@@ -389,7 +423,7 @@ pub fn live_event(l: &Live, at: u64) -> Value {
         "defuseKit": l.defuse_kit, "money": l.money, "flashed": l.flashed, "roundKills": l.round_kills,
         "roundDamage": l.round_damage, "kills": l.kills, "assists": l.assists, "deaths": l.deaths, "mvps": l.mvps,
         "alive": l.health > 0, "weapon": l.weapon, "ammo": l.ammo, "reserve": l.reserve, "primary": l.primary,
-        "secondary": l.secondary, "grenades": l.grenades, "wins": l.wins, "mode": l.mode, "history": l.history, "at": at
+        "secondary": l.secondary, "grenades": l.grenades, "wins": l.wins, "mode": l.mode, "history": l.history, "own": l.own, "at": at
     })
 }
 
@@ -495,6 +529,31 @@ mod tests {
         assert_eq!(events(Some(&a), &lost, 1)[0]["won"], json!(false));
         // Fires once.
         assert!(events(Some(&b), &b, 2).is_empty());
+    }
+
+    #[test]
+    fn cut_to_a_teammate_mid_round_is_a_death() {
+        let a = snap(true, 60, 5, "live", 0, 0);
+        let b = snap(false, 100, 5, "live", 0, 0);
+        assert_eq!(names(&events(Some(&a), &b, 1)), ["death"]);
+        // Already at 0 before the cut: that death was sent already.
+        assert!(events(Some(&snap(true, 0, 5, "live", 0, 0)), &b, 2).is_empty());
+        // Round over: watching someone else then is not a death.
+        assert!(events(Some(&snap(true, 60, 5, "over", 0, 0)), &snap(false, 100, 5, "over", 0, 0), 3).is_empty());
+        assert!(!b.live().own && a.live().own);
+    }
+
+    #[test]
+    fn countdown_when_the_game_sends_one() {
+        let mut v = cs2();
+        v["phase_countdowns"] = json!({ "phase": "bomb", "phase_ends_in": "31.4" });
+        let c = parse(&v).unwrap();
+        assert_eq!((c.cd_phase.as_str(), c.cd_left), ("bomb", Some(31.4)));
+        let mut g = CdGate::default();
+        assert_eq!(g.event(&c, 1000), Some(json!({ "ev": "cd", "phase": "bomb", "endsIn": 31.4, "at": 1000 })));
+        assert!(g.event(&c, 1500).is_none());
+        assert!(g.event(&c, 2000).is_some());
+        assert!(g.event(&parse(&cs2()).unwrap(), 9000).is_none(), "no countdown, nothing");
     }
 
     #[test]
@@ -653,7 +712,9 @@ mod tests {
         assert!(events(Some(&defused), &a, 10).is_empty());
         let mut spec = planted.clone();
         spec.me = false;
-        assert_eq!(names(&events(Some(&a), &spec, 1)), ["bomb"]);
+        let mut spec_before = a.clone();
+        spec_before.me = false;
+        assert_eq!(names(&events(Some(&spec_before), &spec, 1)), ["bomb"]);
         // First payload of a connection that finds the bomb already planted.
         assert_eq!(names(&events(None, &planted, 1)), ["map", "bomb"]);
     }
