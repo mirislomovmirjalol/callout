@@ -1,0 +1,19 @@
+[package]
+name = "callout-fx"
+version = "0.1.0"
+edition = "2021"
+description = "Callout fun audio: voice changer and Replay ring, compiled to WebAssembly for AudioWorklets"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
