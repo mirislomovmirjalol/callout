@@ -104,6 +104,8 @@ interface Info {
   city: string
   requestedAt: number
   expiresAt: number
+  /** The server's clock when it answered. */
+  now?: number
   choices?: number[]
 }
 
@@ -114,7 +116,11 @@ function Approve({ code }: { code: string }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     api<Info>(`/qr/info?code=${encodeURIComponent(code)}`)
-      .then(setInfo)
+      // Move the server's times onto this phone's clock, so a phone whose clock is off counts down right.
+      .then((i) => {
+        const shift = i.now ? Date.now() - i.now : 0
+        setInfo({ ...i, expiresAt: i.expiresAt + shift, requestedAt: i.requestedAt + shift })
+      })
       .catch(() => setInfo('gone'))
   }, [code])
   useEffect(() => {

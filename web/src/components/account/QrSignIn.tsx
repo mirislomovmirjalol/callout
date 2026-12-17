@@ -14,6 +14,8 @@ interface Qr {
   match: number
   codeExpiresAt: number
 }
+/** How long one code lasts (the server's CODE_TTL_MS). */
+const CODE_MS = 5 * 60_000
 type Phase = 'loading' | 'ready' | 'denied' | 'error' | 'claiming'
 
 /**
@@ -81,8 +83,10 @@ export function QrSignIn() {
     }
     const start = async () => {
       try {
-        const q = await api<Qr>('/qr/start', 'POST', {})
+        const got = await api<Qr>('/qr/start', 'POST', {})
         if (st.stop) return
+        // Time the code by this computer's own clock from now: a PC whose clock is off (common at clubs) must not see it run out at once.
+        const q = { ...got, codeExpiresAt: Date.now() + CODE_MS - 2000 }
         st.qr = q
         setQr(q)
         setPhase('ready')
@@ -120,7 +124,7 @@ export function QrSignIn() {
   // The clock under the code.
   useEffect(() => {
     if (!qr) return
-    const tick = () => setLeft(Math.max(0, Math.min(1, (qr.codeExpiresAt - Date.now()) / 300_000)))
+    const tick = () => setLeft(Math.max(0, Math.min(1, (qr.codeExpiresAt - Date.now()) / CODE_MS)))
     tick()
     const id = window.setInterval(tick, 500)
     return () => window.clearInterval(id)

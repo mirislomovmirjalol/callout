@@ -172,7 +172,7 @@ pub async fn info(ctx: &mut Ctx) -> R {
     let r = by_code(ctx, &code).await?;
     let signed = ctx.session().await?;
     let personal = signed.as_ref().is_some_and(|s| s.kind == Kind::Phone);
-    let mut out = json!({ "signedIn": signed.is_some(), "personal": personal, "label": r.label, "city": r.city, "requestedAt": r.created_at, "expiresAt": r.code_expires });
+    let mut out = json!({ "signedIn": signed.is_some(), "personal": personal, "label": r.label, "city": r.city, "requestedAt": r.created_at, "expiresAt": r.code_expires, "now": now_ms() });
     if personal {
         out["choices"] = json!(authcore::match_choices(r.match_num, &random_bytes(32)));
     }
