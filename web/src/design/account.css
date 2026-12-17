@@ -64,7 +64,7 @@
 .afield .field { padding-right: 6px; }
 .afield .eye { flex: none; height: 44px; padding: 0 12px; border-radius: 16px; font-size: 14px; font-weight: 600; color: var(--text2); transition: color 120ms, transform 120ms var(--ease); }
 .afield .eye:active { transform: scale(.96); }
-.anote { min-height: 18px; margin: 4px 4px 8px; font-size: 14px; line-height: 18px; color: var(--text2); text-wrap: pretty; }
+.anote { min-height: 18px; margin: 2px 4px 8px; font-size: 14px; line-height: 18px; color: var(--text2); text-wrap: pretty; }
 .anote.bad { color: var(--bad); }
 .auth form .row { margin-top: 2px; }
 .auth form .go { margin-top: 16px; }

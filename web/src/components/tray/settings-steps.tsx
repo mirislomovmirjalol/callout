@@ -56,7 +56,7 @@ function ThemeRow() {
   const theme = useSetting('theme')
   return (
     <div className="aprow">
-      <div className="top">
+      <div className="aphead">
         <Icon name={theme === 'light' ? 'sun' : 'moonl'} />
         <span>Appearance</span>
       </div>

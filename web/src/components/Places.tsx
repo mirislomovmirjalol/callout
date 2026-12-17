@@ -97,7 +97,6 @@ export function Places() {
     <div className="grp">
       <div className="places-h">
         <h3>Sound places</h3>
-        {cur && <span>{cur.name}</span>}
       </div>
       <div className="places" role="group" aria-label="Sound places">
         {places.map((p) => (

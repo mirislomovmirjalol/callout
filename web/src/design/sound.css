@@ -2,8 +2,7 @@
 
 /* A row with a switch inside it: Appearance. The label on top, the three choices under it, all one tile. */
 .aprow { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; border-radius: 18px; background: var(--tile); font-size: 16px; font-weight: 500; }
-.aprow .top { display: flex; align-items: center; gap: 8px; height: 24px; }
-.aprow .top .ic { margin-right: 4px; }
+.aprow .aphead { display: flex; align-items: center; gap: 12px; height: 24px; }
 .aprow .seg { background: var(--tray); }
 
 /* Sound places: big calm tiles, two to a row. */
@@ -21,8 +20,8 @@
 .ptile .pupd { position: absolute; right: 8px; bottom: 8px; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--btn-t); color: var(--btn); font-size: 14px; font-weight: 600; transition: transform 120ms var(--ease); animation: item-in 200ms var(--ease) both; }
 .ptile .pupd:active { transform: scale(.96); }
 .ptile.add { background: var(--tile); color: var(--text2); }
-.ptile.add .pmain { justify-content: center; align-items: center; flex-direction: row; gap: 8px; font-size: 14px; font-weight: 500; }
-.ptile.add .pmain b { font-weight: 500; font-size: 14px; color: var(--text2); }
+.ptile.add .pmain { justify-content: center; align-items: center; flex-direction: column; gap: 6px; text-align: center; }
+.ptile.add .pmain b { font-weight: 500; font-size: 14px; line-height: 18px; color: var(--text2); white-space: normal; }
 .places-h { display: flex; align-items: baseline; justify-content: space-between; margin: 0 4px 10px; }
 .places-h h3 { margin: 0; font-size: 14px; font-weight: 500; color: var(--text2); }
 .places-h span { font-size: 14px; color: var(--text2); }
@@ -30,8 +29,8 @@
 
 /* The sound page and the pages under it. */
 .sound { display: flex; flex-direction: column; gap: 24px; }
-.sound .grp { display: flex; flex-direction: column; gap: 8px; }
-.sound .grp > .lbl { margin-bottom: 2px; }
+.grp { display: flex; flex-direction: column; gap: 8px; }
+.grp > .lbl { margin-bottom: 2px; }
 .lvl { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--tile); }
 .lvl .ic { color: var(--text2); flex: none; }
 .lvl .lm { flex: 1; }

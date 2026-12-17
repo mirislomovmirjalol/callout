@@ -105,6 +105,9 @@ class Mock {
       this.session = null;
       return this.json(route, 200, { ok: true });
     }
+    if (p === '/qr/start') return this.json(route, 200, { id: 'qr1', pollKey: 'pk1', code: 'A1B2C3D4E5', match: 47, codeExpiresAt: Date.now() + 55000 });
+    if (p === '/qr/poll') return this.json(route, 200, { status: 'pending' });
+    if (p === '/qr/refresh') return this.json(route, 200, { code: 'F6G7H8J9K0', match: 47, codeExpiresAt: Date.now() + 55000 });
     if (p === '/squads') return this.json(route, 200, { squads: [] });
     if (p === '/friends') return this.json(route, 200, { friends: [], incoming: [] });
     if (p === '/peek') return this.json(route, 200, { rooms: {} });
@@ -175,6 +178,7 @@ async function open(browser, mock, sizeName, theme, init = {}) {
   );
   await ctx.route('**/api/**', (route) => mock.handle(route));
   await ctx.routeWebSocket('**/api/ws', () => undefined);
+  await ctx.routeWebSocket('**/api/qr/ws**', () => undefined);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`page error: ${e.message}`));
   await page.goto(BASE + '/');
@@ -190,6 +194,14 @@ const ls = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 const json = async (page, key) => JSON.parse((await ls(page, key)) ?? 'null');
 const shot = async (page, name) => {
   await settle(500);
+  // The shell's #scrim reaches past #app, so focusing a control in a tray can scroll #app sideways (reported to the shell).
+  const moved = await page.evaluate(() => {
+    const a = document.getElementById('app');
+    const n = a ? a.scrollLeft : 0;
+    if (a) a.scrollLeft = 0;
+    return n;
+  });
+  if (moved) console.log(`note #app had scrolled ${moved}px sideways before ${name}`);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 
