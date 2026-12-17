@@ -18,10 +18,12 @@ mod space;
 use worker::*;
 
 #[event(fetch)]
-async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
+async fn fetch(req: Request, env: Env, cx: Context) -> Result<Response> {
     let url = req.url()?;
     match url.path() {
         "/healthz" => Response::ok("ok"),
+        // The game itself: no cookies, no Origin, no database.
+        "/api/gsi" if req.method() == Method::Post => api::gsi::ingest(req, env, cx).await,
         p if p.starts_with("/api/") => api::handle(req, env).await,
         "/ws" => ws_entry(req, env).await,
         p if p.starts_with("/download/") => download(req, env).await,

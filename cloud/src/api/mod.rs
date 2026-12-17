@@ -4,6 +4,7 @@ mod auth;
 mod data;
 mod devices;
 mod friends;
+pub mod gsi;
 mod oidc;
 mod password;
 mod peek;
@@ -176,6 +177,8 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
         (Method::Get, ["auth", "steam", _]) => oidc::steam(),
         (Method::Get, ["auth", p, "start"]) => oidc::start(ctx, p).await,
         (Method::Get, ["auth", p, "callback"]) => oidc::callback(ctx, p).await,
+        (Method::Post, ["gsi", "token"]) => gsi::make_token(ctx).await,
+        (Method::Delete, ["gsi", "token"]) => gsi::drop_token(ctx).await,
         (Method::Post, ["qr", "start"]) => qr::start(ctx).await,
         (Method::Post, ["qr", "refresh"]) => qr::refresh(ctx).await,
         (Method::Post, ["qr", "poll"]) => qr::poll(ctx).await,

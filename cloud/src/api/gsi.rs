@@ -1,0 +1,84 @@
+//! CS2 Game State Integration. See design/SPEC-clips.md, part 1.
+//!
+//! `POST /api/gsi/token` makes the token for the config file, `DELETE` forgets it. `POST /api/gsi` is the game itself:
+//! no cookies, no Origin, never the database. The token names the user (`g_<userId>_<random>`); only its hash is kept,
+//! in that user's Hub object, which also does the diffing (`core::gsi`).
+
+use futures::StreamExt;
+use serde::Deserialize;
+use serde_json::json;
+use worker::*;
+
+use super::{err, ok, Ctx, R};
+use crate::authcore::Kind;
+use crate::util::{new_id, now_ms, sha256_hex};
+
+/// What a payload from the game may weigh.
+const MAX_BODY: usize = 64 * 1024;
+/// A club PC's token lives as long as its session, at most this.
+const CLUB_TTL_MS: u64 = 12 * 3600 * 1000;
+
+pub fn token_hash(token: &str) -> String {
+    sha256_hex(token)
+}
+
+/// The user id inside `g_<userId>_<random>`. Ids are lower-case letters and digits, so the first `_` after `g_` ends it.
+pub fn token_user(token: &str) -> Option<&str> {
+    let (id, rest) = token.strip_prefix("g_")?.split_once('_')?;
+    (!id.is_empty() && !rest.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(id)
+}
+
+fn config_text(origin: &str, token: &str) -> String {
+    format!(
+        "\"Callout\"\n{{\n \"uri\" \"{origin}/api/gsi\"\n \"timeout\" \"1.0\"\n \"buffer\" \"0.0\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"10.0\"\n \"auth\" {{ \"token\" \"{token}\" }}\n \"data\" {{ \"provider\" \"1\" \"map\" \"1\" \"round\" \"1\" \"player_id\" \"1\" \"player_state\" \"1\" \"player_match_stats\" \"1\" }}\n}}\n"
+    )
+}
+
+pub async fn make_token(ctx: &mut Ctx) -> R {
+    let s = ctx.need_user().await?;
+    ctx.limit(&format!("gsitok:{}", s.user_id), 6, 60_000).await?;
+    let token = format!("g_{}_{}", s.user_id, new_id(32));
+    let exp = (s.kind == Kind::Pc).then(|| (now_ms() + CLUB_TTL_MS).min(s.expires_at));
+    crate::hub::gsi_set(&ctx.env, &s.user_id, Some((&token_hash(&token), exp))).await?;
+    ok(json!({ "token": token, "cfg": config_text(&ctx.own_origin(), &token) }))
+}
+
+pub async fn drop_token(ctx: &mut Ctx) -> R {
+    let s = ctx.need_user().await?;
+    crate::hub::gsi_set(&ctx.env, &s.user_id, None).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct Probe {
+    auth: Option<ProbeAuth>,
+}
+#[derive(Deserialize)]
+struct ProbeAuth {
+    token: Option<String>,
+}
+
+/// The game's POST. Always answers 200 with an empty body (the game retries on anything else); the work is handed
+/// to the user's Hub object after the answer is sent.
+pub async fn ingest(mut req: Request, env: Env, cx: Context) -> Result<Response> {
+    let done = || Response::empty();
+    let declared = req.headers().get("Content-Length").ok().flatten().and_then(|v| v.trim().parse::<usize>().ok());
+    if declared.is_some_and(|n| n > MAX_BODY) {
+        return done();
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    if let Ok(mut stream) = req.stream() {
+        while let Some(Ok(chunk)) = stream.next().await {
+            bytes.extend_from_slice(&chunk);
+            if bytes.len() > MAX_BODY {
+                return done();
+            }
+        }
+    }
+    let Some(token) = serde_json::from_slice::<Probe>(&bytes).ok().and_then(|p| p.auth?.token) else { return done() };
+    let Some(user) = token_user(&token).map(String::from) else { return done() };
+    cx.wait_until(async move {
+        crate::hub::gsi_post(&env, &user, bytes).await;
+    });
+    done()
+}
