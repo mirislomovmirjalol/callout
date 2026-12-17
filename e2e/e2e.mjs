@@ -41,7 +41,7 @@ async function main() {
     ],
   });
 
-  // Two clicks from the home page into a new room (the second click is what creates the AudioContext) (the click is what creates the AudioContext).
+  // From the first visit into a new room: name, "Start a room", Create (that click is what creates the AudioContext).
   {
     const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1000, height: 700 } });
     await ctx.addInitScript(() => {
@@ -53,11 +53,12 @@ async function main() {
     const page = await ctx.newPage();
     await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded' });
     await page.getByPlaceholder(/name/i).first().fill('Starter');
-    await page.getByRole('button', { name: /new room/i }).first().click();
-    await page.getByPlaceholder('Room name').fill('squad-' + Math.random().toString(36).slice(2, 6));
-    await page.getByRole('button', { name: /^continue$/i }).click();
+    await page.getByRole('button', { name: /start a room/i }).first().click();
+    const title = 'squad ' + Math.random().toString(36).slice(2, 6);
+    await page.getByPlaceholder('Room name').fill(title);
     await page.getByRole('button', { name: /^create$/i }).click();
-    await page.waitForFunction(() => /^\/r\/squad-/.test(location.pathname), null, { timeout: 10_000 });
+    // The id is the name as a slug and a random end that starts with a digit.
+    await page.waitForFunction(() => /^\/r\/squad-[a-z0-9]{4}-\d[a-z0-9]{3}$/.test(location.pathname), null, { timeout: 10_000 });
     await page.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 });
     console.log(`New room: Create led into ${new URL(page.url()).pathname}`);
     await ctx.close();

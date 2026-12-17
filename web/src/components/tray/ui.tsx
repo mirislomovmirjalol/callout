@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
 import { clamp, reducedMotion } from '@/lib/spring'
 import { select } from '@/lib/haptics'
@@ -284,7 +284,7 @@ export function Segment<T extends string>({ label, value, options, onChange }: {
   )
 }
 
-export function TextField({ label, invalid, className, ...rest }: { label: string; invalid?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({ label, invalid, className, ...rest }: { label: string; invalid?: boolean; ref?: Ref<HTMLInputElement> } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="field" data-invalid={invalid || undefined}>
       <input type="text" aria-label={label} aria-invalid={invalid || undefined} className={className} {...rest} />

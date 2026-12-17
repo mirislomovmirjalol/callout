@@ -58,8 +58,8 @@ export default function DownloadPage() {
   const latest = useLatest()
   return (
     <main className="view pg-lobby" data-tray-inert aria-label="Desktop app">
-      <div className="col">
-        <div className="head-row">
+      <div className="home">
+        <div className="top">
           <a
             href="/"
             className="back"
@@ -71,11 +71,13 @@ export default function DownloadPage() {
             <Icon name="chevr" size={20} style={{ transform: 'scaleX(-1)' }} />
             Back
           </a>
+          <span className="grow" />
           <button type="button" className="ibtn" aria-label="Settings" onClick={() => tray.open('settings')}>
             <Icon name="sliders" size={22} />
           </button>
         </div>
-        <h1 className="h1 mt24">Desktop app</h1>
+        <div className="dl-body">
+        <h1 className="h1">Desktop app</h1>
         <p className="note mt8" style={{ maxWidth: 380 }}>
           The app has an overlay that stays over the game, and hotkeys that work while the game has focus.
         </p>
@@ -94,6 +96,7 @@ export default function DownloadPage() {
         <p className="note mt8" style={{ maxWidth: 380 }}>
           The installers are not signed yet. On Windows choose More info, then Run anyway. On a Mac, right-click the app and choose Open the first time.
         </p>
+        </div>
       </div>
     </main>
   )

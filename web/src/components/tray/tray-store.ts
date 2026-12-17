@@ -9,6 +9,7 @@ export type StepName =
   | 'invite'
   | 'newroom'
   | 'newroom2'
+  | 'homescreen'
   | 'removeroom'
   | 'join'
   | 'channels'

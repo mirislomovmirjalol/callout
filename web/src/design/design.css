@@ -230,11 +230,6 @@ button.row:disabled { opacity: .5; pointer-events: none; }
 .panel { background: var(--tray); border-radius: 32px; padding: 24px; box-shadow: var(--tray-shadow), var(--inner); }
 :root:not(.light) .panel { box-shadow: var(--inner); }
 .panel .h2 { margin-bottom: 16px; }
-.pg-lobby { padding: max(24px, env(safe-area-inset-top)) 0 56px; }
-.pg-lobby .col { margin-top: 24px; }
-.pg-lobby .head-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-.back { display: inline-flex; align-items: center; gap: 6px; height: 44px; border-radius: 22px; padding: 0 12px 0 8px; margin-left: -8px; font-weight: 500; font-size: 16px; color: var(--text); transition: transform 120ms var(--ease); }
-.back:active { transform: scale(.97); }
 .alert-card { border-radius: 18px; background: var(--tile); padding: 14px 16px; display: grid; gap: 4px; box-shadow: inset 3px 0 0 var(--bad); }
 .alert-card b { font-weight: 600; }
 .alert-card p { font-size: 14px; line-height: 20px; color: var(--text2); }

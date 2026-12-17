@@ -132,6 +132,7 @@ export function flyIn(t: Travel, { hdr, people, dock }: InCtx): Promise<void> {
     fly.appendChild(lr0)
   }
   fly.style.setProperty('--hw', `${from.width}px`)
+  fly.style.setProperty('--ch', `${from.height}px`)
   fly.style.setProperty('--rw2', `${slot.width}px`)
   fly.style.setProperty('--rh2', `${slot.height}px`)
   fly.querySelectorAll<HTMLElement>('.who').forEach((w) => (w.style.opacity = '0'))
@@ -238,14 +239,18 @@ export function flyOut(t: Travel, card: HTMLElement, items: HTMLElement[]): Prom
   }
   fly.style.setProperty('--hw', `${to.width}px`)
   fly.style.setProperty('--rw2', `${from.width}px`)
+  fly.style.setProperty('--rh2', `${from.height}px`)
   fly.style.setProperty('--ch', `${to.height}px`)
   shift.appendChild(fly)
   card.style.visibility = 'hidden'
   items.forEach((n) => n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 80, easing: 'ease-out', fill: 'backwards' }))
   const lh = fly.querySelector<HTMLElement>('.l-home')
   const lr = fly.querySelector<HTMLElement>('.l-room')
+  const r0 = parseFloat(getComputedStyle(card).borderRadius) || 28
+  const r1 = parseFloat(getComputedStyle(fly).borderRadius) || 28
   const q = new Spring(1, { ...RESIZE, eps: 0.0008 })
   q.on = (v) => {
+    fly.style.borderRadius = `${lerp(r0, r1, clamp(v, 0, 1))}px`
     fly.style.left = `${lerp(to.left, from.left, v)}px`
     fly.style.top = `${lerp(to.top, from.top, v)}px`
     fly.style.width = `${lerp(to.width, from.width, v)}px`
