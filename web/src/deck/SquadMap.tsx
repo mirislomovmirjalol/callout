@@ -111,9 +111,6 @@ function pieces(pts: P2[], shown: Floor): { d: string; o: number }[] {
 }
 
 export function SquadMap({ map, squad, meAlive, marks }: { map: string; squad: SquadMember[]; meAlive: boolean; marks?: MapMark[] }) {
-/** Kept for older imports. */
-export type NadeMark = MapMark
-
   const base = useMemo(() => mapFor(map), [map])
   const trails = squad.map((m) => m.trail)
   const win = replayWindow(trails)
