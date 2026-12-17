@@ -122,6 +122,35 @@ export function openDeck(): void {
   requestCode()
 }
 
+/**
+ * A deck URL for a phone of the same account, asked for the way the QR button asks (no panel). Null when this PC is
+ * not in a room or no code came in time.
+ */
+export function deckUrlForPhone(): Promise<string | null> {
+  if (sessionStore.get().phase !== 'room') return Promise.resolve(null)
+  const before = wanted
+  openDeck()
+  wanted = before
+  const ready = () => {
+    const d = deckStore.get()
+    return d.code && d.expiresAt - Date.now() > 10_000 ? deckUrl(sessionStore.get().space, d.code) : null
+  }
+  const now = ready()
+  if (now) return Promise.resolve(now)
+  return new Promise((resolve) => {
+    const done = (v: string | null) => {
+      off()
+      window.clearTimeout(timer)
+      resolve(v)
+    }
+    const off = deckStore.subscribe(() => {
+      const u = ready()
+      if (u) done(u)
+    })
+    const timer = window.setTimeout(() => done(null), 2000)
+  })
+}
+
 /** A fresh code now, whatever we have. An older unused code stops working. */
 export function refreshCode(): void {
   wanted = true
