@@ -1,8 +1,8 @@
 import { rememberMyColor, useMyColor } from '@/lib/me'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChatColumn, focusChat } from '@/components/ChatColumn'
 import { Dock } from '@/components/Dock'
 import { Icon } from '@/components/Icon'
+import { SidePanel } from '@/components/SidePanel'
 import { MicRow } from '@/components/MicRow'
 import { PersonCircle } from '@/components/PersonCircle'
 import { RoomHeader } from '@/components/RoomCard'
@@ -10,7 +10,12 @@ import { VoiceLine } from '@/components/VoiceLine'
 import { tray } from '@/components/tray/tray-store'
 import { useClubCheckDone, setClubCheckDone } from '@/hooks/use-onboarding'
 import { useHotkeys } from '@/hooks/use-hotkeys'
-import { useMediaQuery } from '@/hooks/use-media-query'
+import { spaceTitle } from '@/lib/identity'
+import { useSetting } from '@/lib/settings'
+import { fitPeople } from '@/lib/people-fit'
+import { useLayout, type Layout } from '@/lib/layout'
+import { focusChat, panelStore, toggleChat, toggleSounds } from '@/lib/panel'
+import { resetChatDraft } from '@/components/ChatPanel'
 import '@/lib/debug'
 import { fromDb, useStoreLevel } from '@/lib/level'
 import { CHANNEL_CAPACITY } from '@/lib/limits'
@@ -33,17 +38,13 @@ function instantly(action: () => void) {
   }
 }
 
-/** Circle size: 84 on a phone, 96 in between, 112 on desktop (matches --ps). */
-function usePs() {
-  const phone = useMediaQuery('(max-width: 640px)')
-  const desk = useMediaQuery('(min-width: 900px)')
-  return phone ? 84 : desk ? 112 : 96
-}
-
 const openPerson = (e: React.MouseEvent<HTMLButtonElement>, id: string) =>
   tray.open('person', { id }, { anchor: e.currentTarget.querySelector<HTMLElement>('.pc') })
 
-const Self = memo(function Self({ ps }: { ps: number }) {
+type Pos = { x: number; y: number; w: number }
+const place = (pos: Pos): React.CSSProperties => ({ left: pos.x, top: pos.y, width: pos.w })
+
+const Self = memo(function Self({ ps, pos }: { ps: number; pos: Pos }) {
   const v = useSelect(
     sessionStore,
     (s) => ({
@@ -65,7 +66,7 @@ const Self = memo(function Self({ ps }: { ps: number }) {
   const off = v.muted || v.deafened
   const sub = v.deafened ? 'Deafened' : v.muted ? 'Muted' : ''
   return (
-    <button type="button" className="person" data-p="self" data-self="1" aria-label={`You${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, 'self')}>
+    <button type="button" className="person" style={place(pos)} data-p="self" data-self="1" aria-label={`You${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, 'self')}>
       <PersonCircle name={v.name} color={color} size={ps} live={v.speaking && v.transmitting && !off} level={level} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
       <span className="nm">You</span>
       {sub && <span className="sub">{sub}</span>}
@@ -73,7 +74,7 @@ const Self = memo(function Self({ ps }: { ps: number }) {
   )
 })
 
-const Peer = memo(function Peer({ id, ps, leaving }: { id: string; ps: number; leaving?: boolean }) {
+const Peer = memo(function Peer({ id, ps, pos, leaving }: { id: string; ps: number; pos: Pos; leaving?: boolean }) {
   const live = useSelect(
     sessionStore,
     (s) => {
@@ -92,7 +93,7 @@ const Peer = memo(function Peer({ id, ps, leaving }: { id: string; ps: number; l
   if (!v) return null
   const sub = v.deafened ? 'Deafened' : v.muted ? 'Muted' : v.weak ? 'Weak connection' : v.away ? 'Away' : v.link === 'disconnected' || v.link === 'failed' ? 'Reconnecting' : ''
   return (
-    <button type="button" className={leaving ? 'person leaving' : 'person'} data-p={id} disabled={leaving} tabIndex={leaving ? -1 : undefined} aria-hidden={leaving || undefined} aria-label={`${v.name}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, id)}>
+    <button type="button" className={leaving ? 'person leaving' : 'person'} style={place(pos)} data-p={id} disabled={leaving} tabIndex={leaving ? -1 : undefined} aria-hidden={leaving || undefined} aria-label={`${v.name}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, id)}>
       <PersonCircle name={v.name} color={v.color} size={ps} live={v.speaking && !v.muted && !v.deafened} level={level} dim={v.away} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
       <span className="nm">{v.name}</span>
       {sub && <span className="sub">{sub}</span>}
@@ -100,42 +101,53 @@ const Peer = memo(function Peer({ id, ps, leaving }: { id: string; ps: number; l
   )
 })
 
-/** People as circles in a centred, wrapping grid. Rows are balanced: four people are 2 and 2, never 3 and 1. */
-function People() {
+const MAX_CIRCLE: Record<Layout, number> = { compact: 132, side: 150, regular: 168, wide: 168 }
+/** What the Alone block takes under the circles. */
+const ALONE_H = 116
+let resizedAt = 0
+window.addEventListener('resize', () => (resizedAt = Date.now()))
+
+/** People as circles, as big as they can be with everybody in view. The fit is computed from the box they live in. */
+function People({ alone }: { alone: boolean }) {
   const ids = useSelect(sessionStore, (s) => s.peers.map((p) => p.id), sameList)
   const present = usePresence(useMemo(() => ids.map((id) => ({ id })), [ids]), 260)
   const shownKey = present.map((p) => p.item.id).join(',')
-  const ps = usePs()
+  const lay = useLayout()
+  const area = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
-  const [cols, setCols] = useState(Math.min(3, ids.length + 1))
-  const n = ids.length + 1
+  const [box, setBox] = useState({ w: 0, h: 0 })
   const rects = useRef(new Map<string, DOMRect>())
+  const n = present.length + 1
 
   useLayoutEffect(() => {
-    const el = grid.current
-    const col = el?.parentElement
-    if (!el || !col) return
-    const calc = () => {
-      const gap = window.innerWidth >= 900 ? 40 : 32
-      const fit = Math.max(1, Math.floor((col.clientWidth + gap) / (ps + gap)))
-      const rows = Math.ceil(n / fit)
-      setCols(Math.ceil(n / rows))
+    const el = area.current
+    if (!el) return
+    const measure = () => {
+      const cs = getComputedStyle(el)
+      const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      setBox((b) => (b.w === w && b.h === h ? b : { w, h }))
     }
-    calc()
-    const ro = new ResizeObserver(calc)
-    ro.observe(col)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
     return () => ro.disconnect()
-  }, [n, ps])
+  }, [])
+
+  const fit = useMemo(() => fitPeople({ n, w: Math.max(0, box.w), h: Math.max(0, box.h - (alone ? ALONE_H : 0)), max: MAX_CIRCLE[lay] }), [n, box, alone, lay])
 
   // People arriving or leaving: the others glide to their new places, the newcomer rises into view.
   const known = useRef<Set<string> | null>(null)
+  const fitKey = fit.rows.join('.') + ':' + fit.size
   useLayoutEffect(() => {
     const el = grid.current
     if (!el) return
     const now = new Map<string, DOMRect>()
     el.querySelectorAll<HTMLElement>('.person').forEach((p) => now.set(p.dataset.p!, p.getBoundingClientRect()))
     const before = rects.current
-    if (known.current && !reducedMotion()) {
+    // A window that changes size is not a person coming or going: nothing glides then.
+    const calm = Date.now() - resizedAt > 400
+    if (known.current && calm && !reducedMotion()) {
       el.querySelectorAll<HTMLElement>('.person').forEach((p) => {
         if (p.classList.contains('leaving')) {
           // Leaving: scale down and fade, on a spring, then the list drops it.
@@ -176,42 +188,49 @@ function People() {
     }
     rects.current = now
     known.current = new Set(now.keys())
-  }, [shownKey, cols])
+  }, [shownKey, fitKey])
 
+  const pos = (i: number): Pos => ({ x: fit.items[i]?.x ?? 0, y: fit.items[i]?.y ?? 0, w: fit.cell })
   return (
-    <div ref={grid} className="people" role="group" aria-label="People in this room" style={{ '--cols': cols, '--ps': `${ps}px` } as React.CSSProperties}>
-      {present.map(({ item, leaving }) => (
-        <Peer key={item.id} id={item.id} ps={ps} leaving={leaving} />
-      ))}
-      <Self ps={ps} />
+    <div ref={area} className="people-area" data-scroll={fit.scroll || undefined}>
+      <div className="people-in">
+        <div ref={grid} className="people" role="group" aria-label="People in this room" style={{ width: fit.width, height: fit.height, '--ps': `${fit.size}px` } as React.CSSProperties}>
+          {present.map(({ item, leaving }, i) => (
+            <Peer key={item.id} id={item.id} ps={fit.size} pos={pos(i)} leaving={leaving} />
+          ))}
+          <Self ps={fit.size} pos={pos(present.length)} />
+        </div>
+        {alone && <Alone />}
+      </div>
     </div>
   )
 }
 
-/** Shown after a short beat so it never flashes while the first connections come up. */
+/** You are the only one here. The invite is the next thing to do. */
 function Alone() {
-  const name = useStore(sessionStore, (s) => s.channels.find((c) => c.id === s.channel)?.name ?? 'this channel')
+  const space = sessionStore.get().space
+  const squad = sessionStore.get().squad
+  return (
+    <div className="alone">
+      <p>Just you for now</p>
+      <button type="button" className="pill-btn" onClick={() => (squad ? tray.open('squadinvite', { space }) : tray.open('invite', { space, locked: sessionStore.get().locked }))}>
+        Invite friends
+      </button>
+    </div>
+  )
+}
+
+/** Alone shows after a short beat, so it never flashes while the first connections come up. */
+function useAlone() {
   const none = useStore(sessionStore, (s) => s.peers.length === 0)
+  const squad = useStore(sessionStore, (s) => s.squad)
   const [late, setLate] = useState(false)
   useEffect(() => {
     const t = window.setTimeout(() => setLate(true), 600)
     return () => window.clearTimeout(t)
   }, [])
-  if (!none || !late) return null
-  const space = sessionStore.get().space
-  const squad = sessionStore.get().squad
   // A squad's invite is the host's to give.
-  if (squad && squad.role !== 'host') return null
-  return (
-    <div className="alone">
-      <span>
-        <b>Just you in {name}.</b> Send the invite link to your squad.
-      </span>
-      <button type="button" className="pill-btn" onClick={() => (squad ? tray.open('squadinvite', { space }) : tray.open('invite', { space, locked: sessionStore.get().locked }))}>
-        Show QR code
-      </button>
-    </div>
-  )
+  return none && late && !(squad && squad.role !== 'host')
 }
 
 function ClubNudge() {
@@ -244,7 +263,7 @@ export function Room() {
   const view = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    document.title = `${space} · Callout`
+    document.title = `${spaceTitle(space)}, Callout`
     return () => {
       document.title = 'Callout'
     }
@@ -252,7 +271,7 @@ export function Room() {
 
   // The card you tapped travels here and becomes the header.
   useLayoutEffect(() => {
-    const t = takeTravel(sessionStore.get().space, ['home', 'header', 'flip'])
+    const t = takeTravel(sessionStore.get().space, ['home', 'invite', 'header', 'flip'])
     const root = view.current
     if (!t || !root) return
     const hdr = root.querySelector<HTMLElement>('.rcard.hdr')
@@ -276,8 +295,8 @@ export function Room() {
       m: instantly(toggleMute),
       d: instantly(toggleDeafen),
       t: focusChat,
-      c: () => document.querySelector<HTMLElement>('.dbtn[aria-label="Chat"]')?.click(),
-      s: () => tray.toggle('sounds'),
+      c: toggleChat,
+      s: toggleSounds,
       '?': () => tray.toggle('settings.keys'),
       ...Object.fromEntries(channels.slice(0, 9).map((c, i) => [String(i + 1), () => c.id !== channel && moveToChannel(c.id)])),
     },
@@ -298,33 +317,40 @@ export function Room() {
   }, [])
 
   const pills = channels.map((c) => ({ id: c.id, name: c.name, count: c.members.length, active: c.id === channel, full: c.members.length >= CHANNEL_CAPACITY }))
+  const here = channels.find((c) => c.id === channel)?.members.length ?? 1
+  const alone = useAlone()
+  const lay = useLayout()
+  const panelOpen = useStore(panelStore, (s) => s.open)
+  const ptt = useSetting('transmitMode') === 'ptt'
+
+  useEffect(() => resetChatDraft, [])
 
   return (
-    <>
-      <main ref={view} className="view pg-room" data-tray-inert aria-label="Room">
-        <div className="col">
-          <div className="hdr-slot">
-            <RoomHeader
-              space={space}
-              channels={pills.length ? pills : [{ id: 'lobby', name: 'Lobby', count: 0, active: true }]}
-              canMove={online}
-              onMove={moveToChannel}
-              onChannels={() => tray.open('channels')}
-              onNewChannel={() => tray.open('newchannel')}
-              inviteLabel={squad ? 'Squad' : undefined}
-              onInvite={() => (squad ? tray.open('squad', { space }) : tray.open('invite', { space, locked }))}
-            >
-              <VoiceLine />
-            </RoomHeader>
-          </div>
+    <main ref={view} className="pg-room room" data-tray-inert aria-label="Room" data-panel={lay === 'wide' && panelOpen ? 'open' : 'closed'}>
+      <div className="room-main">
+        <div className="hdr-slot">
+          <RoomHeader
+            space={space}
+            channels={pills.length ? pills : [{ id: 'lobby', name: 'Lobby', count: 0, active: true }]}
+            here={`${here} here`}
+            canMove={online}
+            onMove={moveToChannel}
+            onChannels={() => tray.open('channels')}
+            onNewChannel={() => tray.open('newchannel')}
+            inviteLabel={squad ? 'Squad' : undefined}
+            onInvite={() => (squad ? tray.open('squad', { space }) : tray.open('invite', { space, locked }))}
+          >
+            <VoiceLine />
+          </RoomHeader>
+        </div>
+        <div className={`stage${ptt && (lay === 'compact' || lay === 'side') ? ' has-ptt' : ''}`}>
           <MicRow />
           <ClubNudge />
-          <People />
-          <Alone />
+          <People alone={alone} />
         </div>
-      </main>
-      <Dock />
-      <ChatColumn />
-    </>
+        <Dock />
+      </div>
+      <SidePanel />
+    </main>
   )
 }

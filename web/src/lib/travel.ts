@@ -7,7 +7,7 @@ const OUT = 'cubic-bezier(.23,1,.32,1)'
 /** Where the card comes from: a Home card, or a header-shaped card (lobby, new-room tray). `flip` spins it once. */
 export interface Travel {
   space: string
-  kind: 'home' | 'header' | 'flip' | 'out'
+  kind: 'home' | 'invite' | 'header' | 'flip' | 'out'
   rect: DOMRect
   node: HTMLElement
   /** Snapshot of the page that is going away, faded out underneath. */
@@ -42,7 +42,7 @@ function clean(node: HTMLElement) {
 }
 
 /** Remember a card at the moment it is tapped. */
-export function captureCard(el: HTMLElement, space: string, kind: 'home' | 'header' | 'flip', snapshotPage = false) {
+export function captureCard(el: HTMLElement, space: string, kind: 'home' | 'invite' | 'header' | 'flip', snapshotPage = false) {
   const rect = el.getBoundingClientRect()
   const node = el.cloneNode(true) as HTMLElement
   clean(node)
@@ -119,7 +119,7 @@ export function flyIn(t: Travel, { hdr, people, dock }: InCtx): Promise<void> {
   const slot = hdr.getBoundingClientRect()
   const from = t.rect
   const fly = t.node
-  const roomLayer = t.kind !== 'home'
+  const roomLayer = t.kind === 'header' || t.kind === 'flip'
   const flip = t.kind === 'flip'
   fly.classList.remove('btn-like')
   if (roomLayer) fly.classList.remove('hdr', 'narrow')
@@ -133,6 +133,7 @@ export function flyIn(t: Travel, { hdr, people, dock }: InCtx): Promise<void> {
   }
   fly.style.setProperty('--hw', `${from.width}px`)
   fly.style.setProperty('--rw2', `${slot.width}px`)
+  fly.style.setProperty('--rh2', `${slot.height}px`)
   fly.querySelectorAll<HTMLElement>('.who').forEach((w) => (w.style.opacity = '0'))
   if (roomLayer) fly.querySelectorAll<HTMLElement>('.l-home').forEach((n) => (n.style.display = 'none'))
   shift.appendChild(fly)
@@ -144,12 +145,15 @@ export function flyIn(t: Travel, { hdr, people, dock }: InCtx): Promise<void> {
 
   const lh = fly.querySelector<HTMLElement>('.l-home')
   const lr = fly.querySelector<HTMLElement>('.l-room')
+  const r0 = parseFloat(getComputedStyle(fly).borderRadius) || 28
+  const r1 = parseFloat(getComputedStyle(hdr).borderRadius) || 28
   const q = new Spring(0, { ...RESIZE, eps: 0.0008 })
   q.on = (v) => {
     fly.style.left = `${lerp(from.left, slot.left, v)}px`
     fly.style.top = `${lerp(from.top, slot.top, v)}px`
     fly.style.width = `${lerp(from.width, slot.width, v)}px`
     fly.style.height = `${lerp(from.height, slot.height, v)}px`
+    fly.style.borderRadius = `${lerp(r0, r1, clamp(v, 0, 1))}px`
     if (roomLayer) {
       if (lh) lh.style.opacity = '0'
       if (lr) lr.style.opacity = '1'

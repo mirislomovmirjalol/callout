@@ -3,7 +3,8 @@ import { Icon, type IconName } from '@/components/Icon'
 import { keyLabel } from '@/components/Shortcuts'
 import { tray } from '@/components/tray/tray-store'
 import { usePtt } from '@/hooks/use-ptt'
-import { toggleChat } from '@/components/ChatColumn'
+import { panelStore, toggleChat, toggleSounds } from '@/lib/panel'
+import { useLayout } from '@/lib/layout'
 import { useUnread } from '@/lib/chat'
 import { captureLeave } from '@/lib/travel'
 import { pttStore } from '@/lib/ptt'
@@ -63,7 +64,7 @@ function DockButton({ icon, label, hotkey, pressed, off, leave, live, count, onC
 }
 
 /** Hold-to-talk status; on touch screens it is also the button. */
-function TalkChip({ mode, transmitting, muted }: { mode: TransmitMode; transmitting: boolean; muted: boolean }) {
+function TalkChip({ mode, transmitting, muted, float }: { mode: TransmitMode; transmitting: boolean; muted: boolean; float?: boolean }) {
   const ptt = usePtt()
   if (mode !== 'ptt') return null
   const hold = (down: boolean) => {
@@ -82,7 +83,7 @@ function TalkChip({ mode, transmitting, muted }: { mode: TransmitMode; transmitt
       }}
       onPointerUp={() => hold(false)}
       onPointerCancel={() => hold(false)}
-      className={cn('ptt-chip', transmitting && !muted && 'on')}
+      className={cn('ptt-chip', float ? 'float' : 'indock', transmitting && !muted && 'on')}
     >
       {muted ? 'Muted' : transmitting ? 'Talking' : <>Hold <kbd>{key}</kbd></>}
     </button>
@@ -99,14 +100,18 @@ export function leaveToHome() {
 
 export function Dock(): ReactNode {
   useRenderProbe('Dock')
+  const lay = useLayout()
+  const panel = useStore(panelStore, (s) => (lay === 'wide' && s.open ? s.tab : null))
   const muted = useStore(sessionStore, (s) => s.muted)
   const deafened = useStore(sessionStore, (s) => s.deafened)
   const transmitting = useStore(sessionStore, (s) => s.transmitting)
   const unread = useUnread()
   const mode = useSetting('transmitMode')
   const micOff = muted || deafened
+  const chip = <TalkChip mode={mode} transmitting={transmitting} muted={micOff} float={lay === 'compact' || lay === 'side'} />
   return (
-    <div className="dockwrap">
+    <div className="dockwrap" data-ptt={mode === 'ptt' || undefined}>
+      {(lay === 'compact' || lay === 'side') && chip}
       <div className="dock" role="toolbar" aria-label="Room controls">
         <DockButton
           icon={micOff ? 'micoff' : 'mic'}
@@ -120,14 +125,21 @@ export function Dock(): ReactNode {
             toggleMute()
           }}
         />
-        <DockButton icon={deafened ? 'headphonesoff' : 'headphones'} label={deafened ? 'Undeafen' : 'Deafen'} hotkey="D" pressed={deafened} off={deafened} onClick={() => {
+        <DockButton
+          icon={deafened ? 'headphonesoff' : 'headphones'}
+          label={deafened ? 'Undeafen' : 'Deafen'}
+          hotkey="D"
+          pressed={deafened}
+          off={deafened}
+          onClick={() => {
             tap()
             toggleDeafen()
           }}
         />
-        <TalkChip mode={mode} transmitting={transmitting} muted={micOff} />
-        <DockButton icon="sound" label="Soundboard" hotkey="S" onClick={() => tray.toggle('sounds')} />
-        <DockButton icon="chat" label="Chat" hotkey="C" count={unread} onClick={toggleChat} />
+        {lay !== 'compact' && lay !== 'side' && chip}
+        <DockButton icon="sound" label="Sounds" hotkey="S" pressed={lay === 'wide' ? panel === 'sounds' : undefined} onClick={toggleSounds} />
+        <DockButton icon="chat" label="Chat" hotkey="C" pressed={lay === 'wide' ? panel === 'chat' : undefined} count={unread} onClick={toggleChat} />
+        <DockButton icon="sliders" label="Settings" onClick={() => tray.toggle('settings')} />
         <DockButton icon="leave" label="Leave" leave onClick={leaveToHome} />
       </div>
     </div>

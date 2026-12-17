@@ -78,6 +78,8 @@ interface HeaderProps extends CardProps {
   inviteLabel?: string
   /** The live voice line (canvas) or any decoration that belongs at the bottom of the card. */
   children?: ReactNode
+  /** One channel: the sub line, such as "3 here". It opens Channels. */
+  here?: string
   /** Subtitle under the name when there are no channels (the lobby). */
   sub?: string
   /** Narrow preview in a tray. */
@@ -88,7 +90,7 @@ interface HeaderProps extends CardProps {
 
 /** The room's header card: glyph, name, channel pills (the narrow form is one pill that opens the list), invite. */
 export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomHeader(
-  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, inviteLabel, children, sub, preview, look, className, style },
+  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, inviteLabel, children, sub, here, preview, look, className, style },
   ref,
 ) {
   const { l, style: s } = useLook(space, look)
@@ -107,34 +109,33 @@ export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomH
           <Glyph name={l.glyph} size={28} />
         </span>
         <h1 className="rn">{spaceTitle(space)}</h1>
-        {channels && channels.length > 0 ? (
-          <>
-            <button type="button" className="chan" aria-haspopup="dialog" aria-label={`Channel ${active?.name ?? ''}, change`} onClick={onChannels}>
-              <span className="lab">{active?.name}</span>
-              <Icon name="chevd" size={16} stroke={2} />
-            </button>
-            <div className="chans" role="group" aria-label="Channels">
-              {channels.map((c, i) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={c.active ? 'on' : undefined}
-                  aria-pressed={c.active}
-                  aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
-                  disabled={!canMove || (c.full && !c.active)}
-                  onClick={() => onMove?.(c.id)}
-                >
-                  {c.name}
-                  {c.count > 0 && <i className="num">{c.count}</i>}
-                </button>
-              ))}
-              {onNewChannel && (
-                <button type="button" className="add" aria-label="New channel" disabled={!canMove} onClick={onNewChannel}>
-                  <Icon name="plus" size={16} stroke={2} />
-                </button>
-              )}
-            </div>
-          </>
+        {channels && channels.length > 1 ? (
+          <div className="chans" role="group" aria-label="Channels">
+            {channels.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                className={c.active ? 'on' : undefined}
+                aria-pressed={c.active}
+                aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
+                disabled={!canMove || (c.full && !c.active)}
+                onClick={() => onMove?.(c.id)}
+              >
+                {c.name}
+                {c.count > 0 && <i className="num">{c.count}</i>}
+              </button>
+            ))}
+            {onNewChannel && (
+              <button type="button" className="add" aria-label="New channel" disabled={!canMove} onClick={onNewChannel}>
+                <Icon name="plus" size={16} stroke={2} />
+              </button>
+            )}
+          </div>
+        ) : channels && channels.length === 1 ? (
+          <button type="button" className="chan" aria-haspopup="dialog" aria-label={`${here ?? ''} here. Channels`} onClick={onChannels}>
+            <span className="lab">{here ?? active?.name}</span>
+            <Icon name="chevd" size={16} stroke={2} />
+          </button>
         ) : (
           sub && <span className="rsub">{sub}</span>
         )}

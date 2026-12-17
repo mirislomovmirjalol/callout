@@ -1,13 +1,11 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Notices, Reconnecting } from '@/components/Notices'
-import { Rail } from '@/components/Rail'
 import { TrayHost, loadSteps } from '@/components/tray/TrayHost'
 import { Home } from '@/pages/Home'
 import { loadAccount } from '@/lib/account'
 import { leaveSession, preloadRoom } from '@/lib/join'
 import { useRoute } from '@/lib/router'
 import { sessionStore } from '@/lib/session-state'
-import { registerStage } from '@/lib/stage'
 import { useStore } from '@/lib/store'
 import { peekTravel } from '@/lib/travel'
 
@@ -23,7 +21,6 @@ export default function App() {
   const sessionSpace = useStore(sessionStore, (s) => s.space)
   const error = useStore(sessionStore, (s) => s.lobbyError)
   const reconnecting = useStore(sessionStore, (s) => s.socket === 'reconnecting' && s.phase === 'room')
-  const shift = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     void loadAccount()
@@ -32,10 +29,6 @@ export default function App() {
     const warm = () => void loadSteps()
     if (idle) idle(warm, { timeout: 4000 })
     else window.setTimeout(warm, 1500)
-  }, [])
-  useEffect(() => {
-    registerStage(shift.current)
-    return () => registerStage(null)
   }, [])
 
   // Navigating elsewhere (back button, link) ends the call.
@@ -56,8 +49,7 @@ export default function App() {
 
   return (
     <div id="app">
-      <Rail />
-      <div id="shift" ref={shift}>
+      <div id="shift">
         <Suspense fallback={stayHome || (travel?.kind === 'home' && route.page === 'room') ? <Home /> : null}>{page}</Suspense>
         <TrayHost />
       </div>
