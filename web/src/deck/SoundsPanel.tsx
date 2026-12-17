@@ -1,4 +1,4 @@
-// Sounds tab: tap a tile and the clip plays in the room, from the PC.
+// Sounds sheet: tap a tile and the clip plays in the room, from the PC.
 import { useRef, type CSSProperties } from 'react'
 import { command, deck } from './client'
 import { Filled } from './icons'
@@ -49,16 +49,10 @@ export function SoundsPanel() {
   const sounds = useStore(deck, (s) => s.state?.sounds) ?? NONE
   return (
     <>
-      <h1 className="h1">Sounds</h1>
-      <div className="scroll">
-        <div className="tiles">
-          {sounds.map((s, i) => (
-            <Tile key={s.id} id={s.id} label={s.label} i={i} tone={s.color} />
-          ))}
-        </div>
-        <p className="note" style={{ marginTop: 16, padding: '0 4px' }}>
-          Plays for everyone in your room. Anyone can mute your sounds for themselves.
-        </p>
+      <div className="tiles">
+        {sounds.map((s, i) => (
+          <Tile key={s.id} id={s.id} label={s.label} i={i} tone={s.color} />
+        ))}
       </div>
     </>
   )
