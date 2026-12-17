@@ -1,11 +1,25 @@
 // "How I died", full screen, once, half speed: the death clip when it arrives in time, else the map replay. A tap anywhere closes it.
+// Replay by hand (solo, no CS2): `askReplay()` shows the last seconds the same way.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clips, deck } from './client'
+import { clips, command, deck } from './client'
 import { buildDeathClip, hasLive, startDeathBuffer } from './death-buffer'
 import { gameOf } from './game-core'
 import { SquadMap } from './SquadMap'
 import type { SquadMember } from '@/lib/game-types'
-import { useStore } from '@/lib/store'
+import { createStore, useStore } from '@/lib/store'
+import { count } from '@/lib/count'
+import { t } from '@/lib/i18n'
+import { ShareClip } from './ShareClip'
+
+/** Bumped by the Replay button. */
+const asked = createStore<{ at: number }>({ at: 0 })
+
+/** The last seconds, now: cut here from the live video when it streams to this phone, else sent by the PC. */
+export function askReplay() {
+  asked.set({ at: Date.now() })
+  // The PC also keeps the full-quality clip in Moments; a phone without the live video gets the small one from it.
+  command({ action: 'replay' })
+}
 
 /** Without a path to replay, how long the death video may take to arrive before nothing is shown. */
 export const CLIP_WAIT_MS = 15_000
@@ -17,6 +31,8 @@ interface View {
   squad: SquadMember[]
   mode: 'wait' | 'clip' | 'map'
   url?: string
+  /** Asked for with the Replay button: a "getting it" line shows while waiting. */
+  manual?: boolean
 }
 
 /** The longest the overlay stays: an 8 s clip at half speed, and a little more. */
@@ -41,12 +57,27 @@ export function DeathReplay() {
   const ownUrl = useRef<string | null>(null)
   useEffect(() => startDeathBuffer(), [])
 
+  const askedAt = useStore(asked, (s) => s.at)
+  useEffect(() => {
+    if (!askedAt) return
+    const at = askedAt
+    setView({ at, round: game?.me.round ?? -1, map: game?.me.map ?? '', squad: [], mode: 'wait', manual: true })
+    if (hasLive()) {
+      void buildDeathClip(true).then((url) => {
+        if (!url) return
+        if (ownUrl.current) URL.revokeObjectURL(ownUrl.current)
+        ownUrl.current = url
+        setView((v) => (v && v.at === at && v.mode !== 'clip' ? { ...v, mode: 'clip', url } : v))
+      })
+    }
+  }, [askedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Alive to dead: start. Alive again or a new round: stop.
   useEffect(() => {
     const was = prev.current
     prev.current = alive
     if (alive === undefined) return
-    if (alive) setView(null)
+    if (alive) setView((v) => (v?.manual ? v : null))
     // Only with something to show: my own path in the last few seconds (else the map replay would be an empty black screen).
     else if (was === true && on && game && game.ago <= 10 && (rec || hasPath(game.squad))) {
       // The map replay starts at once; the video takes the screen if it arrives while this is open.
@@ -63,7 +94,7 @@ export function DeathReplay() {
       }
     }
   }, [alive]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setView((v) => (v && round !== undefined && round !== v.round ? null : v)), [round])
+  useEffect(() => setView((v) => (v && !v.manual && round !== undefined && round !== v.round ? null : v)), [round])
   useEffect(() => {
     if (!on) setView(null)
   }, [on])
@@ -82,6 +113,9 @@ export function DeathReplay() {
   }, [view?.mode, view?.at]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = useCallback(() => setView(null), [])
+  useEffect(() => {
+    if (view?.mode === 'clip') count('replay')
+  }, [view?.mode])
   // Never stuck: whatever happens (a video that will not play, a replay with nothing in it), it goes away.
   useEffect(() => {
     if (!view) return
@@ -113,10 +147,17 @@ export function DeathReplay() {
   }, [view])
   const shown = view ?? exit
   if (!shown) return null
+  if (shown.mode === 'wait' && shown.manual) {
+    return (
+      <div className={`dr dr-wait${view ? '' : ' out'}`} role="status" onClick={close}>
+        <span className="dr-load">{t('Getting the last seconds…')}</span>
+      </div>
+    )
+  }
   // While waiting with nothing to show, show nothing: never a black screen.
   if (shown.mode === 'wait' || (shown.mode === 'map' && !hasPath(shown.squad))) return null
   return (
-    <div className={`dr${view ? '' : ' out'}`} role="dialog" aria-label="How you died" onClick={close}>
+    <div className={`dr${view ? '' : ' out'}`} role="dialog" aria-label={shown.manual ? t('Replay') : t('How you died')} onClick={close}>
       {shown.mode === 'clip' && (
         <video
           src={shown.url}
@@ -135,10 +176,11 @@ export function DeathReplay() {
           <SquadMap map={shown.map} squad={shown.squad} meAlive={false} replay={{ speed: 0.5, onDone: close }} />
         </div>
       )}
-      <button type="button" className="dr-x" aria-label="Skip" onClick={(e) => { e.stopPropagation(); close() }}>
-        Skip
+      <button type="button" className="dr-x" aria-label={t('Skip')} onClick={(e) => { e.stopPropagation(); close() }}>
+        {t('Skip')}
       </button>
-      <span className="dr-skip">Tap anywhere to skip</span>
+      {shown.mode === 'clip' && shown.url && <ShareClip url={shown.url} className="dr-share" title={shown.manual ? t('Replay') : t('How I died')} />}
+      <span className="dr-skip">{t('Tap anywhere to skip')}</span>
     </div>
   )
 }

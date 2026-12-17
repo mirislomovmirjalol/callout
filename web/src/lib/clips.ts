@@ -3,8 +3,9 @@ import { MAX_BYTES, MAX_CLIPS, pruneIds } from './clips-core'
 import { currentMatchId, onMatchStart } from './match'
 import { staleIds } from './moments-core'
 import { createStore } from './store'
+import type { LineupNade } from './deck-protocol'
 
-export type ClipKind = 'death' | 'moment' | 'manual'
+export type ClipKind = 'death' | 'moment' | 'manual' | 'lineup'
 export interface Clip {
   id: string
   kind: ClipKind
@@ -24,6 +25,9 @@ export interface Clip {
   parent?: string
   /** Whose screen this is: the teammate's name ('' or absent = mine). */
   owner?: string
+  /** Lineups: the grenade thrown and my side then (shown in freeze time for this map and side). */
+  nade?: LineupNade
+  side?: 'CT' | 'T'
 }
 
 /** Saved clips, newest first. Filled by `listClips()`, kept current by `saveClip` and `deleteClip`. */
@@ -79,7 +83,8 @@ export async function saveClip(input: Omit<Clip, 'id'> & { id?: string }): Promi
   const match = input.match ?? (currentMatchId() || undefined)
   const clip: Clip = { ...input, id: input.id ?? crypto.randomUUID(), ...(match ? { match } : {}) }
   const next = [clip, ...clipsStore.get().clips.filter((c) => c.id !== clip.id)].sort((a, b) => b.at - a.at)
-  const drop = new Set(pruneIds(next.map((c) => ({ id: c.id, size: c.blob.size, saved: c.saved })), MAX_CLIPS, MAX_BYTES))
+  // Lineups are a library of their own: they do not push match clips out (and are kept by themselves).
+  const drop = new Set(pruneIds(next.filter((c) => c.kind !== 'lineup').map((c) => ({ id: c.id, size: c.blob.size, saved: c.saved })), MAX_CLIPS, MAX_BYTES))
   clipsStore.set({ clips: next.filter((c) => !drop.has(c.id)), loaded: true })
   try {
     const db = await open()

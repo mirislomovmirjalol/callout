@@ -76,6 +76,8 @@ export interface DeckState {
   rec?: boolean
   /** Moments setting on the PC: show my death on the phone (absent = on). */
   deathReplay?: boolean
+  /** Solo mode (lib/solo.ts): no call, no room. The phone shows only the game side. */
+  solo?: boolean
 }
 
 /**
@@ -98,8 +100,12 @@ export interface DeckClipInfo {
   match: string
   parent?: string
   owner?: string
+  /** Lineups: the grenade thrown and my side then. */
+  nade?: LineupNade
+  side?: 'CT' | 'T'
 }
-export type DeckClipKind = 'death' | 'moment' | 'manual'
+export type DeckClipKind = 'death' | 'moment' | 'manual' | 'lineup'
+export type LineupNade = 'smoke' | 'flash' | 'molotov' | 'he' | 'decoy'
 export interface DeckClipMessage {
   t: 'deck_clip'
   id: string
@@ -133,6 +139,10 @@ export type DeckCommand =
   | { action: 'sound'; args: { sound: string } }
   | { action: 'chat'; args: { text: string } }
   | { action: 'clip' }
+  /** Solo replay: the last seconds, now, as a death clip (the phone has no live video to cut it from). */
+  | { action: 'replay' }
+  /** Save the throw I just made as a lineup (the last seconds, kept). */
+  | { action: 'lineup' }
   | { action: 'clips_list' }
   /** The direct video link (deck-rtc.ts): ask for an offer, or answer one. */
   | { action: 'rtc'; args: { want: true } | { sdp: string } }

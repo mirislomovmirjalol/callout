@@ -1,7 +1,7 @@
 // The deck's own copy of the last ~10 s of the PC's small video stream (lib/live-video-core.ts), so a death clip is
 // ready the moment it is needed: no transfer, the phone muxes it to MP4 itself. The stream comes over a direct WebRTC
 // DataChannel from the PC tab (signalled through the deck relay), or over a BroadcastChannel in a deck tab of the same
-// browser. It only flows while this page is visible, Record is on and the game is live.
+// browser. It only flows while this page is visible, Record is on and the game is live (or CS2 is not connected).
 import { DECK_TAB_PATH } from '@/lib/deck-local-core'
 import {
   LIVE_CHANNEL,
@@ -76,11 +76,13 @@ export const AROUND = { before: 5, after: 2 }
  * The death clip from the phone's own buffer: 5 s before the moment I died and 2 s after, cut on the exact time the
  * PC sent. Without that time (an older PC), the last 8 s. A Blob URL, or null.
  */
-export async function buildDeathClip(): Promise<string | null> {
+export async function buildDeathClip(manual = false): Promise<string | null> {
   if (!hasLive()) return null
   const mod = loadMuxer()
+  // Replay by hand: the last seconds up to now, no death mark.
+  if (manual) mark = null
   // The mark usually comes before the deck state that says I am dead; wait a little for it.
-  for (let i = 0; i < 15 && !(mark && Date.now() - mark.got < 10_000); i++) await sleep(100)
+  for (let i = 0; i < 15 && !manual && !(mark && Date.now() - mark.got < 10_000); i++) await sleep(100)
   let v: Held[]
   if (mark && Date.now() - mark.got < 10_000) {
     const end = mark.ts + AROUND.after * 1_000_000
@@ -95,7 +97,7 @@ export async function buildDeathClip(): Promise<string | null> {
     v = pieces.slice(start, stop < 0 ? pieces.length : stop)
     if (!v.length || !v[0].key) return null
   } else {
-    await sleep(PHONE_CLIP.afterMs)
+    if (!manual) await sleep(PHONE_CLIP.afterMs)
     const range = clipRange(pieces, PHONE_CLIP.seconds)
     if (!range) return null
     v = pieces.slice(range.start, range.end)
@@ -127,10 +129,10 @@ let started = false
 let localCh: BroadcastChannel | null = null
 const localDeckId = `v${Math.random().toString(36).slice(2, 10)}`
 
-/** Watching: the page is on screen, the PC records, and the game is live. */
+/** Watching: the page is on screen and the PC records. The PC decides whether the game is worth streaming. */
 function wantLive(): boolean {
   const d = deck.get()
-  return document.visibilityState === 'visible' && d.link === 'open' && !!d.state?.rec && !!d.state?.game
+  return document.visibilityState === 'visible' && d.link === 'open' && !!d.state?.rec
 }
 
 function onData(e: MessageEvent) {
@@ -269,7 +271,7 @@ export function startDeathBuffer() {
   let sig = ''
   deck.subscribe(() => {
     const d = deck.get()
-    const s = `${d.link}|${!!d.state?.rec}|${!!d.state?.game}`
+    const s = `${d.link}|${!!d.state?.rec}`
     if (s === sig) return
     sig = s
     if (d.link !== 'open' && !local) closePc()

@@ -1,5 +1,7 @@
 // The call code (audio engine, peers, noise suppression) is a separate chunk. It loads when the page is idle,
 // so that a click on "Start a squad" can call joinSpace in the same tick: the audio context needs that click.
+import { isSoloSpace } from './solo-core'
+
 type Session = typeof import('./session')
 
 let session: Session | null = null
@@ -23,10 +25,15 @@ export function preloadRoom() {
   else setTimeout(run, 800)
 }
 
-/** Call this directly from a click or key press. */
-export function startJoin(space: string, name: string, password = '') {
-  if (session) void session.joinSpace(space, name, password)
-  else void loadSession().then((m) => m.joinSpace(space, name, password))
+/** Call this directly from a click or key press. A solo session gives way to a real room. */
+export function startJoin(space: string, name: string, password = '', solo = false) {
+  const go = (m: Session) => {
+    const s = m.sessionStore.get()
+    if (!solo && s.phase !== 'lobby' && isSoloSpace(s.space) && s.space !== space) m.leaveRoom()
+    void m.joinSpace(space, name, password, undefined, solo)
+  }
+  if (session) go(session)
+  else void loadSession().then(go)
 }
 
 export function leaveSession() {

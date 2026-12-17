@@ -4,6 +4,7 @@ import { keepClips } from '@/lib/clip-send-core'
 import { CLIP_LIST_ID, type DeckState, type DeckCommand, type DeckClipKind, type DeckClipMessage, type DeckClipInfo } from '@/lib/deck-protocol'
 import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
+import { count } from '@/lib/count'
 import { handleTac, tacConnected } from '@/lib/tactics'
 import { DECK_TAB_PATH } from '@/lib/deck-local-core'
 import { localTransport, wsTransport, type Transport } from './transport'
@@ -310,6 +311,7 @@ function onMessage(raw: string, sock: Transport) {
       if (route && typeof m.token === 'string') {
         // Paired: keep the token, drop the used code from memory and from the address bar.
         saveToken(route.space, m.token)
+        count('scanned')
         route = { space: route.space, token: m.token }
         history.replaceState(null, '', `/d/${route.space}`)
       }

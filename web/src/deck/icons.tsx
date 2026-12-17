@@ -7,6 +7,8 @@ const OUTLINE: Record<string, ReactNode> = {
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   x: <path d="M7 7l10 10M17 7L7 17" />,
   send: <path d="M12 19V5.5M6 11.5l6-6 6 6" />,
+  share: <path d="M12 3v11.5M7.5 7.5L12 3l4.5 4.5M5.5 11.5v7A2.5 2.5 0 0 0 8 21h8a2.5 2.5 0 0 0 2.5-2.5v-7" />,
+  replay: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 3.8v4.5H9M10.5 9.3v5.4l4.3-2.7z" />,
   mic: (
     <>
       <rect x="9" y="3" width="6" height="11" rx="3" />

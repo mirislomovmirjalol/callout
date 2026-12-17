@@ -1,18 +1,21 @@
-// Game tab: game data only. The bomb, the squad map, how I died, me, the squad's money, my match numbers and the Clip button.
+// Game tab: game data only. The clock and bomb, how I died, me, the squad's money, my match numbers, Clip and Save lineup.
+// The squad map lives in Plans: CS2 sends positions only to spectators, so it was empty in real matches.
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { DeckGameState } from '@/lib/game-types'
 import { ClipCard } from './ClipCard'
 import { MomentsEntry } from './MomentsPanel'
 import { command, deck } from './client'
-import { Filled } from './icons'
+import { Filled, Icon } from './icons'
 import { bombView, buyCall, clockOffset, gameOf, grenadeList, gunName, historyCells, lossBonus, lossStreak, nadeChips, nextRound, type NadeChip, type RoundReason } from './game-core'
 import { mmss } from '@/lib/nades-core'
-import { SquadMap } from './SquadMap'
+import { askReplay } from './DeathReplay'
+import { Lineups } from './Lineups'
+import { num, t } from '@/lib/i18n'
 import { colorOf, tick } from './util'
 import { useStore } from '@/lib/store'
 import { liveLink } from './death-buffer'
 
-const money = (n: number) => `$${n.toLocaleString('en-US')}`
+const money = (n: number) => `$${num(n)}`
 
 function Bomb({ bomb: pcBomb, offset }: { bomb: NonNullable<DeckGameState['bomb']>; offset: number }) {
   // The PC's clock is not the phone's: shift the plant and the blast by the measured difference.
@@ -36,10 +39,10 @@ function Bomb({ bomb: pcBomb, offset }: { bomb: NonNullable<DeckGameState['bomb'
   if ((bomb.state !== 'planted' && over) || now > bomb.blowsAt + 5000) return null
   const urgent = v.state === 'planted' && v.left <= 10
   return (
-    <div className={`g-bomb ${v.state}${urgent ? ' urgent' : ''}`} role="timer" aria-label="Bomb">
+    <div className={`g-bomb ${v.state}${urgent ? ' urgent' : ''}`} role="timer" aria-label={t('Bomb')}>
       <div className="bt">
-        <b className="num">{v.state === 'defused' ? 'Defused' : v.state === 'exploded' ? 'Exploded' : v.left.toFixed(v.left < 10 ? 1 : 0)}</b>
-        {v.state === 'planted' && <small>{v.hint || 'Bomb planted'}</small>}
+        <b className="num">{v.state === 'defused' ? t('Defused') : v.state === 'exploded' ? t('Exploded') : v.left.toFixed(v.left < 10 ? 1 : 0)}</b>
+        {v.state === 'planted' && <small>{v.hint ? t(v.hint) : t('Bomb planted')}</small>}
       </div>
       {v.state === 'planted' && (
         <div className="bbar" aria-hidden="true">
@@ -68,28 +71,28 @@ function Me({ game }: { game: DeckGameState }) {
   const hp = me.alive ? me.health : 0
   const nades = grenadeList(me.grenades)
   return (
-    <section className={`g-card g-me${me.alive ? '' : ' dead'}`} aria-label="Me">
+    <section className={`g-card g-me${me.alive ? '' : ' dead'}`} aria-label={t('Me')}>
       <div className="hp">
         <b className="num">{hp}</b>
-        <small>{me.alive ? 'HP' : 'Dead'}</small>
+        <small>{me.alive ? 'HP' : t('Dead')}</small>
         <span className="hpbar" aria-hidden="true">
           <i style={{ transform: `scaleX(${hp / 100})` }} />
         </span>
       </div>
       <div className="mr">
       <div className="mi">
-        <span className="chip2" title="Armor">
+        <span className="chip2" title={t('Armor')}>
           <Shield />
           {me.armor}
         </span>
-        <span className={`chip2${me.helmet ? '' : ' off'}`} title="Helmet">
+        <span className={`chip2${me.helmet ? '' : ' off'}`} title={t('Helmet')}>
           <Helmet />
-          {me.helmet ? 'Helmet' : 'No helmet'}
+          {me.helmet ? t('Helmet') : t('No helmet')}
         </span>
-        {me.team === 'CT' && <span className={`chip2${me.defuseKit ? '' : ' off'}`}>{me.defuseKit ? 'Kit' : 'No kit'}</span>}
+        {me.team === 'CT' && <span className={`chip2${me.defuseKit ? '' : ' off'}`}>{me.defuseKit ? t('Kit') : t('No kit')}</span>}
       </div>
       <div className="wp">
-        <b>{gunName(me.weapon) || 'No weapon'}</b>
+        <b>{gunName(me.weapon) || t('No weapon')}</b>
         {me.weapon && me.weapon !== 'knife' && (
           <span className="num">
             {me.ammo}
@@ -99,7 +102,7 @@ function Me({ game }: { game: DeckGameState }) {
       </div>
       </div>
       <div className="gr">
-        {nades.length === 0 ? <small>No grenades</small> : nades.map((g) => <span key={g.name} className="chip2">{g.name}{g.n > 1 ? ` x${g.n}` : ''}</span>)}
+        {nades.length === 0 ? <small>{t('No grenades')}</small> : nades.map((g) => <span key={g.name} className="chip2">{g.name}{g.n > 1 ? ` x${g.n}` : ''}</span>)}
       </div>
     </section>
   )
@@ -108,35 +111,35 @@ function Me({ game }: { game: DeckGameState }) {
 function Money({ game }: { game: DeckGameState }) {
   const me = game.me
   // The squad list has me with the PC's numbers; if it does not, add me.
-  const rows = game.squad.some((m) => m.me) ? game.squad : [{ id: 'me', name: 'You', color: 0, me: true, alive: me.alive, money: me.money, primary: me.primary, health: me.health }, ...game.squad]
+  const rows = game.squad.some((m) => m.me) ? game.squad : [{ id: 'me', name: t('You'), color: 0, me: true, alive: me.alive, money: me.money, primary: me.primary, health: me.health }, ...game.squad]
   const moneys = rows.map((m) => (m.me ? me.money : m.money))
   const total = moneys.reduce((a, b) => a + b, 0)
   const call = buyCall(moneys, lossBonus(lossStreak(me.wins, me.team)))
   const next = nextRound(me)
   return (
-    <section className="g-card g-money" aria-label="Squad money">
+    <section className="g-card g-money" aria-label={t('Squad money')}>
       <header>
-        <span>Squad money</span>
+        <span>{t('Squad money')}</span>
         <b className="num">{money(total)}</b>
-        <span className={`call ${call === 'Full buy' ? 'full' : call === 'Force' ? 'force' : 'eco'}`}>{call}</span>
+        <span className={`call ${call === 'Full buy' ? 'full' : call === 'Force' ? 'force' : 'eco'}`}>{t(call)}</span>
       </header>
       <ul>
         {rows.map((m) => (
           <li key={m.id} className={m.alive ? '' : 'dead'}>
             <i style={{ background: colorOf(m.color) }} />
-            <span className="nm">{m.me ? 'You' : m.name}</span>
+            <span className="nm">{m.me ? t('You') : m.name}</span>
             <small>{gunName(m.primary)}</small>
             <b className="num">{money(m.me ? me.money : m.money)}</b>
           </li>
         ))}
       </ul>
       <footer>
-        <span>Next round at least</span>
+        <span>{t('Next round at least')}</span>
         <span>
-          Win <b className="num">{money(next.win)}</b>
+          {t('Win')} <b className="num">{money(next.win)}</b>
         </span>
         <span>
-          Lose <b className="num">{money(next.lose)}</b>
+          {t('Lose')} <b className="num">{money(next.lose)}</b>
         </span>
       </footer>
     </section>
@@ -145,9 +148,9 @@ function Money({ game }: { game: DeckGameState }) {
 
 function Stats({ game }: { game: DeckGameState }) {
   const me = game.me
-  const cells: [string, number][] = [['Kills', me.kills], ['Assists', me.assists], ['Deaths', me.deaths], ['Damage', me.roundDamage], ['MVPs', me.mvps]]
+  const cells: [string, number][] = [[t('Kills'), me.kills], [t('Assists'), me.assists], [t('Deaths'), me.deaths], [t('Damage'), me.roundDamage], ['MVP', me.mvps]]
   return (
-    <section className="g-stats" aria-label="Me this match">
+    <section className="g-stats" aria-label={t('Me this match')}>
       {cells.map(([k, v]) => (
         <div key={k}>
           <b className="num">{v}</b>
@@ -183,15 +186,15 @@ const Reason = ({ r }: { r: RoundReason }) => (
   </svg>
 )
 
-const REASON_NAME: Record<RoundReason, string> = { elim: 'Elimination', bomb: 'Bomb exploded', defuse: 'Defused', time: 'Time ran out', other: 'Round' }
+const REASON_NAME: Record<RoundReason, string> = { elim: t('Elimination'), bomb: t('Bomb exploded'), defuse: t('Defused'), time: t('Time ran out'), other: t('Round') }
 
 function History({ game }: { game: DeckGameState }) {
   const cells = historyCells(game.me.history, game.me.team)
   if (cells.length === 0) return null
   return (
-    <ol className="g-hist" aria-label="Last rounds">
+    <ol className="g-hist" aria-label={t('Last rounds')}>
       {cells.map((c, i) => (
-        <li key={i} className={`${c.side === 'CT' ? 'ct' : 't'}${c.mine ? ' mine' : ''}`} title={`${c.side} won: ${REASON_NAME[c.reason]}`}>
+        <li key={i} className={`${c.side === 'CT' ? 'ct' : 't'}${c.mine ? ' mine' : ''}`} title={`${c.side}: ${REASON_NAME[c.reason]}`}>
           {c.reason !== 'other' && <Reason r={c.reason} />}
         </li>
       ))}
@@ -207,18 +210,18 @@ const NadeIcon = ({ kind }: { kind: NadeChip['kind'] }) => (
     {kind === 'he' && <path d="M12 7.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM13 3.5h4.5L19 5l-1.4 1.4L16 5h-3z" />}
   </svg>
 )
-const NADE_NAME = { smoke: 'Smoke', molotov: 'Fire', flash: 'Flash', he: 'HE' }
+const NADE_NAME = { smoke: t('Smoke'), molotov: t('Fire'), flash: t('Flash'), he: 'HE' }
 
 function Nades({ chips }: { chips: NadeChip[] }) {
   if (chips.length === 0) return null
   return (
-    <ul className="g-nades" aria-label="Grenades in the air and on the ground">
+    <ul className="g-nades" aria-label={t('Grenades in the air and on the ground')}>
       {chips.map((c) => (
         <li key={c.id} className={`${c.phase}${c.phase === 'fading' ? ` warn-${c.kind === 'molotov' ? 'fire' : 'smoke'}` : ''}`} style={{ ['--c' as string]: colorOf(c.color) } as React.CSSProperties}>
           <i aria-hidden="true" />
           <NadeIcon kind={c.kind} />
           <b className="num">{Math.max(1, Math.ceil(c.left))}</b>
-          <span className="sr">{NADE_NAME[c.kind]}{c.me ? ', mine' : ''}</span>
+          <span className="sr">{NADE_NAME[c.kind]}{c.me ? `, ${t('mine')}` : ''}</span>
         </li>
       ))}
     </ul>
@@ -234,26 +237,26 @@ function Top({ game, now, offset }: { game: DeckGameState; now: number; offset: 
   let sub = ''
   if (clock) {
     if (clock.phase === 'freeze') {
-      sub = 'Freeze'
+      sub = t('Freeze')
       text = clock.endsAt !== null ? mmss(clock.endsAt + offset - now) : ''
     } else if (clock.phase === 'live') {
       if (planted) {
-        text = 'Planted'
+        text = t('Planted')
       } else if (clock.endsAt !== null) {
         text = mmss(clock.endsAt + offset - now)
-        sub = clock.endsAt + offset - now <= 10_000 ? 'Round ends' : 'Round'
+        sub = clock.endsAt + offset - now <= 10_000 ? t('Round ends') : t('Round')
       }
     } else if (clock.phase === 'over') {
-      text = 'Over'
+      text = t('Over')
     }
   }
   return (
     <div className="g-top">
-      <div className="g-clock" role="timer" aria-label="Round clock">
+      <div className="g-clock" role="timer" aria-label={t('Round clock')}>
         <b className="num">{text || sub}</b>
         {text && sub && <small>{sub}</small>}
       </div>
-      <div className="g-score" aria-label="Score">
+      <div className="g-score" aria-label={t('Score')}>
         <b className={`num ct${me.team === 'CT' ? ' mine' : ''}`}>{me.ct}</b>
         <span>CT</span>
         <u aria-hidden="true">-</u>
@@ -269,7 +272,7 @@ function Top({ game, now, offset }: { game: DeckGameState; now: number; offset: 
 /** A small dot while the PC streams its video straight to this phone (the death clip is then instant). */
 function LiveDot() {
   const up = useStore(liveLink, (s) => s.up)
-  return up ? <i className="g-live" role="img" aria-label="Live link" title="Live link" /> : null
+  return up ? <i className="g-live" role="img" aria-label={t('Live video')} title={t('Live video')} /> : null
 }
 
 /** The current time, ticking while there is something to count down. */
@@ -289,29 +292,36 @@ export const GameView = memo(function GameView({ game, rec, onClip, paused }: { 
   const now = useNow(200, paused)
   const offset = clockOffset(game, now)
   const chips = nadeChips(game, now)
-  const marks = chips.map((c) => ({ ...c, n: game.nades?.find((n) => n.id === c.id) })).flatMap((c) => (c.n && c.n.placed !== false ? [{ id: c.id, x: c.n.x, y: c.n.y, yaw: c.n.yaw, kind: c.kind, color: c.color, left: c.left }] : []))
+  const freeze = game.clock?.phase === 'freeze' || game.me.roundPhase === 'freezetime'
+  const canLineup = rec && game.me.alive && game.me.roundPhase === 'live'
   return (
     <div className="gq">
     <div className={`g${game.ago > 10 ? ' stale' : ''}`}>
-      <div className="g-l">
-        <SquadMap map={game.me.map} squad={game.squad} meAlive={game.me.alive} marks={marks} />
-      </div>
       <div className="g-r">
         <Top game={game} now={now} offset={offset} />
         <History game={game} />
         <Nades chips={chips} />
+        {freeze && <Lineups game={game} />}
         <div className="g-acts">
           <button type="button" className="big" disabled={!rec} onClick={onClip}>
             <Filled name="film" size={24} />
             <span>
-              Clip
-              <small>{rec ? 'Last 30 seconds' : 'Record is off on the PC'}</small>
+              {t('Clip')}
+              <small>{rec ? t('Last 30 seconds') : t('Record is off on the PC')}</small>
             </span>
           </button>
-          <MomentsEntry compact />
+          <button type="button" className="big" disabled={!canLineup} onClick={saveLineup}>
+            <Filled name="plan" size={24} />
+            <span>
+              {t('Save lineup')}
+              <small>{t('Right after you throw')}</small>
+            </span>
+          </button>
+          <div className="wide">
+            <MomentsEntry compact />
+          </div>
         </div>
         <ClipCard />
-        {game.squad.filter((m) => !m.me).length === 0 && <p className="note g-solo">Only you so far. Teammates appear on the map when they connect CS2 in this room.</p>}
         <Me game={game} />
         <Money game={game} />
         <Stats game={game} />
@@ -320,6 +330,11 @@ export const GameView = memo(function GameView({ game, rec, onClip, paused }: { 
     </div>
   )
 })
+
+const saveLineup = () => {
+  tick()
+  command({ action: 'lineup' })
+}
 
 const clipNow = () => {
   tick()
@@ -333,15 +348,38 @@ export function GamePanel({ active = true }: { active?: boolean }) {
   if (active) held.current = live
   const st = held.current
   const game = gameOf(st)
-  if (!st) return <div className="loading">Loading…</div>
+  if (!st) return <div className="loading">{t('Loading…')}</div>
   if (!game) {
+    // Solo, or Record on without CS2: the Replay button is the whole point. CS2 connected later makes it automatic.
+    if (st.rec) {
+      return (
+        <div className="g-empty">
+          <div className="gi">
+            <Icon name="replay" size={40} />
+          </div>
+          <h1 className="h2">{t('Died? Tap Replay')}</h1>
+          <p className="note">{t('You see the last seconds of your PC screen, slowed down. Connect CS2 on the PC and replays start by themselves.')}</p>
+          <div className="acts">
+            <button type="button" className="big primary" onClick={() => { tick(); askReplay() }}>
+              <Icon name="replay" size={24} />
+              <span>
+                {t('Replay')}
+                <small>{t('The last 8 seconds')}</small>
+              </span>
+            </button>
+            <MomentsEntry />
+          </div>
+          <ClipCard />
+        </div>
+      )
+    }
     return (
       <div className="g-empty">
         <div className="gi">
           <Filled name="game" size={36} />
         </div>
-        <h1 className="h2">Waiting for Counter-Strike</h1>
-        <p className="note">Your map, bomb timer and squad money show up here once CS2 is connected to Callout on the PC. Settings, then Game.</p>
+        <h1 className="h2">{st.solo ? t('Share your screen on the PC') : t('Waiting for Counter-Strike')}</h1>
+        <p className="note">{st.solo ? t('On the PC, press Try it now and pick the screen CS2 is on. Then come back here.') : t('Your bomb timer, round clock and squad money show up here once CS2 is connected to Callout on the PC. Settings, then Game.')}</p>
         <MomentsEntry />
       </div>
     )

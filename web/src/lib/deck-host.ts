@@ -5,7 +5,9 @@ import { chatStore } from './chat'
 import { clipNow, keepMoment } from './clip-actions'
 import { PIECES_PER_TICK, backlog, canSendPiece } from './clip-send-core'
 import { clipsStore, deleteClip, type Clip } from './clips'
-import { phoneDeathClip } from './clips-auto'
+import { phoneDeathClip, replayNow } from './clips-auto'
+import { saveLineup } from './lineups'
+import { isSoloSpace } from './solo-core'
 import { drop as dropRtc, dropAll as dropAllRtc, initDeckRtc, rtcSignal, streamingTo } from './deck-rtc'
 import { bgTimeout } from './bg-timer'
 import { clockOf, gameStore } from './game'
@@ -310,6 +312,7 @@ export function buildState(): DeckState {
     game: buildGame(),
     rec: recorderStore.get().state === 'on',
     deathReplay: settingsStore.get().deathReplay,
+    solo: isSoloSpace(s.space),
   }
 }
 
@@ -441,6 +444,12 @@ export function applyCommand(action: string, args: unknown, from?: string): bool
       return typeof a.sound === 'string' && SOUNDS.some((x) => x.id === a.sound) && sendSound(a.sound)
     case 'clip':
       void clipNow()
+      return true
+    case 'replay':
+      void replayNow()
+      return true
+    case 'lineup':
+      void saveLineup()
       return true
     case 'clips_list':
       sendClipList(from)
@@ -712,7 +721,7 @@ function queueClip(c: Clip, to?: string, req = false) {
 
 /** The Moments list (no video): every clip's facts, newest first. */
 function sendClipList(to?: string) {
-  const list: DeckClipInfo[] = clipsStore.get().clips.map((c) => ({ id: c.id, kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, ms: c.ms, saved: !!c.saved, match: c.match ?? '', ...(c.parent ? { parent: c.parent } : {}), ...(c.owner ? { owner: c.owner } : {}) }))
+  const list: DeckClipInfo[] = clipsStore.get().clips.map((c) => ({ id: c.id, kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, ms: c.ms, saved: !!c.saved, match: c.match ?? '', ...(c.parent ? { parent: c.parent } : {}), ...(c.owner ? { owner: c.owner } : {}), ...(c.nade ? { nade: c.nade } : {}), ...(c.side ? { side: c.side } : {}) }))
   out({ t: 'deck_clip', id: CLIP_LIST_ID, seq: 0, total: 1, d: toBase64(new TextEncoder().encode(JSON.stringify(list))), ...(to ? { to } : {}) })
 }
 
@@ -727,7 +736,8 @@ clipsStore.subscribe(() => {
   const phones = deckStore.get().phones
   if (!phones.length) return
   // Full-quality death clips stay in Moments: the phones got the small one at once (below), or cut it themselves.
-  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart && !c.parent && c.kind !== 'death')
+  // Lineups wait in the library until the phone asks for one.
+  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart && !c.parent && c.kind !== 'death' && c.kind !== 'lineup')
   for (const c of fresh.reverse()) {
     const lacking = phones.filter((p) => !sentTo.get(p.id)?.has(c.id))
     if (lacking.length === phones.length) queueClip(c)

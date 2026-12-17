@@ -1,6 +1,7 @@
 //! `/api/*`: accounts. The flows are described in cloud/README.md.
 
 mod auth;
+mod count;
 mod data;
 mod devices;
 mod friends;
@@ -162,6 +163,7 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
     let seg: Vec<&str> = path.trim_start_matches("/api/").trim_end_matches('/').split('/').collect();
     match (method, seg.as_slice()) {
         (Method::Get, ["config"]) => auth::config(ctx),
+        (Method::Post, ["count"]) => count::add(ctx).await,
         (Method::Get, ["me"]) => session::me(ctx).await,
         (Method::Get, ["data"]) => data::get(ctx).await,
         (Method::Put, ["data", key]) => data::put(ctx, key).await,

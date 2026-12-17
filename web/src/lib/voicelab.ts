@@ -13,6 +13,7 @@
  * delay so every option lines up with the raw take. A chip then plays the finished buffer, which is why
  * switching between options is instant and can continue from the same position.
  */
+import { isSoloSpace } from './solo-core'
 import {
   AudioEngine,
   SUPPRESSION_LATENCY_MS,
@@ -567,7 +568,8 @@ export interface MonitorLease {
  * suppression, voice focus, gate mode and threshold. Create it inside a click.
  */
 export async function acquireMonitorEngine(onLevel: (db: number) => void): Promise<MonitorLease> {
-  if (sessionStore.get().phase !== 'lobby') {
+  // Solo (lib/solo.ts) has a session but no mic: the lab makes its own engine, as outside a call.
+  if (sessionStore.get().phase !== 'lobby' && !isSoloSpace(sessionStore.get().space)) {
     const live = getEngine()
     if (!live?.postGateNode) throw new LabBusyError('The call is still connecting.')
     const unsubscribe = live.addGateListener((r) => onLevel(r.level))

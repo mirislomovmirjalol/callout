@@ -8,6 +8,7 @@ import { tray, type StepName } from '@/components/tray/tray-store'
 import { useAccount } from '@/lib/account'
 import { useCurrentPlace } from '@/lib/places'
 import { updateSettings, useSetting, type ThemeChoice } from '@/lib/settings'
+import { LANGS, lang, setLang, t, type Lang } from '@/lib/i18n'
 
 type Sections = typeof import('@/components/settings-sections')
 const sections = () => import('@/components/settings-sections')
@@ -45,10 +46,24 @@ const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ defaul
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
 
 const THEMES: Array<{ value: ThemeChoice; label: string }> = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: t('System') },
+  { value: 'light', label: t('Light') },
+  { value: 'dark', label: t('Dark') },
 ]
+const LANG_OPTIONS = LANGS.map((l) => ({ value: l.id, label: l.label }))
+
+/** The language: changing it reloads the page. */
+function LangRow() {
+  return (
+    <div className="aprow">
+      <div className="aphead">
+        <Icon name="chat" />
+        <span>{t('Language')}</span>
+      </div>
+      <Segment label={t('Language')} value={lang()} options={LANG_OPTIONS} onChange={(v: Lang) => setLang(v)} />
+    </div>
+  )
+}
 
 /** Appearance is a switch inside its own row: there is no page to open for it. */
 function ThemeRow() {
@@ -57,9 +72,9 @@ function ThemeRow() {
     <div className="aprow">
       <div className="aphead">
         <Icon name={theme === 'light' ? 'sun' : 'moonl'} />
-        <span>Appearance</span>
+        <span>{t('Appearance')}</span>
       </div>
-      <Segment label="Appearance" value={theme} options={THEMES} onChange={(v) => updateSettings({ theme: v })} />
+      <Segment label={t('Appearance')} value={theme} options={THEMES} onChange={(v) => updateSettings({ theme: v })} />
     </div>
   )
 }
@@ -72,11 +87,12 @@ function SettingsList() {
   const cur = useCurrentPlace()
   return (
     <div className="stack" style={{ gap: 8 }}>
-      {available && <Row icon="user" label={user ? 'Account' : 'Sign in'} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
-      <Row icon="mic" label="Sound" value={cur?.name ?? 'Custom'} onClick={() => tray.go('settings.sound')} />
-      <Row icon="bell" label="Alerts" value={cues ? 'On' : 'Off'} onClick={() => tray.go('settings.alerts')} />
+      {available && <Row icon="user" label={user ? t('Account') : t('Sign in')} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
+      <Row icon="mic" label={t('Sound')} value={cur?.name ?? t('Custom')} onClick={() => tray.go('settings.sound')} />
+      <Row icon="bell" label={t('Alerts')} value={cues ? t('On') : t('Off')} onClick={() => tray.go('settings.alerts')} />
       <ThemeRow />
-      <Row icon="sliders" label="More" onClick={() => tray.go('settings.more')} />
+      <LangRow />
+      <Row icon="sliders" label={t('More')} onClick={() => tray.go('settings.more')} />
     </div>
   )
 }
@@ -134,9 +150,9 @@ function PhoneBody() {
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
 
 export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | `settings.${string}`>, StepDef> = {
-  settings: def('Settings', SettingsList),
-  doctor: def('Check my mic', DoctorBody),
-  phone: def('Phone remote', PhoneBody),
+  settings: def(t('Settings'), SettingsList),
+  doctor: def(t('Check my mic'), DoctorBody),
+  phone: def(t('Your phone'), PhoneBody),
   'settings.sound': def('Sound', SoundSection),
   'settings.place': def('Sound place', PlaceStep, { title: (p) => (p.id ? 'Sound place' : 'Save this place') }),
   'settings.tune': def('Fine-tune', TuneSection),

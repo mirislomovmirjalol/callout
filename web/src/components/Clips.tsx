@@ -13,6 +13,7 @@ import { anglesOf, groupByMatch, lengthText, mapName } from '@/lib/moments-core'
 import { recorderStore } from '@/lib/recorder'
 import { useStore } from '@/lib/store'
 import { updateSettings, useSetting } from '@/lib/settings'
+import { lang, t } from '@/lib/i18n'
 
 /** A Blob URL that lives as long as the component. */
 function useBlobUrl(blob: Blob): string {
@@ -31,10 +32,10 @@ function saveFile(c: Clip) {
 
 function ago(at: number): string {
   const s = Math.max(0, Math.round((Date.now() - at) / 1000))
-  if (s < 60) return 'Just now'
-  if (s < 3600) return `${Math.round(s / 60)} min ago`
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`
-  return `${Math.round(s / 86400)} d ago`
+  if (s < 60) return t('Just now')
+  if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) })
+  if (s < 86400) return t('{n} h ago', { n: Math.round(s / 3600) })
+  return t('{n} d ago', { n: Math.round(s / 86400) })
 }
 
 function Thumb({ clip, playing }: { clip: Clip; playing: boolean }) {
@@ -48,10 +49,10 @@ function ClipTile({ clip, all, i }: { clip: Clip; all: Clip[]; i: number }) {
   const [angle, setAngle] = useState(clip.id)
   const angles = anglesOf(all, clip.id)
   const shown = angle === clip.id ? clip : (angles.find((a) => a.id === angle) ?? clip)
-  const sub = [clip.round ? `Round ${clip.round}` : '', lengthText(clip.ms), ago(clip.at)].filter(Boolean).join(' · ')
+  const sub = [clip.round ? t('Round {n}', { n: clip.round }) : '', lengthText(clip.ms), ago(clip.at)].filter(Boolean).join(' · ')
   return (
     <div className={`ctile${playing ? ' playing' : ''}${i >= 0 ? ' rise' : ''}`} style={i >= 0 ? ({ '--i': Math.min(i, 10) } as React.CSSProperties) : undefined}>
-      <button type="button" className="cthumb" aria-label={`Play ${clip.title}`} onClick={() => setPlaying(!playing)}>
+      <button type="button" className="cthumb" aria-label={t('Play {title}', { title: clip.title })} onClick={() => setPlaying(!playing)}>
         <Thumb key={shown.id} clip={shown} playing={playing} />
         {!playing && <Icon name="film" size={26} />}
       </button>
@@ -70,14 +71,44 @@ function ClipTile({ clip, all, i }: { clip: Clip; all: Clip[]; i: number }) {
       )}
       <div className="cacts">
         <button type="button" className="keep" aria-pressed={!!clip.saved} onClick={() => void keepMoment(clip.id, !clip.saved)}>
-          <Icon name="star" size={16} /> {clip.saved ? 'Kept' : 'Keep'}
+          <Icon name="star" size={16} /> {clip.saved ? t('Kept') : t('Keep')}
         </button>
         <button type="button" onClick={() => saveFile(shown)}>
-          Save .mp4
+          {t('Save .mp4')}
         </button>
         <button type="button" className="del" onClick={() => void deleteClip(clip.id)}>
-          Delete
+          {t('Delete')}
         </button>
+      </div>
+    </div>
+  )
+}
+
+/** Every death of a match, one after another at normal speed, oldest first. Esc or Close ends it. */
+function DeathsReel({ list, onClose }: { list: Clip[]; onClose: () => void }) {
+  const [i, setI] = useState(0)
+  const c = list[i]
+  const url = useBlobUrl(c.blob)
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      else if (e.key === 'ArrowRight') setI((n) => Math.min(list.length - 1, n + 1))
+      else if (e.key === 'ArrowLeft') setI((n) => Math.max(0, n - 1))
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [list.length, onClose])
+  return (
+    <div className="reel" role="dialog" aria-label={t('All my deaths')}>
+      <video key={c.id} src={url} autoPlay controls playsInline onEnded={() => (i + 1 < list.length ? setI(i + 1) : onClose())} />
+      <div className="reel-bar">
+        <span className="reel-t">
+          <b>{t('Death {i} of {n}', { i: i + 1, n: list.length })}</b>
+          {c.round ? <small>{t('Round {n}', { n: c.round })}</small> : null}
+        </span>
+        <Btn small tone="quiet" label={t('Previous')} disabled={i === 0} onClick={() => setI(i - 1)} />
+        <Btn small tone="quiet" label={t('Next')} disabled={i + 1 >= list.length} onClick={() => setI(i + 1)} />
+        <Btn small label={t('Close')} onClick={onClose} />
       </div>
     </div>
   )
@@ -88,14 +119,16 @@ export function ClipsBody({ onSettings }: { onSettings: () => void }) {
   const rec = useStore(recorderStore, (s) => s)
   const clips = useStore(clipsStore, (s) => s.clips)
   const auto = useSetting('autoDelete')
-  const groups = useMemo(() => groupByMatch(clips), [clips])
+  const groups = useMemo(() => groupByMatch(clips.filter((c) => c.kind !== 'lineup')), [clips])
+  const lineups = useMemo(() => clips.filter((c) => c.kind === 'lineup' && !c.parent), [clips])
+  const [reel, setReel] = useState<Clip[] | null>(null)
   useEffect(() => void listClips(), [])
   // Tiles rise in one after another, unless a view transition is already moving the page.
   const rise = !document.documentElement.dataset.vt
   if (!canRecord()) {
     return (
       <div className="onepage">
-        <p className="note">Recording needs Chrome, Edge or the desktop app on a computer.</p>
+        <p className="note">{t('Recording needs Chrome, Edge or the desktop app on a computer.')}</p>
       </div>
     )
   }
@@ -104,28 +137,49 @@ export function ClipsBody({ onSettings }: { onSettings: () => void }) {
   return (
     <div className="onepage">
       <div className="mo-cliprow">
-        {on ? <Btn label="Clip the last 30 seconds" onClick={() => void clipNow()} /> : <Btn label="Turn on Record" onClick={onSettings} />}
-        <p className="note">{on ? 'Recording. Press K any time to clip.' : 'Record keeps the last 30 seconds of your screen, so a great round is never lost.'}</p>
+        {on ? <Btn label={t('Clip the last 30 seconds')} onClick={() => void clipNow()} /> : <Btn label={t('Turn on Record')} onClick={onSettings} />}
+        <p className="note">{on ? t('Recording. Press K any time to clip.') : t('Record keeps the last 30 seconds of your screen, so a great round is never lost.')}</p>
       </div>
       {clips.length === 0 ? (
         <div className="mo-empty">
           <Icon name="film" size={28} />
-          <p className="note">Your deaths and best rounds show up here.{auto ? ' Keep the ones you want: the rest go when the match ends.' : ''}</p>
+          <p className="note">
+            {t('Your deaths and best rounds show up here.')}
+            {auto ? ` ${t('Keep the ones you want: the rest go when the next match starts.')}` : ''}
+          </p>
         </div>
       ) : (
-        groups.map((g) => (
-          <section key={g.match} className="cgroup" aria-label={mapName(g.map)}>
-            <h3 className="lbl">
-              {mapName(g.map)} · {new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-            </h3>
-            <div className="cgrid">
-              {g.items.map((c) => (
-                <ClipTile key={c.id} clip={c} all={clips} i={rise ? i++ : -1} />
-              ))}
-            </div>
-          </section>
-        ))
+        groups.map((g) => {
+          const deaths = g.items.filter((c) => c.kind === 'death').sort((a, b) => a.at - b.at)
+          return (
+            <section key={g.match} className="cgroup" aria-label={mapName(g.map)}>
+              <div className="cg-head">
+                <h3 className="lbl">
+                  {mapName(g.map)} · {new Date(g.at).toLocaleDateString(lang(), { day: 'numeric', month: 'short' })}
+                </h3>
+                {deaths.length > 1 && <Btn small tone="quiet" label={t('Play all my deaths ({n})', { n: deaths.length })} onClick={() => setReel(deaths)} />}
+              </div>
+              <div className="cgrid">
+                {g.items.map((c) => (
+                  <ClipTile key={c.id} clip={c} all={clips} i={rise ? i++ : -1} />
+                ))}
+              </div>
+            </section>
+          )
+        })
       )}
+      {lineups.length > 0 && (
+        <section className="cgroup" aria-label={t('Lineups')}>
+          <h3 className="lbl">{t('Lineups')}</h3>
+          <p className="note">{t('Your phone shows the ones for your map, side and grenades in freeze time.')}</p>
+          <div className="cgrid">
+            {lineups.map((c) => (
+              <ClipTile key={c.id} clip={c} all={clips} i={-1} />
+            ))}
+          </div>
+        </section>
+      )}
+      {reel && <DeathsReel list={reel} onClose={() => setReel(null)} />}
     </div>
   )
 }

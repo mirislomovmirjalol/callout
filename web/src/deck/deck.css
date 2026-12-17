@@ -125,6 +125,7 @@ input, textarea, select { font: inherit; font-size: 16px; letter-spacing: inheri
 .clipwrap { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .ccard { position: relative; min-height: 0; display: flex; flex-direction: column; border-radius: 20px; background: #000; overflow: hidden; animation: rise 260ms var(--ease); }
 .ccard video { display: block; width: 100%; min-height: 0; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.chead .share { pointer-events: auto; margin-left: auto; min-height: 36px; padding: 0 12px; font-size: 14px; background: rgba(255, 255, 255, .18); color: #fff; }
 .chead { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 10px 4px 24px 14px; color: #fff; background: linear-gradient(rgba(0, 0, 0, .6), transparent); pointer-events: none; }
 .ct { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; }
 .cs { font-size: 13px; line-height: 16px; opacity: .75; }
@@ -449,18 +450,11 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 /* Layout follows the size of the Game tab itself: map on top and cards below in a tall space, map left and cards right in a wide one. */
 .gq { flex: 1; min-height: 0; display: flex; flex-direction: column; container: g / size; }
 .g { --m: min(100cqw, 44cqh); }
-@container g (min-aspect-ratio: 1/1) and (min-width: 520px) {
-  .g { flex-direction: row; gap: 12px; overflow: hidden; --m: min(100cqh, 56cqw); }
-  .g-l { display: block; flex: none; order: 0; }
-  .g-r { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; overflow-y: auto; scrollbar-width: none; }
+/* Wide: two columns of cards; the clock, the round history, grenades, buttons and clips span both. */
+@container g (min-width: 520px) {
+  .g-r { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
   .g-r > * { order: 0; }
-  .gm { align-self: flex-start; }
-}
-@container g (min-width: 680px) and (max-aspect-ratio: 1/1) {
-  .g-r { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; order: 2; }
-  .g-r > * { order: 0; }
-  .g-top, .g-hist, .g-nades, .g-r > .clipbtn, .g-r > .g-stats { grid-column: 1 / -1; }
-  .g-l { order: 1; }
+  .g-top, .g-hist, .g-nades, .g-acts, .g-lineups, .g-r > .clipwrap, .g-r > .g-stats { grid-column: 1 / -1; }
 }
 
 /* ---------- death replay: full screen over every tab ---------- */
@@ -473,6 +467,13 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 .dr video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 .dr-map { display: grid; place-items: center; width: 100%; height: 100%; --m: min(100vw - var(--sl) - var(--sr), 100dvh - var(--st) - var(--sb) - 56px); }
 .dr-wait { color: rgba(255, 255, 255, .6); font-size: 15px; }
+.dr-share { position: absolute; top: calc(var(--st) + 10px); left: calc(var(--sl) + 12px); display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 22px; background: rgba(255, 255, 255, .18); color: #fff; font-size: 15px; font-weight: 600; transition: transform 120ms var(--ease); }
+.dr-share:active { transform: scale(.95); }
+.dr-share:disabled { opacity: .6; }
+.dr-load { font-size: 15px; color: rgba(255, 255, 255, .75); animation: fade-in 300ms var(--ease) 200ms both; }
+.share { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--tile, rgba(255, 255, 255, .1)); color: inherit; font-size: 15px; font-weight: 600; transition: transform 120ms var(--ease); }
+.share:active { transform: scale(.96); }
+.share:disabled { opacity: .6; }
 .dr-skip { position: absolute; left: 0; right: 0; bottom: calc(var(--sb) + 14px); text-align: center; font-size: 13px; color: rgba(255, 255, 255, .7); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .dr { animation: fade-in 120ms linear; } .dr.out { animation: none; opacity: 0; } }
 
@@ -489,7 +490,15 @@ a.row:active { transform: scale(.98); background: var(--tile-p); }
 .g-acts { order: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .g-acts .big { height: 60px; }
 .g-acts .big:disabled { opacity: .55; }
-.g-solo { order: 2; padding: 0 6px; }
+.g-acts .wide { grid-column: 1 / -1; }
+.g-lineups { display: grid; gap: 10px; }
+.g-lineups header { font-size: 13px; line-height: 16px; font-weight: 600; color: var(--text2); }
+.g-lineups video { width: 100%; border-radius: 14px; background: #000; aspect-ratio: 16 / 9; }
+.g-lineups .chip small { opacity: .7; font-weight: 400; }
+.g-empty .acts { display: grid; gap: 8px; width: 100%; max-width: 320px; margin-top: 12px; }
+.g-empty .acts .big { margin-top: 0; max-width: none; }
+.big.primary { background: var(--btn); color: var(--btn-t); }
+.big.primary:active { background: var(--btn); }
 .g-empty { margin: auto 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 0 8px; }
 .g-empty .gi { width: 88px; height: 88px; border-radius: 50%; background: var(--tile); display: grid; place-items: center; margin-bottom: 6px; }
 .g-empty .note { max-width: 320px; text-wrap: balance; }
@@ -505,7 +514,7 @@ a.row:active { transform: scale(.98); background: var(--tile-p); }
 .panel.enter .g-r > :nth-child(n+6) { animation-delay: 200ms; }
 .panel.enter .gm { animation: rise 320ms var(--ease) backwards; }
 @media (min-width: 680px) and (min-aspect-ratio: 1/1) { .gm-tools button { font-size: 15px; } }
-@container g (min-width: 680px) and (max-aspect-ratio: 1/1) { .g-acts { grid-column: 1 / -1; } }
+
 @media (prefers-reduced-motion: reduce) {
   .g-nades li, .g-bomb, .panel.enter .g-r > *, .panel.enter .more .stack > *, .panel.enter .gm { animation: none; }
   .tab .ic { transition: none; }
@@ -535,3 +544,11 @@ a.row:active { transform: scale(.98); background: var(--tile-p); }
 @media (min-width: 900px) {
   #deck { width: min(100%, 760px); margin: 0 auto; }
 }
+
+/* Moments: "Play all my deaths" and its player */
+.mo-all { width: 100%; margin: 0 0 8px; }
+.mo-play .share { margin-top: 8px; }
+.mo-reel { position: fixed; inset: 0; z-index: 95; background: var(--page); display: flex; flex-direction: column; gap: 10px; padding: calc(var(--st) + 8px) calc(var(--sr) + 12px) calc(var(--sb) + 12px) calc(var(--sl) + 12px); }
+.mo-reel video, .mo-reel .mo-load { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; border-radius: 16px; }
+.mo-reel-acts { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mo-reel-acts .chip:disabled { opacity: .4; }

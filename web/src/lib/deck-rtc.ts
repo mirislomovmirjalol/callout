@@ -1,7 +1,7 @@
 // The PC end of the phones' live video: a direct WebRTC DataChannel to each phone deck (signalled through the deck
 // relay: `deck_rtc` down, `deck_cmd rtc` up), carrying the recorder's small stream (live-video-core.ts). Deck tabs of
 // this browser get the same stream over a BroadcastChannel instead. Nothing flows unless the deck says it is watching
-// (visible, recording on) and the game is live, so a phone in a pocket costs no data.
+// (visible, recording on) and the game is live or not connected at all, so a phone in a pocket costs no data.
 import { isLocalId } from './deck-local-core'
 import { gameStore, onGame } from './game'
 import {
@@ -36,10 +36,14 @@ let localNeedKey = true
 let ch: BroadcastChannel | null = null
 
 const now = () => Date.now()
-/** The game is sending (GSI heartbeats every 10 s even when nothing changes). */
+/**
+ * Worth streaming: the game is sending (GSI heartbeats every 10 s even when nothing changes), or CS2 is not connected
+ * at all (solo mode: the player taps Replay, so the phone needs the seconds before it). CS2 connected and in the menu: no.
+ */
 const gameLive = () => {
   const g = gameStore.get()
-  return !!g.live && g.seenAt > 0 && now() - g.seenAt < 20_000
+  const quiet = !g.seenAt || now() - g.seenAt > 20_000
+  return quiet || !!g.live
 }
 
 /** Wired once by deck-host with its way to reach one phone. */

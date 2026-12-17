@@ -1,7 +1,50 @@
 # To do
 
 Unfinished work after v5, in suggested order. Each item says where its code lives.
-Last updated 2026-12-15, after all features were merged and deployed.
+Last updated 2026-12-18 (Getting new players: built, see below); the rest is from 2026-12-15, after all features were merged and deployed.
+
+## Getting new players (proposed 2026-12-17, built 2026-12-18)
+
+Goal: one player, alone, sees their death replayed on their phone before the next round. It took 8 steps (name, room,
+mic, account, PowerShell line, restart CS2, Record, scan the code). Solo mode makes it 3: share the screen, scan, tap Replay.
+
+Built and deployed, waiting for a real try:
+
+1. **Solo mode** (`web/src/lib/solo.ts`, `solo-core.ts`, `components/Solo.tsx`, `SoloCard.tsx`). Try it now shares the screen and shows the code. The
+   phone pairs through a private room with no mic (`joinSolo` in `lib/session.ts`); the phone panel starts that room by itself outside a call. The phone's
+   Game tab has a Replay button while Record is on and CS2 is not sending: the last 8 s, cut on the phone from the live video or sent by the PC
+   (`deck_cmd replay`), and a full clip kept in Moments. The live video now flows when CS2 is not connected (`gameLive()` in `lib/deck-rtc.ts`).
+2. **A first page that explains itself** (`web/src/pages/Home.tsx`, `web/index.html`). One sentence, three steps, Try it now, voice for a squad beside it,
+   and three questions: is it a cheat, does it cost FPS, is my screen uploaded. `og:` tags and `public/og.png` (`node web/scripts/og.mjs`).
+   - [ ] A 10-second video for the page (needs real footage).
+   - [ ] Our own domain (owner).
+   - [ ] Measure FPS with Record on and off, then put the number in the FPS answer. Today it says we have not measured it on many PCs.
+   - [ ] Ask FACEIT support before saying it is safe there. The page does not mention FACEIT.
+3. **Make it work for everyone.**
+   - Russian and Uzbek (Latin) text: `web/src/lib/i18n.ts`, `i18n-ru.ts`, `i18n-uz.ts`. The browser language picks it; Settings (PC) and More (phone)
+     switch it. Translated: the first page, solo, the phone panel, Moments (tabs, Live, Clips), Settings' first list and the whole phone deck shell,
+     Game tab, replays and Moments. Still English: room and voice screens, the rest of Settings, the CS2 connect steps, notices.
+   - "Scan with your iPhone camera" is now "Scan with your phone camera".
+   - [ ] Test the deck in Android Chrome.
+   - [ ] TURN relay key, see "Needs the owner" below. Checked 2026-12-17: the live site offers STUN only.
+4. **Share to Telegram** (`web/src/deck/ShareClip.tsx`). Share on the death replay, the clip card and opened Moments: the share sheet with the video and
+   our link. Without file sharing it saves the video and opens Telegram's share page with the link.
+5. **Count the steps** (`web/src/lib/count.ts`, `cloud/src/api/count.rs`, D1 table `counts`). Opened, shared, scanned, replay, back: once per device per day,
+   numbers only. Query in `cloud/README.md`.
+
+Then watch about 10 strangers try solo mode at a club, without helping. Fewer than half see a replay: fix the steps. They see it
+but don't use it again: rethink the idea before building more on 6 and 7.
+
+6. **All my deaths.** "Play all my deaths" on each match in Moments (PC and phone): every death of that match, oldest first. Unkept clips still go
+   when the next match starts (the hint now says so).
+7. **Lineups on the phone** (`web/src/lib/lineups.ts`, `deck/Lineups.tsx`). Save lineup (phone Game tab, or Moments > Live on the PC) right after a throw
+   keeps 6 s before it to 4 s after it, tagged with the grenade, map and side. In freeze time the phone lists the ones for this map, side and the
+   grenades you hold. Lineups have their own section in Moments and do not count towards the 30-clip limit.
+
+Also:
+- The squad map is off the Game tab; the map stays in Plans.
+
+Not now: beating Discord on voice (keep voice for the crew), cheaters, Russia (Cloudflare is slowed there; test from there first).
 
 ## Live now
 - Web app and server: https://callout.elsewise-web.workers.dev (Cloudflare Worker from `cloud/` on `v5`, D1 database `callout`).

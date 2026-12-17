@@ -44,6 +44,7 @@ import {
   type PeerView,
 } from './session-state'
 
+import { isSoloSpace } from './solo-core'
 export { levelStore, sessionStore } from './session-state'
 export type { ChannelView, LobbyErrorCode, PeerView, SessionState } from './session-state'
 
@@ -260,8 +261,9 @@ function sendJoin() {
 }
 
 /** Call directly from the Join click: the AudioContext is created before the first await. */
-export async function joinSpace(space: string, name: string, password: string, channel = DEFAULT_CHANNEL): Promise<void> {
+export async function joinSpace(space: string, name: string, password: string, channel = DEFAULT_CHANNEL, solo = false): Promise<void> {
   if (sessionStore.get().phase !== 'lobby') return
+  if (solo) return joinSolo(space, name, password, channel)
   const token = ++joinToken
   const audio = new AudioEngine()
   engine = audio
@@ -347,12 +349,30 @@ export async function joinSpace(space: string, name: string, password: string, c
   }
 }
 
+/**
+ * Solo (lib/solo.ts): the room socket only, for the phone deck. No microphone, no audio engine, no peers: the private
+ * room exists so the phone has something to pair with.
+ */
+function joinSolo(space: string, name: string, password: string, channel: string) {
+  ++joinToken
+  joinParams = { space, name, password, channel }
+  sessionStore.set({ ...initialState, phase: 'joining', space, name, channel, muted: true })
+  micReady = true
+  signaling = new Signaling({
+    onOpen: () => sendJoin(),
+    onMessage: onServerMessage,
+    onStatus: (socket) => sessionStore.patch({ socket }),
+    onLatency: (serverPing) => sessionStore.patch({ serverPing }),
+  }, space)
+  signaling.connect()
+}
+
 export function leaveRoom() {
-  const { phase } = sessionStore.get()
+  const { phase, space } = sessionStore.get()
   if (phase === 'lobby') return
   backToLobby(null)
-  // After cleanup: the engine's context is closed by now, so the cue uses its own.
-  if (phase === 'room') cue('leave')
+  // After cleanup: the engine's context is closed by now, so the cue uses its own. Solo was never a call: no sound.
+  if (phase === 'room' && !isSoloSpace(space)) cue('leave')
 }
 
 export function clearLobbyError() {
@@ -494,7 +514,7 @@ function onServerMessage(message: ServerMessage) {
       engine?.setMuted(muted || deafened)
       // Newcomer rule: we offer to everyone already in the channel.
       for (const peer of others) mesh?.connectTo(peer.id)
-      if (!hasWelcomed) {
+      if (!hasWelcomed && !isSoloSpace(message.space)) {
         cue('join')
         preloadSounds()
       }

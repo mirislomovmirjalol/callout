@@ -39,6 +39,7 @@ const PATHS = {
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>',
   lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="3"/><path d="M10.5 18.5h3"/>',
+  replay: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 3.8v4.5H9M10.5 9.3v5.4l4.3-2.7z"/>',
   flask: '<path d="M9.5 4h5M10.5 4v5.5L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5l-5.5-9V4"/>',
   talk: '<path d="M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3"/>',
   // soundboard

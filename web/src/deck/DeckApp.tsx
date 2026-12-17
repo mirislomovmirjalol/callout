@@ -19,15 +19,18 @@ import { keepAwake } from './wake'
 import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
 import { plans } from '@/lib/tactics'
+import { t } from '@/lib/i18n'
 
 // Five tabs fit a phone with room to tap. Chat and Audio live one step in, under More (their unread count shows on More).
 const TABS = [
-  { id: 'game', label: 'Game', icon: 'game' },
-  { id: 'plan', label: 'Plan', icon: 'plan' },
-  { id: 'room', label: 'Room', icon: 'room' },
-  { id: 'sounds', label: 'Sounds', icon: 'sounds' },
-  { id: 'more', label: 'More', icon: 'more' },
+  { id: 'game', label: t('Game'), icon: 'game' },
+  { id: 'plan', label: t('Plan'), icon: 'plan' },
+  { id: 'room', label: t('Room'), icon: 'room' },
+  { id: 'sounds', label: t('Sounds'), icon: 'sounds' },
+  { id: 'more', label: t('More'), icon: 'more' },
 ] as const
+/** Solo (no call, no room): the game and More. */
+const SOLO_TABS = TABS.filter((x) => x.id === 'game' || x.id === 'more')
 type Tab = (typeof TABS)[number]['id'] | 'chat' | 'audio'
 /** Left to right, for the direction of the slide. */
 const ORDER: Tab[] = ['game', 'plan', 'room', 'sounds', 'more', 'chat', 'audio']
@@ -35,13 +38,13 @@ const ORDER: Tab[] = ['game', 'plan', 'room', 'sounds', 'more', 'chat', 'audio']
 const barTab = (t: Tab): Tab => (t === 'chat' || t === 'audio' ? 'more' : t)
 
 const GONE: Record<GoneReason, { title: string; text: string; retry?: string }> = {
-  pc: { title: 'Your PC went away', text: 'Callout on the PC was closed or lost its connection. Open it again and scan the new code.', retry: 'Try again' },
-  invalid: { title: 'This link does not work', text: 'On the PC, open the phone panel in Callout and scan its code with the camera.' },
-  expired: { title: 'This code has expired', text: 'A code works once and for two minutes. On the PC, open the phone panel and scan the new one.' },
-  disconnected: { title: 'Disconnected by the PC', text: 'To connect again, open the phone panel on the PC and scan its code.' },
-  full: { title: 'This PC has two phones already', text: 'Disconnect one from the phone panel on the PC, then scan the code again.' },
-  replaced: { title: 'Open on another page', text: 'This phone opened the deck somewhere else. Use this page instead?', retry: 'Use this page' },
-  slow: { title: 'Too many tries', text: 'Wait a moment, then try again.', retry: 'Try again' },
+  pc: { title: t('Your PC went away'), text: t('Callout on the PC was closed or lost its connection. Open it again and scan the new code.'), retry: t('Try again') },
+  invalid: { title: t('This link does not work'), text: t('On the PC, open the phone panel in Callout and scan its code with the camera.') },
+  expired: { title: t('This code has expired'), text: t('A code works once and for two minutes. On the PC, open the phone panel and scan the new one.') },
+  disconnected: { title: t('Disconnected by the PC'), text: t('To connect again, open the phone panel on the PC and scan its code.') },
+  full: { title: t('This PC has two phones already'), text: t('Disconnect one from the phone panel on the PC, then scan the code again.') },
+  replaced: { title: t('Open on another page'), text: t('This phone opened the deck somewhere else. Use this page instead?'), retry: t('Use this page') },
+  slow: { title: t('Too many tries'), text: t('Wait a moment, then try again.'), retry: t('Try again') },
 }
 
 function Gone({ reason }: { reason: GoneReason }) {
@@ -117,9 +120,9 @@ function Toasts() {
 function SubHead({ title, onBack }: { title: string; onBack: () => void }) {
   return (
     <header className="subhead">
-      <button type="button" className="back" onClick={onBack} aria-label="Back to More">
+      <button type="button" className="back" onClick={onBack} aria-label={t('Back to More')}>
         <Icon name="chevl" size={22} sw={2.2} />
-        More
+        {t('More')}
       </button>
       <h1 className="h2">{title}</h1>
     </header>
@@ -138,6 +141,8 @@ export function DeckApp() {
   })
   const pcLost = useStore(deck, (s) => s.pcLost)
   const unread = useStore(deck, (s) => s.unread)
+  const solo = useStore(deck, (s) => !!s.state?.solo)
+  const tabs = solo ? SOLO_TABS : TABS
   const [tab, setTab] = useState<Tab>('room')
   const cls = (id: Tab) => `panel${id === 'game' || id === 'plan' ? ' wide' : ''}${tab === id ? ' enter' : leaving === id ? ' leave' : ''}`
   const opened = useRef(false)
@@ -188,8 +193,13 @@ export function DeckApp() {
     pick('game')
   })
 
-  const idx = TABS.findIndex((t) => t.id === barTab(tab))
-  const banner = gone ? null : pcLost ? 'Waiting for your PC…' : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
+  // Solo has no room tabs: land on the game.
+  useEffect(() => {
+    if (solo && tab !== 'game' && tab !== 'more') pick('game')
+  })
+
+  const idx = tabs.findIndex((x) => x.id === barTab(tab))
+  const banner = gone ? null : pcLost ? t('Waiting for your PC…') : link === 'reconnecting' ? t('Reconnecting…') : pcDown ? t('Your PC lost the connection') : null
 
   return (
     <div id="deck" className={kb ? 'kb' : undefined} style={{ ['--dx' as string]: `${dir * 28}px` }}>
@@ -198,30 +208,30 @@ export function DeckApp() {
         {banner}
       </div>
 
-      {link === 'connecting' && !hasState && !gone && <div className="loading">Connecting to your PC…</div>}
+      {link === 'connecting' && !hasState && !gone && <div className="loading">{t('Connecting to your PC…')}</div>}
 
       {([
-        ['game', 'Game', <GamePanel active={tab === 'game' || leaving === 'game'} />],
-        ['plan', 'Plan', <PlanPanel />],
-        ['room', 'Room', <RoomPanel />],
-        ['sounds', 'Sounds', <SoundsPanel />],
-        ['more', 'More', <MorePanel unread={unread} onOpen={(t) => pick(t)} />],
-        ['chat', 'Chat', <><SubHead title="Chat" onBack={() => pick('more')} /><ChatPanel active={tab === 'chat'} /></>],
-        ['audio', 'Audio', <><SubHead title="Audio" onBack={() => pick('more')} /><AudioPanel /></>],
+        ['game', t('Game'), <GamePanel active={tab === 'game' || leaving === 'game'} />],
+        ['plan', t('Plan'), <PlanPanel />],
+        ['room', t('Room'), <RoomPanel />],
+        ['sounds', t('Sounds'), <SoundsPanel />],
+        ['more', t('More'), <MorePanel unread={unread} solo={solo} onOpen={(x) => pick(x)} />],
+        ['chat', t('Chat'), <><SubHead title={t('Chat')} onBack={() => pick('more')} /><ChatPanel active={tab === 'chat'} /></>],
+        ['audio', t('Audio'), <><SubHead title={t('Audio')} onBack={() => pick('more')} /><AudioPanel /></>],
       ] as Array<[Tab, string, React.ReactNode]>).map(([id, label, body]) => (
         <section key={id} id={`panel-${id}`} className={cls(id)} hidden={tab !== id && leaving !== id} inert={tab !== id || undefined} aria-label={label}>
           {body}
         </section>
       ))}
 
-      <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx, ['--n' as string]: TABS.length } as React.CSSProperties}>
+      <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx, ['--n' as string]: tabs.length } as React.CSSProperties}>
         <span className="pillbg" aria-hidden="true" />
-        {TABS.map((t) => {
-          const count = t.id === 'more' ? unread : 0
+        {tabs.map((x) => {
+          const count = x.id === 'more' && !solo ? unread : 0
           return (
-            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} className="tab" aria-selected={barTab(tab) === t.id} aria-controls={`panel-${t.id}`} onClick={() => pick(t.id === 'more' && (tab === 'chat' || tab === 'audio') ? 'more' : t.id)}>
-              <Filled name={t.icon} size={24} />
-              {t.label}
+            <button key={x.id} type="button" role="tab" id={`tab-${x.id}`} className="tab" aria-selected={barTab(tab) === x.id} aria-controls={`panel-${x.id}`} onClick={() => pick(x.id === 'more' && (tab === 'chat' || tab === 'audio') ? 'more' : x.id)}>
+              <Filled name={x.icon} size={24} />
+              {x.label}
               {count > 0 && <span className="cnt">{count > 9 ? '9+' : count}</span>}
             </button>
           )

@@ -4,6 +4,7 @@ import { LOW_CLIP } from './live-video-core'
 import { cut, cutLow, recorderStore } from './recorder'
 import { autoPlan } from './recorder-core'
 import { createStore } from './store'
+import { t } from './i18n'
 
 let started = false
 
@@ -39,4 +40,23 @@ export function startAutoClips() {
       .then((c) => c && saveClip({ kind: plan.kind, blob: c.blob, at: Date.now(), map, round: ev.round, title: plan.title, ms: c.ms }))
       .catch(() => undefined)
   })
+}
+
+/**
+ * Replay asked for by hand (solo, no CS2 data): the last seconds go to the phones at once, and the full-quality clip
+ * to Moments, as a death when the game is not telling us about deaths, else as a plain clip.
+ */
+export async function replayNow(): Promise<boolean> {
+  if (recorderStore.get().state !== 'on') return false
+  const g = gameStore.get()
+  const gameOn = !!g.live && g.seenAt > 0 && Date.now() - g.seenAt < 20_000
+  const map = g.live?.map ?? ''
+  const round = g.live?.round ?? 0
+  const title = t('Replay')
+  const low = await cutLow(9, 0).catch(() => null)
+  if (low) phoneDeathClip.set({ clip: { id: `r${Date.now().toString(36)}`, blob: low.blob, at: Date.now(), map, round, title, ms: low.ms } })
+  void cut(12, 0)
+    .then((c) => c && saveClip({ kind: gameOn ? 'manual' : 'death', blob: c.blob, at: Date.now(), map, round, title, ms: c.ms }))
+    .catch(() => undefined)
+  return !!low
 }

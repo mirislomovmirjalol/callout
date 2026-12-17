@@ -9,6 +9,7 @@ import { useRoute } from '@/lib/router'
 import { sessionStore } from '@/lib/session-state'
 import { useStore } from '@/lib/store'
 import { peekTravel } from '@/lib/travel'
+import { isSoloSpace } from '@/lib/solo-core'
 
 // A first visit only needs the home page. The call code and the room load while the user types.
 const Lobby = lazy(() => import('@/pages/Lobby').then((m) => ({ default: m.Lobby })))
@@ -22,7 +23,7 @@ export default function App() {
   const phase = useStore(sessionStore, (s) => s.phase)
   const sessionSpace = useStore(sessionStore, (s) => s.space)
   const error = useStore(sessionStore, (s) => s.lobbyError)
-  const reconnecting = useStore(sessionStore, (s) => s.socket === 'reconnecting' && s.phase === 'room')
+  const reconnecting = useStore(sessionStore, (s) => s.socket === 'reconnecting' && s.phase === 'room' && !isSoloSpace(s.space))
 
   useEffect(() => {
     void loadAccount()
@@ -37,10 +38,12 @@ export default function App() {
   }, [])
 
   // Navigating elsewhere (back button, link) ends the call. Moments is the other service of the same app: the call keeps running there.
+  // Solo (lib/solo.ts) is not a call: it stays on everywhere until stopped or a real room is joined.
+  const solo = isSoloSpace(sessionSpace)
   useEffect(() => {
-    if (route.page === 'moments') return
+    if (route.page === 'moments' || solo) return
     if (phase !== 'lobby' && (route.page !== 'room' || route.space !== sessionSpace)) leaveSession()
-  }, [route, phase, sessionSpace])
+  }, [route, phase, sessionSpace, solo])
 
   // A tapped Home card keeps Home on screen while the call connects, then travels into the room.
   const travel = peekTravel()
@@ -51,7 +54,7 @@ export default function App() {
   else if (route.page === 'link') page = <LinkPage key={route.kind + route.code} kind={route.kind} code={route.code} />
   else if (route.page === 'moments') page = <Moments tab={route.tab} />
   else if (route.page === 'home' || stayHome) page = <Home />
-  else if (phase === 'room') page = <Room />
+  else if (phase === 'room' && !solo) page = <Room />
   else page = <Lobby key={route.space} room={route.space} />
 
   return (

@@ -43,7 +43,7 @@ Migrations are in `migrations/` (`0001` accounts, `0002` squad look, `0003` user
 ```sh
 cd cloud
 npx -y wrangler@4 d1 create callout                  # prints a database_id: paste it into wrangler.toml, replacing 0000...
-npx -y wrangler@4 d1 migrations apply DB --remote     # applies migrations/0001..0004
+npx -y wrangler@4 d1 migrations apply DB --remote     # applies migrations/0001..0005
 # Optional providers. Redirect URIs to register: https://<your host>/api/auth/google/callback and /api/auth/telegram/callback
 npx -y wrangler@4 secret put GOOGLE_CLIENT_ID
 npx -y wrangler@4 secret put GOOGLE_CLIENT_SECRET
@@ -62,6 +62,15 @@ source ~/.cargo/env && cargo test
 npx -y wrangler@4 d1 migrations apply DB --local --config wrangler.test.toml --persist-to .wrangler-test-e2e
 npx -y wrangler@4 dev --config wrangler.test.toml --persist-to .wrangler-test-e2e --port 8109   # needs worker-build on PATH
 BASE_URL=http://localhost:8109 node ../e2e/accounts.mjs   # API plus real browsers; NO_UI=1 skips the browsers (and still covers password, data and peek)
+```
+
+## New-player step counts
+
+`POST /api/count {step}` adds one to today's number for a step (`opened`, `shared`, `scanned`, `replay`, `back`). Each
+device sends a step at most once a day (`web/src/lib/count.ts`); only the totals are kept, no id or IP. Read them:
+
+```sh
+npx -y wrangler@4 d1 execute DB --remote --command "SELECT day, step, n FROM counts ORDER BY day DESC, step"
 ```
 
 ## Build and run

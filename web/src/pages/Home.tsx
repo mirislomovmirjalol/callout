@@ -15,6 +15,10 @@ import { peekLine, usePeek } from '@/lib/peek'
 import { removeRecent, timeAgo, useRecent } from '@/lib/recent'
 import { updateSettings, useSetting } from '@/lib/settings'
 import { clearTravel, captureCard, flyOut, peekTravel } from '@/lib/travel'
+import { SoloCard, TryButton } from '@/components/Solo'
+import { t } from '@/lib/i18n'
+import { startSolo, useSolo } from '@/lib/solo'
+import { canRecord } from '@/lib/clip-actions'
 
 /** Touch and pen: holding a card opens its remove tray. The click that ends the hold is swallowed. */
 function longPress(fire: () => void) {
@@ -67,6 +71,7 @@ export function Home() {
   const squads = useAccount((s) => s.squads)
   const incoming = useAccount((s) => s.incoming.length)
   const installRow = useInstallRow()
+  const solo = useSolo()
   const [hint, setHint] = useState(false)
   const root = useRef<HTMLElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -132,8 +137,8 @@ export function Home() {
       autoComplete="nickname"
       autoCapitalize="words"
       enterKeyHint="go"
-      placeholder="Your name"
-      aria-label="Your name"
+      placeholder={t('Your name')}
+      aria-label={t('Your name')}
       aria-describedby={hint ? 'name-hint' : undefined}
       aria-invalid={hint && nickname.trim() === ''}
       onChange={(e) => {
@@ -152,19 +157,19 @@ export function Home() {
 
   const hintLine = hint && nickname.trim() === '' && (
     <p id="name-hint" role="status" className="hint-line bad">
-      Type your name first, so your friends know who is who.
+      {t('Type your name first, so your friends know who is who.')}
     </p>
   )
 
   const settings = (
-    <button type="button" className="ibtn" aria-label="Settings" onClick={() => tray.open('settings')}>
+    <button type="button" className="ibtn" aria-label={t('Settings')} onClick={() => tray.open('settings')}>
       <Icon name="sliders" size={22} />
     </button>
   )
 
   if (first) {
     return (
-      <main ref={root} className="view pg-home" data-first data-tray-inert aria-label="Home">
+      <main ref={root} className="view pg-home" data-first data-tray-inert aria-label={t('Home')}>
         <div className="home">
           <div className="top hfade">
             <span className="grow" />
@@ -172,19 +177,37 @@ export function Home() {
             {settings}
           </div>
           <div className="hblocks">
-            <section className="ha first-a" aria-label="You">
-              <PersonCircle name={nickname} color={myColor} size={112} />
-              {nameField(true)}
-              {hintLine}
+            <section className="ha intro" aria-label={t('Callout')}>
+              <h1 className="intro-h">{t('See how you died. On your phone, before the next round.')}</h1>
+              <p className="intro-p">{t('Callout keeps the last seconds of your CS2 screen. Die, tap Replay on your phone, and watch it slowed down. No account, nothing to install.')}</p>
+              {solo ? (
+                <SoloCard />
+              ) : (
+                <>
+                  <ol className="intro-steps">
+                    <li>{t('Share your screen')}</li>
+                    <li>{t('Scan the code with your phone')}</li>
+                    <li>{t('Die, tap Replay')}</li>
+                  </ol>
+                  <TryButton className="intro-try" />
+                </>
+              )}
             </section>
-            <section className="hb first-b hfade" aria-label="Start">
-              <Btn label="Start a room" onClick={newRoom} />
-              <Btn label="I have a link" tone="quiet" onClick={joinLink} />
+            <section className="hb first-b hfade" aria-label={t('Voice for your squad')}>
+              <h2 className="lbl">{t('Voice for your squad')}</h2>
+              <div className="first-voice">
+                <PersonCircle name={nickname} color={myColor} size={44} />
+                {nameField(true)}
+              </div>
+              {hintLine}
+              <Btn label={t('Start a room')} tone="quiet" onClick={newRoom} />
+              <Btn label={t('I have a link')} tone="quiet" onClick={joinLink} />
               {available && !user && (
                 <button type="button" className="text-btn" onClick={() => tray.open('signin')}>
-                  Sign in
+                  {t('Sign in')}
                 </button>
               )}
+              <Faq />
             </section>
           </div>
         </div>
@@ -226,7 +249,7 @@ export function Home() {
           <ServiceSwitch className="svc-wide" />
           {available && !user && (
             <button type="button" className="pill-btn quiet" onClick={() => tray.open('signin')}>
-              Sign in
+              {t('Sign in')}
             </button>
           )}
           {settings}
@@ -253,20 +276,26 @@ export function Home() {
           </section>
 
           <section className="hb" aria-label="More">
+            {solo && <SoloCard />}
             {others.length > 0 && <div className="rrows hfade">{others.map(rowOf)}</div>}
             {user && <FriendsRow onJoin={(room) => enterSpace(room)} />}
             <div className="pills hfade">
               <button type="button" className="pill-btn quiet" onClick={newRoom}>
-                New room
+                {t('New room')}
               </button>
               <button type="button" className="pill-btn quiet" onClick={joinLink}>
-                Join with a link
+                {t('Join with a link')}
               </button>
+              {!solo && canRecord() && (
+                <button type="button" className="pill-btn quiet" onClick={() => startSolo(() => tray.open('phone'))}>
+                  {t('Replay on my phone')}
+                </button>
+              )}
             </div>
             {installRow && (
               <div className="hs-row hfade">
                 <button type="button" className="hs-main" onClick={() => tray.open('homescreen')}>
-                  Put Callout on your Home Screen
+                  {t('Put Callout on your Home Screen')}
                 </button>
                 <button type="button" className="hs-x" aria-label="Hide this" onClick={dismissInstall}>
                   <Icon name="x" size={16} stroke={2} />
@@ -315,5 +344,24 @@ function FriendsRow({ onJoin }: { onJoin: (room: string) => void }) {
         })}
       </div>
     </section>
+  )
+}
+
+/** The questions a new player asks before trying it. Answers say only what is true today (no FPS number until it is measured). */
+function Faq() {
+  const items: Array<[string, string]> = [
+    [t('Is it a cheat?'), t('No. Callout never reads or changes the game. It records your screen the way OBS or Discord does, and reads only what CS2 itself sends through Valve\'s Game State Integration: your health, money and the round. During a match CS2 sends nothing about the enemy.')],
+    [t('Does it cost FPS?'), t('Recording uses the video encoder in your graphics card, the part streamers use, at 720p and 30 frames a second. We have not measured it on many PCs yet: if your FPS drops, turn Record off.')],
+    [t('Is my screen uploaded?'), t('No. The last 30 seconds stay in this browser on your PC. A replay goes straight to your phone, or through our server without being kept.')],
+  ]
+  return (
+    <div className="faq">
+      {items.map(([q, a]) => (
+        <details key={q}>
+          <summary>{q}</summary>
+          <p className="note">{a}</p>
+        </details>
+      ))}
+    </div>
   )
 }

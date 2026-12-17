@@ -4,8 +4,10 @@ import { clips, type PhoneClip } from './client'
 import { Icon } from './icons'
 import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
+import { t } from '@/lib/i18n'
+import { ShareClip } from './ShareClip'
 
-const KIND: Record<PhoneClip['kind'], string> = { death: 'How I died', moment: 'Highlight', manual: 'Clip' }
+const KIND: Record<PhoneClip['kind'], string> = { death: t('How I died'), moment: t('Highlight'), manual: t('Clip'), lineup: t('Lineup') }
 
 function Player({ clip, onClose }: { clip: PhoneClip; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -15,15 +17,16 @@ function Player({ clip, onClose }: { clip: PhoneClip; onClose: () => void }) {
   useEffect(() => {
     if (video.current) video.current.playbackRate = slow ? 0.5 : 1
   }, [slow, clip.id])
-  const sub = [clip.round ? `Round ${clip.round}` : '', clip.map.replace(/^de_/, '')].filter(Boolean).join(' · ')
+  const sub = [clip.round ? t('Round {n}', { n: clip.round }) : '', clip.map.replace(/^de_/, '')].filter(Boolean).join(' · ')
   return (
     <div className="ccard">
       <div className="chead">
         <div>
-          <div className="ct">{clip.kind === 'death' ? 'How I died' : clip.title || KIND[clip.kind]}</div>
+          <div className="ct">{clip.kind === 'death' && clip.title !== t('Replay') ? KIND.death : clip.title || KIND[clip.kind]}</div>
           {sub && <div className="cs">{sub}</div>}
         </div>
-        <button type="button" className="cx" aria-label="Close" onClick={onClose}>
+        <ShareClip url={clip.url} title={clip.title || KIND[clip.kind]} />
+        <button type="button" className="cx" aria-label={t('Close')} onClick={onClose}>
           <Icon name="x" size={18} />
         </button>
       </div>
@@ -62,7 +65,7 @@ export function ClipCard({ fallback }: { fallback?: ReactNode }) {
     <div className="clipwrap">
       <Player clip={shown} onClose={() => setHidden(shown.id)} />
       {others.length > 0 && (
-        <div className="cchips" role="group" aria-label="Other clips">
+        <div className="cchips" role="group" aria-label={t('Other clips')}>
           {others.map((c) => (
             <button key={c.id} type="button" className="chip" onClick={() => { select(); setHidden(null); setPicked(c.id) }}>
               {c.title || KIND[c.kind]}

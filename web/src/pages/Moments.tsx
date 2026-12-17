@@ -22,14 +22,19 @@ import { settingsStore } from '@/lib/settings'
 import { useStore } from '@/lib/store'
 import { tap } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+import { num, t } from '@/lib/i18n'
+import { SoloCard, TryButton } from '@/components/Solo'
+import { saveLineup } from '@/lib/lineups'
+import { recorderStore } from '@/lib/recorder'
+import { useSolo } from '@/lib/solo'
 
 const PlanView = lazy(() => import('@/components/tactics/PlanView').then((m) => ({ default: m.PlanView })))
 
 const TABS: Array<{ id: MomentsTab; label: string; icon: IconName }> = [
-  { id: 'clips', label: 'Clips', icon: 'film' },
-  { id: 'live', label: 'Live', icon: 'wave' },
-  { id: 'plans', label: 'Plans', icon: 'plan' },
-  { id: 'settings', label: 'Settings', icon: 'sliders' },
+  { id: 'clips', label: t('Clips'), icon: 'film' },
+  { id: 'live', label: t('Live'), icon: 'wave' },
+  { id: 'plans', label: t('Plans'), icon: 'plan' },
+  { id: 'settings', label: t('Settings'), icon: 'sliders' },
 ]
 
 const goTab = (tab: MomentsTab) => {
@@ -43,7 +48,7 @@ const calm = () => !document.documentElement.dataset.vt
 export default function Moments({ tab }: { tab: MomentsTab }) {
   useEffect(() => void rememberMomentsTab(tab), [tab])
   useEffect(() => {
-    document.title = 'Moments, Callout'
+    document.title = `${t('Moments')}, Callout`
     return () => {
       document.title = 'Callout'
     }
@@ -62,7 +67,7 @@ export default function Moments({ tab }: { tab: MomentsTab }) {
     <main className={cn('view pg-mo', enter && 'enter')} data-tray-inert aria-label="Moments" data-tab={tab}>
       <div className="mo">
         <header className="mo-top">
-          <h1 className="mo-title">Moments</h1>
+          <h1 className="mo-title">{t('Moments')}</h1>
           <span className="grow" />
           <CallPill />
           <ServiceSwitch className="svc-wide" />
@@ -96,8 +101,8 @@ function useNow(ms: number, on = true): number {
   return now
 }
 
-const PHASES: Record<string, string> = { warmup: 'Warmup', live: 'Live', intermission: 'Half time', gameover: 'Match over' }
-const MODES: Record<string, string> = { competitive: 'Competitive', premier: 'Premier', casual: 'Casual', scrimcomp2v2: 'Wingman', deathmatch: 'Deathmatch' }
+const PHASES: Record<string, string> = { warmup: t('Warmup'), live: t('Live'), intermission: t('Half time'), gameover: t('Match over') }
+const MODES: Record<string, string> = { competitive: t('Competitive'), premier: 'Premier', casual: t('Casual'), scrimcomp2v2: t('Wingman'), deathmatch: t('Deathmatch') }
 
 function Card({ i, title, children, className }: { i: number; title?: string; children: ReactNode; className?: string }) {
   const rise = useMemo(calm, [])
@@ -122,7 +127,10 @@ function LiveTab() {
   const live = useStore(gameStore, (s) => s.live)
   const seenAt = useStore(gameStore, (s) => s.seenAt)
   const bomb = useStore(gameStore, (s) => s.bomb)
+  const rec = useStore(recorderStore, (s) => s.state === 'on')
   const user = useAccount((s) => s.user)
+  const solo = useSolo()
+  const inCall = useStore(sessionStore, (s) => s.phase === 'room')
   const now = useNow(1000)
   const fresh = !!seenAt && now - seenAt < 90_000
   const planted = bomb?.state === 'planted' && bomb.blowsAt > now
@@ -130,66 +138,73 @@ function LiveTab() {
   let i = 0
   return (
     <div className="mo-grid">
+      {solo && (
+        <Card i={i++} title={t('Replay on my phone')} className="mo-solo">
+          <SoloCard />
+        </Card>
+      )}
+
       <Card i={i++} title="CS2" className="mo-conn">
         <Status connected={!!seenAt} />
-        {!fresh && <p className="note">{user ? 'Start CS2 with Callout connected and your match shows up here.' : 'Sign in and connect CS2 to see your match here.'}</p>}
-        {!fresh && <Btn tone="quiet" small label={user ? 'Connect CS2' : 'Sign in'} onClick={() => (user ? goTab('settings') : tray.open('signin'))} />}
+        {!fresh && <p className="note">{user ? t('Start CS2 with Callout connected and your match shows up here.') : t('Sign in and connect CS2 to see your match here.')}</p>}
+        {!fresh && <Btn tone="quiet" small label={user ? t('Connect CS2') : t('Sign in')} onClick={() => (user ? goTab('settings') : tray.open('signin'))} />}
       </Card>
 
       {live && fresh && (
-        <Card i={i++} title="Match" className="mo-match">
+        <Card i={i++} title={t('Match')} className="mo-match">
           <div className="mo-map">
             <b>{mapName(live.map)}</b>
-            <small>{[MODES[live.mode] ?? '', PHASES[live.phase] ?? '', live.round ? `Round ${live.round + (live.roundPhase === 'over' ? 0 : 1)}` : ''].filter(Boolean).join(' · ')}</small>
+            <small>{[MODES[live.mode] ?? '', PHASES[live.phase] ?? '', live.round ? t('Round {n}', { n: live.round + (live.roundPhase === 'over' ? 0 : 1) }) : ''].filter(Boolean).join(' · ')}</small>
           </div>
-          <div className="mo-score" aria-label={`Counter-Terrorists ${live.ct}, Terrorists ${live.t}`}>
+          <div className="mo-score" aria-label={`CT ${live.ct}, T ${live.t}`}>
             <span className={cn('side ct', live.team === 'CT' && 'mine')}>CT</span>
             <b className="num">{live.ct}</b>
             <span className="dash">:</span>
             <b className="num">{live.t}</b>
             <span className={cn('side t', live.team === 'T' && 'mine')}>T</span>
           </div>
+          {rec && <Btn tone="quiet" small label={t('Save lineup')} disabled={!live.alive || live.roundPhase !== 'live'} onClick={() => void saveLineup()} />}
         </Card>
       )}
 
       {fresh && bomb && (bomb.state !== 'planted' || planted) && (
-        <Card i={i++} title="Bomb" className={cn('mo-bomb', planted && 'hot')}>
+        <Card i={i++} title={t('Bomb')} className={cn('mo-bomb', planted && 'hot')}>
           {planted ? (
             <div className="mo-bombnum">
               <b className="num">{secondsLeft(bomb.blowsAt, bombNow)}</b>
-              <small>seconds left</small>
+              <small>{t('seconds left')}</small>
             </div>
           ) : (
-            <p className="mo-bombst">{bomb.state === 'defused' ? 'Defused' : 'Exploded'}</p>
+            <p className="mo-bombst">{bomb.state === 'defused' ? t('Defused') : t('Exploded')}</p>
           )}
         </Card>
       )}
 
       {live && fresh && (
-        <Card i={i++} title="You" className="mo-me">
+        <Card i={i++} title={t('You')} className="mo-me">
           <div className="mo-stats">
-            <Stat label="Health" value={live.alive ? live.health : 'Dead'} />
-            <Stat label={live.helmet ? 'Armor + helmet' : 'Armor'} value={live.armor} />
-            <Stat label="Money" value={`$${live.money.toLocaleString('en-US')}`} />
-            <Stat label="K / A / D" value={`${live.kills} / ${live.assists} / ${live.deaths}`} />
-            <Stat label="Round damage" value={live.roundDamage} />
-            <Stat label="MVPs" value={live.mvps} />
+            <Stat label={t('Health')} value={live.alive ? live.health : t('Dead')} />
+            <Stat label={live.helmet ? t('Armor + helmet') : t('Armor')} value={live.armor} />
+            <Stat label={t('Money')} value={`$${num(live.money)}`} />
+            <Stat label={t('K / A / D')} value={`${live.kills} / ${live.assists} / ${live.deaths}`} />
+            <Stat label={t('Round damage')} value={live.roundDamage} />
+            <Stat label="MVP" value={live.mvps} />
           </div>
           {live.weapon && (
             <p className="note mo-weapon">
               {live.weapon.toUpperCase()}
               {live.ammo || live.reserve ? ` · ${live.ammo} / ${live.reserve}` : ''}
-              {live.grenades.length ? ` · ${live.grenades.length} ${live.grenades.length === 1 ? 'grenade' : 'grenades'}` : ''}
+              {live.grenades.length ? ` · ${t('Grenades: {n}', { n: live.grenades.length })}` : ''}
             </p>
           )}
         </Card>
       )}
 
-      <Card i={i++} title="Deck" className="mo-deck">
-        <p className="note">The map, the bomb timer, squad money and your plans on a second screen.</p>
+      <Card i={i++} title={t('Phone')} className="mo-deck">
+        <p className="note">{inCall && !solo ? t('Your replays, the bomb timer, squad money and your plans on your phone.') : t('Your replays on your phone, before the next round. No account needed.')}</p>
         <div className="mo-acts">
-          <Btn label="Open deck on my phone" onClick={() => tray.open('phone')} />
-          <Btn tone="quiet" label="Open deck in new tab" onClick={openDeckTab} />
+          {!inCall ? <TryButton /> : <Btn label={t('Open deck on my phone')} onClick={() => tray.open('phone')} />}
+          {inCall && !solo && <Btn tone="quiet" label={t('Open deck in new tab')} onClick={openDeckTab} />}
         </div>
       </Card>
     </div>

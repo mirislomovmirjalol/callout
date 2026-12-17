@@ -291,7 +291,28 @@ button.me-c:active { transform: scale(.96); }
 .hs-x { width: 44px; height: 44px; margin-right: 6px; border-radius: 50%; display: grid; place-items: center; color: var(--text2); flex: none; }
 .hs-x:active { background: var(--tile-p); }
 
-/* First visit: your circle and your name, then the one thing to do. No card, no slogan. */
+/* First visit: one sentence, three steps and the one button (solo replay). Voice for a squad sits beside it with the questions people ask first. */
+.intro { display: flex; flex-direction: column; gap: 16px; max-width: 480px; }
+.intro-h { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; }
+.intro-p { font-size: 17px; line-height: 24px; color: var(--text2); text-wrap: pretty; }
+.intro-steps { list-style: none; counter-reset: s; display: grid; gap: 8px; margin: 4px 0; padding: 0; }
+.intro-steps li { counter-increment: s; display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 500; }
+.intro-steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--tile); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+.intro-try { max-width: 320px; height: 56px; border-radius: 28px; font-size: 17px; }
+.first-voice { display: flex; align-items: center; gap: 12px; }
+.first-voice .first-name { flex: 1; text-align: left; font-size: 17px; }
+.first-b .lbl { margin: 0 0 -4px; }
+.faq { display: grid; gap: 4px; margin-top: 8px; }
+.faq details { border-radius: 16px; background: var(--tile); }
+.faq summary { min-height: 48px; padding: 12px 16px; display: flex; align-items: center; font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: '+'; margin-left: auto; color: var(--text2); font-weight: 400; font-size: 20px; transition: transform 160ms var(--ease); }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq details .note { padding: 0 16px 14px; }
+.solo { gap: 6px; }
+.solo-step .ic { color: var(--text2); flex: none; }
+.solo-step.done .ic { color: var(--green); }
+.solo-step .btn { width: auto; padding: 0 16px; margin-left: auto; flex: none; }
 .first-a { display: flex; flex-direction: column; align-items: center; gap: 20px; }
 .first-name { width: 100%; max-width: 300px; height: 52px; padding: 0 20px; border-radius: 26px; background: var(--tile); text-align: center; font-size: 20px; font-weight: 600; letter-spacing: -.02em; border: 0; outline: 0; }
 .first-b { width: 100%; max-width: 360px; margin-inline: auto; }

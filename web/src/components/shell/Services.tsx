@@ -4,6 +4,8 @@
 import '@/design/services.css'
 import { Icon, type IconName } from '@/components/Icon'
 import { spaceTitle } from '@/lib/identity'
+import { isSoloSpace } from '@/lib/solo-core'
+import { t } from '@/lib/i18n'
 import { momentsPath, navigate, useRoute, type MomentsTab } from '@/lib/router'
 import { sessionStore } from '@/lib/session-state'
 import { useStore } from '@/lib/store'
@@ -21,7 +23,7 @@ export const rememberMomentsTab = (tab: MomentsTab) => (lastTab = tab)
 /** Comms is the call when there is one, Home otherwise. */
 function commsPath(): string {
   const s = sessionStore.get()
-  return s.phase !== 'lobby' && s.space ? `/r/${s.space}` : '/'
+  return s.phase !== 'lobby' && s.space && !isSoloSpace(s.space) ? `/r/${s.space}` : '/'
 }
 
 export function goService(to: Service) {
@@ -30,8 +32,8 @@ export function goService(to: Service) {
 }
 
 const SERVICES: Array<{ id: Service; label: string; icon: IconName }> = [
-  { id: 'comms', label: 'Comms', icon: 'headphones' },
-  { id: 'moments', label: 'Moments', icon: 'film' },
+  { id: 'comms', label: t('Comms'), icon: 'headphones' },
+  { id: 'moments', label: t('Moments'), icon: 'film' },
 ]
 
 function useService(): Service {
@@ -65,7 +67,7 @@ export function ServiceSwitch({ className }: { className?: string }) {
 /** The phone's bottom bar, on Home and in Moments. */
 export function ServiceBar() {
   const cur = useService()
-  const inCall = useStore(sessionStore, (s) => s.phase === 'room')
+  const inCall = useStore(sessionStore, (s) => s.phase === 'room' && !isSoloSpace(s.space))
   return (
     <nav className="svc-bar" aria-label="Services">
       {SERVICES.map((s) => (
@@ -74,7 +76,7 @@ export function ServiceBar() {
             <Icon name={s.icon} size={22} />
             {s.id === 'comms' && inCall && <span className="svc-live" aria-hidden="true" />}
           </span>
-          <span>{s.id === 'comms' && inCall ? 'In call' : s.label}</span>
+          <span>{s.id === 'comms' && inCall ? t('In call') : s.label}</span>
         </button>
       ))}
     </nav>
@@ -88,7 +90,7 @@ export function CallPill() {
   const muted = useStore(sessionStore, (s) => s.muted || s.deafened)
   const talking = useStore(sessionStore, (s) => s.localSpeaking && s.transmitting && !s.muted && !s.deafened)
   const n = useStore(sessionStore, (s) => s.peers.length + 1)
-  if (phase === 'lobby' || !space) return null
+  if (phase === 'lobby' || !space || isSoloSpace(space)) return null
   const joining = phase !== 'room'
   return (
     <div className="callpill" role="group" aria-label="Your call">
