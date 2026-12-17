@@ -76,6 +76,17 @@ pub async fn close_device(env: &Env, user: &str, device: &str) {
 pub async fn close_other_devices(env: &Env, user: &str, keep: &str) {
     user_call(env, user, "/user/close", &format!("&d=*&x={}", crate::api::urlencode(keep)), None).await;
 }
+/// Store (or with `None` forget) the hash of the user's Game State token. `exp`: when it stops working.
+pub async fn gsi_set(env: &Env, user: &str, tok: Option<(&str, Option<u64>)>) -> Result<()> {
+    let body = tok.map(|(h, exp)| serde_json::json!({ "hash": h, "exp": exp }).to_string());
+    let res = call(env, &user_name(user), "https://hub.internal/user/gsi/set", Method::Post, Some(body.unwrap_or_else(|| "null".into()))).await?;
+    if res.status_code() == 200 { Ok(()) } else { Err(Error::RustError("gsi".into())) }
+}
+/// Hand the game's raw payload to the user's object (fire and forget).
+pub async fn gsi_post(env: &Env, user: &str, body: Vec<u8>) {
+    let Ok(text) = String::from_utf8(body) else { return };
+    let _ = call(env, &user_name(user), "https://hub.internal/user/gsi", Method::Post, Some(text)).await;
+}
 /// Tell a user's open account sockets something happened (a friend request, an acceptance).
 pub async fn notify_user(env: &Env, user: &str, msg: &serde_json::Value) {
     user_call(env, user, "/user/notify", "", Some(msg.to_string())).await;
@@ -104,6 +115,24 @@ pub struct Hub {
     /// Presence cache (the truth is in this object's storage). Lost on hibernation, reloaded on demand.
     user: RefCell<Option<UserState>>,
     last_pushed: RefCell<Option<Vis>>,
+    gsi: RefCell<GsiState>,
+}
+
+/// The Game State token of an account: its hash, and when it stops working (club PCs).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+struct GsiTok {
+    hash: String,
+    exp: Option<u64>,
+}
+
+/// In memory only (a hibernation forgets the previous payload, which at worst skips one event).
+#[derive(Default)]
+struct GsiState {
+    /// `None`: not read yet. `Some(None)`: no token.
+    tok: Option<Option<GsiTok>>,
+    prev: Option<crate::core::gsi::Snap>,
+    gate: crate::core::gsi::LiveGate,
+    bucket: Bucket,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
@@ -137,7 +166,7 @@ impl DurableObject for Hub {
         if let Ok(pair) = WebSocketRequestResponsePair::new(r#"{"t":"ping"}"#, r#"{"t":"pong"}"#) {
             state.set_websocket_auto_response(&pair);
         }
-        Hub { state, env, buckets: RefCell::new(HashMap::new()), pw_busy: Cell::new(false), user: RefCell::new(None), last_pushed: RefCell::new(None) }
+        Hub { state, env, buckets: RefCell::new(HashMap::new()), pw_busy: Cell::new(false), user: RefCell::new(None), last_pushed: RefCell::new(None), gsi: RefCell::new(GsiState::default()) }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
@@ -165,6 +194,8 @@ impl DurableObject for Hub {
                 }
                 Response::ok("ok")
             }
+            "/user/gsi" => self.gsi_in(req).await,
+            "/user/gsi/set" => self.gsi_set(req).await,
             p if p.starts_with("/user/") => self.user_fetch(req, p, &url).await,
             p if p.starts_with("/pw/") => self.pw_fetch(req, p).await,
             _ => Response::error("not found", 404),
@@ -196,6 +227,70 @@ impl DurableObject for Hub {
 }
 
 impl Hub {
+    /// `POST /user/gsi/set`: a body `{hash, exp}` replaces the token, `null` forgets it.
+    async fn gsi_set(&self, mut req: Request) -> Result<Response> {
+        let tok: Option<GsiTok> = req.json().await?;
+        match &tok {
+            Some(t) => self.state.storage().put("gsi", t).await?,
+            None => {
+                self.state.storage().delete("gsi").await?;
+            }
+        }
+        let mut g = self.gsi.borrow_mut();
+        g.tok = Some(tok);
+        g.prev = None;
+        g.gate = Default::default();
+        Response::ok("ok")
+    }
+
+    /// `POST /user/gsi`: one payload from the game. Always 200; bad tokens and floods are dropped silently.
+    async fn gsi_in(&self, mut req: Request) -> Result<Response> {
+        use crate::core::gsi;
+        let body: serde_json::Value = match req.json().await {
+            Ok(b) => b,
+            Err(_) => return Response::ok("ok"),
+        };
+        let cached = self.gsi.borrow().tok.clone();
+        let tok = match cached {
+            Some(t) => t,
+            None => {
+                let t = self.state.storage().get::<GsiTok>("gsi").await.ok().flatten();
+                self.gsi.borrow_mut().tok = Some(t.clone());
+                t
+            }
+        };
+        let now = now_ms();
+        let Some(tok) = tok else { return Response::ok("ok") };
+        let given = body["auth"]["token"].as_str().unwrap_or_default();
+        if !crate::util::ct_eq(&crate::util::sha256_hex(given), &tok.hash) {
+            return Response::ok("ok");
+        }
+        if tok.exp.is_some_and(|e| now >= e) {
+            let _ = self.state.storage().delete("gsi").await;
+            self.gsi.borrow_mut().tok = Some(None);
+            return Response::ok("ok");
+        }
+        let out = {
+            let mut g = self.gsi.borrow_mut();
+            // About 30 per second per user; the rest is dropped.
+            if !g.bucket.take(now as f64, 30.0, 1000.0 / 30.0) {
+                return Response::ok("ok");
+            }
+            let Some(cur) = gsi::parse(&body) else { return Response::ok("ok") };
+            let mut out = gsi::events(g.prev.as_ref(), &cur, now);
+            if g.gate.pass(&cur.live(), now) {
+                out.insert(0, gsi::live_event(&cur.live(), now));
+            }
+            g.prev = Some(cur);
+            out
+        };
+        for mut ev in out {
+            ev["t"] = "game".into();
+            self.send_all(&ev);
+        }
+        Response::ok("ok")
+    }
+
     async fn load(&self) -> UserState {
         if let Some(u) = self.user.borrow().as_ref() {
             return u.clone();

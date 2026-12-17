@@ -716,6 +716,7 @@ pub fn channel_slug(name: &str) -> String {
 }
 
 pub mod deck;
+pub mod gsi;
 
 #[cfg(test)]
 mod tests;
