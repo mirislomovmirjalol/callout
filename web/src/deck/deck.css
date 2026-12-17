@@ -479,3 +479,4 @@ button.row:active { transform: scale(.98); background: var(--tile-p); }
 .mo-play { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; }
 .mo-play video, .mo-load { width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; background: #000; object-fit: contain; display: grid; place-items: center; color: rgba(255, 255, 255, .6); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .mo { animation: none; } }
+.gm-wait { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 14px; background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text2); font-size: 13px; font-weight: 500; white-space: nowrap; pointer-events: none; }

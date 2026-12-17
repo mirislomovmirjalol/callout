@@ -21,3 +21,22 @@ export function pushTrail(trail: GamePos[], p: GamePos): GamePos[] {
 
 /** For the wire to the phone: whole numbers. */
 export const roundPos = (p: GamePos): GamePos => ({ x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), yaw: Math.round(p.yaw), at: p.at })
+
+/**
+ * The trail as sent to the phone, which gets the whole deck state in one frame (the server's cap is 64 KiB):
+ * the last 10 s as they are (the death replay needs them), the rest of the round thinned evenly to fit `max` points.
+ */
+export function wireTrail(trail: GamePos[], max = 90): GamePos[] {
+  const n = trail.length
+  if (n <= max) return trail.map(roundPos)
+  const lastAt = trail[n - 1].at
+  let cut = n
+  while (cut > 0 && trail[cut - 1].at >= lastAt - 10_000 && n - cut < Math.floor(max / 2)) cut--
+  const recent = trail.slice(cut)
+  const room = max - recent.length
+  const old = trail.slice(0, cut)
+  const step = old.length / Math.max(1, room)
+  const thin: GamePos[] = []
+  for (let i = 0; i < room && Math.floor(i * step) < old.length; i++) thin.push(old[Math.floor(i * step)])
+  return [...thin, ...recent].map(roundPos)
+}

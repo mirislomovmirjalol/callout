@@ -321,6 +321,7 @@ export function MoreSection() {
       {isOverlaySupported() && <NavRow icon="monitor" label="Overlay" onClick={() => tray.go('settings.overlay')} />}
       <NavRow icon="users" label="Voice positions" value={positions ? 'On' : 'Off'} onClick={() => tray.go('settings.positions')} />
       {canRecord() && <NavRow icon="film" label="Game" value="CS2" onClick={() => tray.go('settings.game')} />}
+      <NavRow icon="record" label="Moments" onClick={() => tray.go('settings.moments')} />
       <NavRow icon="flask" label="Voice lab" onClick={() => tray.go('settings.lab')} />
       <SwitchRow icon="phone" label="Vibration" hint="A short tap on your phone for presses and messages" on={haptics} onChange={(checked) => updateSettings({ haptics: checked })} />
       <NavRow

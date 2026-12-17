@@ -3,7 +3,6 @@
 import { useRef, useState } from 'react'
 import { command, deck, setMuted } from './client'
 import { Filled } from './icons'
-import { setShowDeath, showDeath } from './DeathReplay'
 import { Circle, Seg, Slider, SwitchRow } from './ui'
 import { useStore } from '@/lib/store'
 import type { DeckMode, DeckPerson, DeckSettingKey } from '@/lib/deck-protocol'
@@ -56,7 +55,6 @@ export function AudioPanel() {
   const st = view.state
   if (!st) return <div className="loading">Loading…</div>
   const muted = view.pending.muted ?? st.muted
-  const showMine = useStore(showDeath, (s) => s.on)
   const others = (st.channels.find((c) => c.id === st.channel)?.people ?? []).filter((p) => !p.me)
 
   return (
@@ -65,7 +63,6 @@ export function AudioPanel() {
         <SwitchRow label="Mute my mic" on={muted} onChange={setMuted} />
         <Seg label="Talk mode" value={st.mode} options={MODES} onChange={(v) => setting('transmitMode', v)} />
         <SwitchRow label="Noise suppression" on={st.noise !== 'off'} onChange={(on) => setting('suppression', on ? 'rnnoise' : 'off')} />
-        <SwitchRow label="Show my death" sub="Replays how you died, at half speed" on={showMine} onChange={setShowDeath} />
       </div>
       <div className="scroll">
         <div className="stack">

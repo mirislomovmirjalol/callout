@@ -256,6 +256,7 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
         </g>
       </svg>
       <span className="gm-name">{base.name}</span>
+      {dots.length === 0 && crosses.length === 0 && <span className="gm-wait">Waiting for your position from CS2</span>}
       {!replay && <div className="gm-tools">
         {base.lower && <button type="button" onClick={() => setFlip(!flip)} aria-label="Switch floor">{shown === 'upper' ? 'Upper' : 'Lower'}</button>}
         <button type="button" onClick={turn} aria-pressed={rot} aria-label="Turn the map around">180°</button>

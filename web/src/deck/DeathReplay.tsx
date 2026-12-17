@@ -42,7 +42,8 @@ export function DeathReplay() {
   const game = gameOf(useStore(deck, (s) => s.state))
   const rec = useStore(deck, (s) => !!s.state?.rec)
   const items = useStore(clips, (s) => s.items)
-  const on = useStore(showDeath, (s) => s.on)
+  // Set in the PC's Moments settings.
+  const on = useStore(deck, (s) => s.state?.deathReplay !== false)
   const [view, setView] = useState<View | null>(null)
   const prev = useRef<boolean | undefined>(undefined)
   const alive = game?.me.alive

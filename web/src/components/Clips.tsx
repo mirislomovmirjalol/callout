@@ -96,18 +96,16 @@ export function ClipsBody() {
       </div>
     )
   }
-  const share = useSetting('shareAngles')
   const on = rec.state === 'on'
-  const hint = rec.state === 'asking' ? 'Pick your game screen' : rec.state === 'error' ? (rec.error ?? 'Could not record') : on ? 'Keeping the last 30 seconds' : 'Keeps the last 30 seconds of your screen'
+  const auto = useSetting('autoDelete')
   return (
     <div className="onepage">
       <div className="stack">
-        <ToggleRow icon="record" label="Record" hint={hint} on={on || rec.state === 'asking'} onChange={() => toggleRecording()} />
-        <ToggleRow label="Share my view when a teammate keeps a clip" hint="They get your screen for that moment. Needs Record on." on={share} onChange={(v) => updateSettings({ shareAngles: v })} />
-        <Btn label="Clip the last 30 seconds" disabled={!on} onClick={() => void clipNow()} />
+        <Btn label={on ? 'Clip the last 30 seconds' : 'Turn on Record in Moments settings'} disabled={!on} onClick={() => void clipNow()} />
+        <Row icon="sliders" label="Moments settings" onClick={() => tray.go('settings.moments')} />
       </div>
       {clips.length === 0 ? (
-        <p className="note">Your deaths and best rounds show up here. Keep the ones you want: the rest go when the match ends. Press K to clip any time.</p>
+        <p className="note">Your deaths and best rounds show up here.{auto ? ' Keep the ones you want: the rest go when the match ends.' : ''} Press K to clip any time.</p>
       ) : (
         groups.map((g) => (
           <div key={g.match} className="cgroup">
@@ -123,6 +121,26 @@ export function ClipsBody() {
         ))
       )}
       <Row icon="sliders" label="Game settings" onClick={() => tray.go('settings.game')} />
+    </div>
+  )
+}
+
+/** Settings > Moments: everything about recording and clips, and nothing else. */
+export function MomentsSettingsBody() {
+  const rec = useStore(recorderStore, (s) => s)
+  const share = useSetting('shareAngles')
+  const death = useSetting('deathReplay')
+  const auto = useSetting('autoDelete')
+  const on = rec.state === 'on'
+  const hint = rec.state === 'asking' ? 'Pick your game screen' : rec.state === 'error' ? (rec.error ?? 'Could not record') : on ? 'Keeping the last 30 seconds' : 'Keeps the last 30 seconds of your screen'
+  return (
+    <div className="onepage">
+      <div className="stack">
+        {canRecord() && <ToggleRow icon="record" label="Record" hint={hint} on={on || rec.state === 'asking'} onChange={() => toggleRecording()} />}
+        <ToggleRow label="Show my death on the phone" hint="Full screen at half speed, once. Tap to skip." on={death} onChange={(v) => updateSettings({ deathReplay: v })} />
+        <ToggleRow label="Delete clips I didn't keep" hint={auto ? 'When the match ends. Kept clips stay.' : 'Off: every clip stays until you delete it.'} on={auto} onChange={(v) => updateSettings({ autoDelete: v })} />
+        <ToggleRow label="Share my view when a teammate keeps a clip" hint="They get your screen for that moment. Needs Record on." on={share} onChange={(v) => updateSettings({ shareAngles: v })} />
+      </div>
     </div>
   )
 }

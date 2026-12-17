@@ -44,6 +44,7 @@ const AssistantBody = lazy(() => import('@/components/VoiceFeatures').then((m) =
 const PositionsBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PositionsBody })))
 const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ default: m.PlaceBody })))
 const ClipsBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.ClipsBody })))
+const MomentsSettingsBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.MomentsSettingsBody })))
 const GameBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.GameBody })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
 
@@ -136,6 +137,14 @@ function ClipsStep() {
   )
 }
 
+function MomentsSettingsStep() {
+  return (
+    <Suspense fallback={null}>
+      <MomentsSettingsBody />
+    </Suspense>
+  )
+}
+
 function GameStep() {
   return (
     <Suspense fallback={null}>
@@ -160,6 +169,7 @@ export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'p
   phone: def('Phone remote', PhoneBody),
   clips: def('Moments', ClipsStep),
   'settings.game': def('Game', GameStep),
+  'settings.moments': def('Moments settings', MomentsSettingsStep),
   'settings.sound': def('Sound', SoundSection),
   'settings.place': def('Sound place', PlaceStep, { title: (p) => (p.id ? 'Sound place' : 'Save this place') }),
   'settings.tune': def('Fine-tune', TuneSection),

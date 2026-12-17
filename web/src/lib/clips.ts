@@ -1,3 +1,4 @@
+import { settingsStore } from './settings'
 import { MAX_BYTES, MAX_CLIPS, pruneIds } from './clips-core'
 import { currentMatchId, onMatchStart } from './match'
 import { staleIds } from './moments-core'
@@ -127,5 +128,6 @@ export async function keepClip(id: string, saved: boolean): Promise<void> {
 
 // A new match started: unsaved clips of the matches before it go.
 onMatchStart((current) => {
+  if (!settingsStore.get().autoDelete) return
   void listClips().then((clips) => staleIds(clips, current).forEach((id) => void deleteClip(id)))
 })

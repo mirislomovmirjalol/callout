@@ -132,10 +132,10 @@ impl Snap {
         }
     }
 
-    /// A position sample worth sending: it is me, alive, in a live map.
+    /// A position sample worth sending: it is me, alive, in a live match or warmup.
     pub fn pos_event(&self, at: u64) -> Option<Value> {
         let ([x, y, z], yaw) = (self.pos?, self.yaw?);
-        (self.me && self.health > 0 && self.phase == "live").then(|| json!({ "ev": "pos", "x": r1(x), "y": r1(y), "z": r1(z), "yaw": r1(yaw), "at": at }))
+        (self.me && self.health > 0 && matches!(self.phase.as_str(), "live" | "warmup")).then(|| json!({ "ev": "pos", "x": r1(x), "y": r1(y), "z": r1(z), "yaw": r1(yaw), "at": at }))
     }
 }
 
@@ -623,7 +623,10 @@ mod tests {
         assert!(spec.pos_event(9).is_none());
         let mut warm = c.clone();
         warm.phase = "warmup".into();
-        assert!(warm.pos_event(9).is_none());
+        assert!(warm.pos_event(9).is_some(), "warmup counts: that is when people try it");
+        let mut menu = c.clone();
+        menu.phase = "gameover".into();
+        assert!(menu.pos_event(9).is_none());
     }
 
     #[test]

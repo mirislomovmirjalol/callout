@@ -43,7 +43,7 @@ import {
 import { isLocalMuted, getVolume, setVolume, settingsStore, updateSettings } from './settings'
 import { SOUNDS } from './soundboard'
 import { createStore, useStore } from './store'
-import { roundPos } from './trail'
+import { roundPos, wireTrail } from './trail'
 
 export interface DeckPhone {
   id: string
@@ -192,7 +192,10 @@ function buildGame(): DeckGameState | null {
   const { live, seenAt, bomb, roundStartedAt, freezeStartedAt, lastFreezeMs } = gameStore.get()
   const now = Date.now()
   if (!live || !seenAt || now - seenAt > 30_000) return null
-  const squad = squadMembers().map((m) => ({ ...m, trail: m.trail.map(roundPos), diedAt: m.diedAt && roundPos(m.diedAt) }))
+  // The whole deck state goes in one frame (64 KiB cap): trails are thinned, more so with a bigger squad.
+  const members = squadMembers()
+  const max = members.length > 3 ? 60 : 90
+  const squad = members.map((m) => ({ ...m, trail: wireTrail(m.trail, max), diedAt: m.diedAt && roundPos(m.diedAt) }))
   // Every time in here is this PC's clock; `now` lets the phone shift them to its own.
   return { me: live, squad, bomb, ago: Math.round((now - seenAt) / 1000), now, nades: squadNades(now), clock: clockView({ roundStartedAt, freezeStartedAt, lastFreezeMs }, live) }
 }
@@ -248,6 +251,7 @@ export function buildState(): DeckState {
     notices: noticeStore.get().list.slice(-12),
     game: buildGame(),
     rec: recorderStore.get().state === 'on',
+    deathReplay: settingsStore.get().deathReplay,
   }
 }
 
@@ -255,6 +259,11 @@ function sendState(to?: string) {
   lastSent = performance.now()
   const state = buildState()
   lastLevelsN = state.n
+  // The server drops a frame over 64 KiB, and the phone would freeze on old data: shrink the trails until it fits.
+  for (const keep of [30, 10, 0]) {
+    if (!state.game || JSON.stringify(state).length < 60_000) break
+    state.game = { ...state.game, squad: state.game.squad.map((m) => ({ ...m, trail: m.trail.slice(-Math.max(1, keep)) })) }
+  }
   sendDeck({ t: 'deck_state', s: state, ...(to ? { to } : {}) })
 }
 

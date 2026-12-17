@@ -75,6 +75,8 @@ export interface DeckState {
   game?: DeckGameState | null
   /** The PC is recording its screen. */
   rec?: boolean
+  /** Moments setting on the PC: show my death on the phone (absent = on). */
+  deathReplay?: boolean
 }
 
 /**

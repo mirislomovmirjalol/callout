@@ -70,7 +70,8 @@ export function handleGame(m: { [k: string]: unknown }) {
     return
   }
   if (m.ev === 'pos') {
-    const p: GamePos = { x: Number(m.x), y: Number(m.y), z: Number(m.z), yaw: Number(m.yaw), at: Number(m.at) || seenAt }
+    // Stamped with this PC's clock (like teammates' samples and nades), never the server's: the PC clock can be off.
+    const p: GamePos = { x: Number(m.x), y: Number(m.y), z: Number(m.z), yaw: Number(m.yaw), at: seenAt }
     if (![p.x, p.y, p.z, p.yaw].every(Number.isFinite)) return
     const prev = gameStore.get()
     gameStore.patch({ pos: p, trail: pushTrail(prev.trail, p), seenAt })
