@@ -31,6 +31,13 @@ export function Icon({ name, size = 20, sw = 1.75, className }: { name: keyof ty
 
 /** Filled, rounded family: tab bar and the big buttons. */
 const FILLED = {
+  game: (
+    <>
+      <path fillRule="evenodd" d="M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4zm0 3a6.2 6.2 0 1 1 0 12.4 6.2 6.2 0 0 1 0-12.4z" />
+      <circle cx="12" cy="12" r="2.3" />
+      <path d="M11 1.2h2v5h-2zM11 17.8h2v5h-2zM1.2 11h5v2h-5zM17.8 11h5v2h-5z" />
+    </>
+  ),
   room: (
     <>
       <circle cx="9" cy="8" r="3.7" />

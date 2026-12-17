@@ -1,37 +1,9 @@
-// "How I died" and the live strip. Both sit on top of the Room tab's list and only exist while there is something to show.
+// "How I died" and the clips of this session, on the Game tab. Only exists while there is something to show.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clips, type PhoneClip } from './client'
 import { Icon } from './icons'
 import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
-import type { DeckGame } from '@/lib/deck-protocol'
-
-/** HP, money, round and score, from the game. Fades when the game has been quiet. */
-export function LiveStrip({ game }: { game: DeckGame }) {
-  const stale = game.ago > 10
-  return (
-    <div className={`live${stale ? ' stale' : ''}${game.alive ? '' : ' dead'}`} role="group" aria-label={`Game, round ${game.round}`}>
-      <div>
-        <b className="num">{game.alive ? game.health : 0}</b>
-        <small>HP</small>
-      </div>
-      <div>
-        <b className="num">${game.money}</b>
-        <small>Money</small>
-      </div>
-      <div>
-        <b className="num">{game.round}</b>
-        <small>Round</small>
-      </div>
-      <div>
-        <b className="num">
-          {game.ct}:{game.t}
-        </b>
-        <small>CT : T</small>
-      </div>
-    </div>
-  )
-}
 
 const KIND: Record<PhoneClip['kind'], string> = { death: 'How I died', moment: 'Highlight', manual: 'Clip' }
 
@@ -72,15 +44,6 @@ function Player({ clip, onClose }: { clip: PhoneClip; onClose: () => void }) {
 }
 
 /** The newest death clip, or the clip you picked below it. Closing hides it until something newer arrives. */
-/** Before the first match: what will show here, and what is still missing. */
-export function GameHint({ rec }: { rec: boolean }) {
-  return (
-    <p className="hint" role="note">
-      {rec ? 'Recording. Your HP and how you died show here.' : 'Turn on Record on the PC to see how you died here.'}
-    </p>
-  )
-}
-
 export function ClipCard({ fallback }: { fallback?: ReactNode }) {
   const items = useStore(clips, (s) => s.items)
   const [picked, setPicked] = useState<string | null>(null)

@@ -1,8 +1,7 @@
-// Room tab: a compact room header, the game area, the big Mute, Deafen and Clip, and who is here (tap for volume).
+// Room tab: voice only. A compact room header, the big Mute and Deafen, and who is here (tap for volume).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { command, deck, setDeafened, setMuted } from './client'
 import { Filled, Glyph } from './icons'
-import { ClipCard, GameHint, LiveStrip } from './ClipCard'
 import { Circle, LiveCircle, Roll, Sheet, Slider, SwitchRow } from './ui'
 import { RESIZE, Spring } from './spring'
 import { usePresence } from '@/lib/presence'
@@ -162,9 +161,6 @@ export function RoomPanel() {
             ))}
           </div>
         )}
-        <div className="game">
-          <ClipCard fallback={st.game ? <LiveStrip game={st.game} /> : <GameHint rec={!!st.rec} />} />
-        </div>
       </div>
       <div className="rr">
         <div className="controls">
@@ -180,13 +176,6 @@ export function RoomPanel() {
             <span>
               {deafened ? 'Deafened' : 'Deafen'}
               <small>{deafened ? 'Tap to hear' : 'You hear all'}</small>
-            </span>
-          </button>
-          <button type="button" className="big clipbtn" disabled={!st.rec} onClick={() => { tick(); command({ action: 'clip' }) }}>
-            <Filled name="film" size={24} />
-            <span>
-              Clip
-              <small>{st.rec ? 'Save the last 30 seconds' : 'Turn on Record on the PC'}</small>
             </span>
           </button>
         </div>
