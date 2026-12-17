@@ -106,15 +106,15 @@ export function MomentsSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** The big row under the Clip button. */
-export function MomentsEntry() {
+export function MomentsEntry({ compact }: { compact?: boolean } = {}) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className="big clipbtn" onClick={() => { select(); setOpen(true) }}>
+      <button type="button" className={`big${compact ? '' : ' clipbtn'}`} onClick={() => { select(); setOpen(true) }}>
         <Filled name="film" size={24} />
         <span>
           Moments
-          <small>Your clips by match, keep the best</small>
+          <small>{compact ? 'Saved clips' : 'Your clips by match, keep the best'}</small>
         </span>
       </button>
       {open && <MomentsSheet onClose={() => setOpen(false)} />}

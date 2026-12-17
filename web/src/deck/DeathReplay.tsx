@@ -101,13 +101,28 @@ export function DeathReplay() {
     }, 2000)
     return () => clearTimeout(t)
   }, [view?.mode]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!view) return null
-  if (view.mode === 'map' && !hasPath(view.squad)) return null
+  // On the way out the last view stays for the fade.
+  const [exit, setExit] = useState<View | null>(null)
+  const last = useRef<View | null>(null)
+  useEffect(() => {
+    if (view) {
+      last.current = view
+      return
+    }
+    if (!last.current) return
+    setExit(last.current)
+    last.current = null
+    const t = window.setTimeout(() => setExit(null), 220)
+    return () => clearTimeout(t)
+  }, [view])
+  const shown = view ?? exit
+  if (!shown) return null
+  if (shown.mode === 'map' && !hasPath(shown.squad)) return null
   return (
-    <div className="dr" role="dialog" aria-label="How you died" onClick={close}>
-      {view.mode === 'clip' && (
+    <div className={`dr${view ? '' : ' out'}`} role="dialog" aria-label="How you died" onClick={close}>
+      {shown.mode === 'clip' && (
         <video
-          src={view.url}
+          src={shown.url}
           autoPlay
           muted
           playsInline
@@ -118,13 +133,16 @@ export function DeathReplay() {
           onError={close}
         />
       )}
-      {view.mode === 'map' && (
+      {shown.mode === 'map' && (
         <div className="dr-map">
-          <SquadMap map={view.map} squad={view.squad} meAlive={false} replay={{ speed: 0.5, onDone: close }} />
+          <SquadMap map={shown.map} squad={shown.squad} meAlive={false} replay={{ speed: 0.5, onDone: close }} />
         </div>
       )}
-      {view.mode === 'wait' && <span className="dr-wait">Getting your death…</span>}
-      <span className="dr-skip">Tap to skip</span>
+      {shown.mode === 'wait' && <span className="dr-wait">Getting your death…</span>}
+      <button type="button" className="dr-x" aria-label="Skip" onClick={(e) => { e.stopPropagation(); close() }}>
+        Skip
+      </button>
+      <span className="dr-skip">Tap anywhere to skip</span>
     </div>
   )
 }

@@ -29,6 +29,8 @@ function Bomb({ bomb: pcBomb, offset }: { bomb: NonNullable<DeckGameState['bomb'
       clearTimeout(hide)
     }
   }, [bomb.plantedAt, bomb.state])
+  // The bar drains on the compositor from the plant to the blast, so it moves every frame, not every 100 ms.
+  const drain = useMemo(() => ({ animationDuration: `${bomb.blowsAt - bomb.plantedAt}ms`, animationDelay: `${bomb.plantedAt - Date.now()}ms` }), [bomb.plantedAt, bomb.blowsAt])
   const v = bombView(bomb, now)
   if ((bomb.state !== 'planted' && over) || now > bomb.blowsAt + 5000) return null
   const urgent = v.state === 'planted' && v.left <= 10
@@ -40,7 +42,7 @@ function Bomb({ bomb: pcBomb, offset }: { bomb: NonNullable<DeckGameState['bomb'
       </div>
       {v.state === 'planted' && (
         <div className="bbar" aria-hidden="true">
-          <i style={{ transform: `scaleX(${v.frac})` }} />
+          <i style={drain} />
           <u data-t="10" style={{ left: `${v.marks[0] * 100}%` }} />
           <u data-t="5" style={{ left: `${v.marks[1] * 100}%` }} />
         </div>
@@ -288,18 +290,21 @@ export function GameView({ game, rec, onClip }: { game: DeckGameState; rec: bool
         <Top game={game} now={now} offset={offset} />
         <History game={game} />
         <Nades chips={chips} />
+        <div className="g-acts">
+          <button type="button" className="big" disabled={!rec} onClick={onClip}>
+            <Filled name="film" size={24} />
+            <span>
+              Clip
+              <small>{rec ? 'Last 30 seconds' : 'Record is off on the PC'}</small>
+            </span>
+          </button>
+          <MomentsEntry compact />
+        </div>
         <ClipCard />
+        {game.squad.filter((m) => !m.me).length === 0 && <p className="note g-solo">Only you so far. Teammates appear on the map when they connect CS2 in this room.</p>}
         <Me game={game} />
         <Money game={game} />
         <Stats game={game} />
-        <button type="button" className="big clipbtn" disabled={!rec} onClick={onClip}>
-          <Filled name="film" size={24} />
-          <span>
-            Clip
-            <small>{rec ? 'Save the last 30 seconds' : 'Turn on Record on the PC'}</small>
-          </span>
-        </button>
-        <MomentsEntry />
       </div>
     </div>
     </div>
@@ -312,12 +317,14 @@ export function GamePanel() {
   if (!st) return <div className="loading">Loading…</div>
   if (!game) {
     return (
-      <>
-        <p className="hint g-none" role="note">
-          Connect CS2 on the PC (Settings, Game)
-        </p>
+      <div className="g-empty">
+        <div className="gi">
+          <Filled name="game" size={36} />
+        </div>
+        <h1 className="h2">Waiting for Counter-Strike</h1>
+        <p className="note">Your map, bomb timer and squad money show up here once CS2 is connected to Callout on the PC. Settings, then Game.</p>
         <MomentsEntry />
-      </>
+      </div>
     )
   }
   return (

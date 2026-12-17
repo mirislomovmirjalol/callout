@@ -23,11 +23,22 @@ export function EdgePulse() {
     const id = window.setInterval(run, 100)
     return () => clearInterval(id)
   }, [game, fresh])
-  if (cue.kind === 'none') return null
+  // The glow fades in and out instead of switching: the last cue stays for the fade.
+  const [held, setHeld] = useState(cue)
+  const off = cue.kind === 'none'
+  useEffect(() => {
+    if (!off) {
+      setHeld(cue)
+      return
+    }
+    const t = window.setTimeout(() => setHeld((h) => (h.kind === 'none' ? h : { ...h, kind: 'none' })), 320)
+    return () => clearTimeout(t)
+  }, [cue, off])
+  if (held.kind === 'none') return null
   return (
-    <div className={`edge ${cue.kind}`} style={{ ['--p' as string]: `${cue.period}ms` } as React.CSSProperties} aria-hidden="true">
+    <div className={`edge ${held.kind}${off ? ' out' : ''}`} style={{ ['--p' as string]: `${held.period}ms` } as React.CSSProperties} aria-hidden="true">
       <i className="glow" />
-      {cue.hard && <i className="hard" />}
+      {held.hard && !off && <i className="hard" />}
     </div>
   )
 }

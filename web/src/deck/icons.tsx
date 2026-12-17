@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 const OUTLINE: Record<string, ReactNode> = {
   chevd: <path d="M7 10l5 5 5-5" />,
   chevr: <path d="M9.5 6l6 6-6 6" />,
+  chevl: <path d="M14.5 6l-6 6 6 6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   x: <path d="M7 7l10 10M17 7L7 17" />,
   send: <path d="M12 19V5.5M6 11.5l6-6 6 6" />,
@@ -115,6 +116,13 @@ const FILLED = {
     </>
   ),
   spring: <path d="M4 12h2.2l2.6-6.4 3.4 12.8 3-9.4 1.8 3H20" fill="none" strokeWidth="2.4" />,
+  more: (
+    <>
+      <circle cx="5.5" cy="12" r="2.2" />
+      <circle cx="12" cy="12" r="2.2" />
+      <circle cx="18.5" cy="12" r="2.2" />
+    </>
+  ),
   plug: (
     <>
       <circle cx="12" cy="12" r="9" />

@@ -10,6 +10,7 @@ import { connect, deck, reconnectIfStale, retryNow, type GoneReason, type Timeli
 import { gameOf } from './game-core'
 import { GamePanel } from './GamePanel'
 import { Filled, Glyph, Icon } from './icons'
+import { MorePanel } from './MorePanel'
 import { PlanPanel } from './PlanPanel'
 import { RoomPanel } from './RoomPanel'
 import { SoundsPanel } from './SoundsPanel'
@@ -19,15 +20,19 @@ import { select } from '@/lib/haptics'
 import { useStore } from '@/lib/store'
 import { plans } from '@/lib/tactics'
 
+// Five tabs fit a phone with room to tap. Chat and Audio live one step in, under More (their unread count shows on More).
 const TABS = [
   { id: 'game', label: 'Game', icon: 'game' },
   { id: 'plan', label: 'Plan', icon: 'plan' },
   { id: 'room', label: 'Room', icon: 'room' },
-  { id: 'chat', label: 'Chat', icon: 'chat' },
   { id: 'sounds', label: 'Sounds', icon: 'sounds' },
-  { id: 'audio', label: 'Audio', icon: 'audio' },
+  { id: 'more', label: 'More', icon: 'more' },
 ] as const
-type Tab = (typeof TABS)[number]['id']
+type Tab = (typeof TABS)[number]['id'] | 'chat' | 'audio'
+/** Left to right, for the direction of the slide. */
+const ORDER: Tab[] = ['game', 'plan', 'room', 'sounds', 'more', 'chat', 'audio']
+/** The tab that lights up in the bar. */
+const barTab = (t: Tab): Tab => (t === 'chat' || t === 'audio' ? 'more' : t)
 
 const GONE: Record<GoneReason, { title: string; text: string; retry?: string }> = {
   pc: { title: 'Your PC went away', text: 'Callout on the PC was closed or lost its connection. Open it again and scan the new code.', retry: 'Try again' },
@@ -108,6 +113,19 @@ function Toasts() {
   )
 }
 
+/** The way back from Chat or Audio to the More list. */
+function SubHead({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <header className="subhead">
+      <button type="button" className="back" onClick={onBack} aria-label="Back to More">
+        <Icon name="chevl" size={22} sw={2.2} />
+        More
+      </button>
+      <h1 className="h2">{title}</h1>
+    </header>
+  )
+}
+
 export function DeckApp() {
   const link = useStore(deck, (s) => s.link)
   const gone = useStore(deck, (s) => s.gone)
@@ -115,6 +133,7 @@ export function DeckApp() {
   const pcLost = useStore(deck, (s) => s.pcLost)
   const unread = useStore(deck, (s) => s.unread)
   const [tab, setTab] = useState<Tab>('room')
+  const cls = (id: Tab) => `panel${id === 'game' || id === 'plan' ? ' wide' : ''}${tab === id ? ' enter' : leaving === id ? ' leave' : ''}`
   const live = gameOf(state)
   const fresh = !!live && live.ago <= 10
   const opened = useRef(false)
@@ -142,7 +161,7 @@ export function DeckApp() {
   const pick = (next: Tab) => {
     if (next === tab) return
     select()
-    setDir(Math.sign(TABS.findIndex((t) => t.id === next) - TABS.findIndex((t) => t.id === tab)))
+    setDir(Math.sign(ORDER.indexOf(next) - ORDER.indexOf(tab)))
     setLeaving(tab)
     window.clearTimeout(leaveTimer.current)
     leaveTimer.current = window.setTimeout(() => setLeaving(null), 200)
@@ -165,7 +184,7 @@ export function DeckApp() {
     pick('game')
   })
 
-  const idx = TABS.findIndex((t) => t.id === tab)
+  const idx = TABS.findIndex((t) => t.id === barTab(tab))
   const pcDown = state && state.socket !== 'open'
   const banner = gone ? null : pcLost ? 'Waiting for your PC…' : link === 'reconnecting' ? 'Reconnecting…' : pcDown ? 'Your PC lost the room' : null
 
@@ -178,31 +197,26 @@ export function DeckApp() {
 
       {link === 'connecting' && !state && !gone && <div className="loading">Connecting to your PC…</div>}
 
-      <section className={`panel${tab === 'game' ? ' enter' : leaving === 'game' ? ' leave' : ''}`} hidden={tab !== 'game' && leaving !== 'game'} inert={tab !== 'game' || undefined} aria-label="Game">
-        <GamePanel />
-      </section>
-      <section className={`panel${tab === 'plan' ? ' enter' : leaving === 'plan' ? ' leave' : ''}`} hidden={tab !== 'plan' && leaving !== 'plan'} inert={tab !== 'plan' || undefined} aria-label="Plan">
-        <PlanPanel />
-      </section>
-      <section className={`panel${tab === 'room' ? ' enter' : leaving === 'room' ? ' leave' : ''}`} hidden={tab !== 'room' && leaving !== 'room'} inert={tab !== 'room' || undefined} aria-label="Room">
-        <RoomPanel />
-      </section>
-      <section className={`panel${tab === 'chat' ? ' enter' : leaving === 'chat' ? ' leave' : ''}`} hidden={tab !== 'chat' && leaving !== 'chat'} inert={tab !== 'chat' || undefined} aria-label="Chat">
-        <ChatPanel active={tab === 'chat'} />
-      </section>
-      <section className={`panel${tab === 'sounds' ? ' enter' : leaving === 'sounds' ? ' leave' : ''}`} hidden={tab !== 'sounds' && leaving !== 'sounds'} inert={tab !== 'sounds' || undefined} aria-label="Sounds">
-        <SoundsPanel />
-      </section>
-      <section className={`panel${tab === 'audio' ? ' enter' : leaving === 'audio' ? ' leave' : ''}`} hidden={tab !== 'audio' && leaving !== 'audio'} inert={tab !== 'audio' || undefined} aria-label="Audio">
-        <AudioPanel />
-      </section>
+      {([
+        ['game', 'Game', <GamePanel />],
+        ['plan', 'Plan', <PlanPanel />],
+        ['room', 'Room', <RoomPanel />],
+        ['sounds', 'Sounds', <SoundsPanel />],
+        ['more', 'More', <MorePanel unread={unread} onOpen={(t) => pick(t)} />],
+        ['chat', 'Chat', <><SubHead title="Chat" onBack={() => pick('more')} /><ChatPanel active={tab === 'chat'} /></>],
+        ['audio', 'Audio', <><SubHead title="Audio" onBack={() => pick('more')} /><AudioPanel /></>],
+      ] as Array<[Tab, string, React.ReactNode]>).map(([id, label, body]) => (
+        <section key={id} id={`panel-${id}`} className={cls(id)} hidden={tab !== id && leaving !== id} inert={tab !== id || undefined} aria-label={label}>
+          {body}
+        </section>
+      ))}
 
       <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx, ['--n' as string]: TABS.length } as React.CSSProperties}>
         <span className="pillbg" aria-hidden="true" />
         {TABS.map((t) => {
-          const count = t.id === 'chat' ? unread : 0
+          const count = t.id === 'more' ? unread : 0
           return (
-            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} className="tab" aria-selected={tab === t.id} onClick={() => pick(t.id)}>
+            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} className="tab" aria-selected={barTab(tab) === t.id} aria-controls={`panel-${t.id}`} onClick={() => pick(t.id === 'more' && (tab === 'chat' || tab === 'audio') ? 'more' : t.id)}>
               <Filled name={t.icon} size={24} />
               {t.label}
               {count > 0 && <span className="cnt">{count > 9 ? '9+' : count}</span>}
