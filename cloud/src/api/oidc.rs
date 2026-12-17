@@ -138,7 +138,7 @@ pub async fn callback(ctx: &mut Ctx, name: &str) -> R {
         .and_then(|r| serde_json::from_str(r["data"].as_str()?).ok())
         .filter(|s: &Stored| s.provider == p.name);
     let Some(st) = stored else { return back(ctx, "/", "expired") };
-    if code.is_empty() || query(ctx, "error") != "" {
+    if code.is_empty() || !query(ctx, "error").is_empty() {
         return back(ctx, &st.next, "denied");
     }
     // Code for tokens, from this Worker to the provider.

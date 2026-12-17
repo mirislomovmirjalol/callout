@@ -52,6 +52,7 @@ pub struct Ctx {
 pub fn json_status(v: Value, status: u16) -> R {
     let mut res = Response::from_json(&v)?.with_status(status);
     res.headers_mut().set("Cache-Control", "no-store")?;
+    res.headers_mut().set("X-Content-Type-Options", "nosniff")?;
     Ok(res)
 }
 pub fn ok(v: Value) -> R {
@@ -78,10 +79,23 @@ impl Ctx {
             Err(err(403, "bad_origin"))
         }
     }
+    /// The JSON body, at most 16 KiB. The size is checked from `Content-Length` before anything is read, and while
+    /// reading (a body without a length is cut off as soon as it is too long), so an oversized body is never held.
     pub async fn body<T: DeserializeOwned>(&mut self) -> R<T> {
-        let bytes = self.req.bytes().await?;
-        if bytes.len() > 16 * 1024 {
+        use futures::StreamExt;
+        const MAX: usize = 16 * 1024;
+        let declared = self.req.headers().get("Content-Length").ok().flatten().and_then(|v| v.trim().parse::<usize>().ok());
+        if declared.is_some_and(|n| n > MAX) {
             return Err(err(413, "too_big"));
+        }
+        let mut bytes: Vec<u8> = Vec::new();
+        if let Ok(mut stream) = self.req.stream() {
+            while let Some(chunk) = stream.next().await {
+                bytes.extend_from_slice(&chunk?);
+                if bytes.len() > MAX {
+                    return Err(err(413, "too_big"));
+                }
+            }
         }
         serde_json::from_slice(if bytes.is_empty() { b"{}" } else { &bytes }).map_err(|_| err(400, "bad_json"))
     }

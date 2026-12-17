@@ -295,7 +295,7 @@ impl Hub {
                     roster.push(serde_json::json!({ "uid": f, "online": vis.online, "squad": vis.squad }));
                 }
                 let _ = (old_friends, was);
-                let _ = pair.server.send_with_str(&serde_json::json!({ "t": "hello", "uid": me, "friends": roster, "invisible": u.invisible }).to_string());
+                let _ = pair.server.send_with_str(serde_json::json!({ "t": "hello", "uid": me, "friends": roster, "invisible": u.invisible }).to_string());
                 Response::from_websocket(pair.client)
             }
             // A friend tells me its state.

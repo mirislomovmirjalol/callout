@@ -138,8 +138,8 @@ fn move_between_channels() {
     let outs = s.send(&a, json!({"t":"move","channel":"team-1"})).unwrap();
     assert_eq!(texts(&outs, "moved")[0]["channel"], "team-1");
     assert_eq!(outs[0].to, Target::One(a.clone())); // only the mover is told
-    assert_eq!(s.peers_in("team-1"), [a.clone()]);
-    assert_eq!(s.peers_in("lobby"), [b.clone()]);
+    assert_eq!(s.peers_in("team-1"), std::slice::from_ref(&a));
+    assert_eq!(s.peers_in("lobby"), std::slice::from_ref(&b));
     assert_eq!(s.send(&a, json!({"t":"move","channel":"nope"})).unwrap_err(), Code::BadRequest);
     assert!(s.send(&a, json!({"t":"move","channel":"team-1"})).unwrap().is_empty());
     // Case and padding are ignored.
@@ -193,7 +193,7 @@ fn create_channel() {
     assert_eq!(texts(&outs, "moved")[0]["channel"], "scrim-room");
     assert!(s.space.meta_dirty);
     assert_eq!(s.view()[1]["name"], "Scrim Room"); // made channels come after the Lobby, in creation order
-    assert_eq!(s.peers_in("scrim-room"), [a.clone()]);
+    assert_eq!(s.peers_in("scrim-room"), std::slice::from_ref(&a));
 
     // Same name again goes to the existing channel.
     let outs = s.send(&b, json!({"t":"create_channel","name":"scrim room"})).unwrap();

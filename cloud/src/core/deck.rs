@@ -409,7 +409,7 @@ mod tests {
         let (mut s, ids) = space_with(1);
         let tok = token_from_bytes(&[7; 16]);
         assert_eq!(s.deck_resume(&tok), Err(Code::DeckInvalid));
-        s.deck_restore(&ids[0], &[tok.clone()], T0).unwrap();
+        s.deck_restore(&ids[0], std::slice::from_ref(&tok), T0).unwrap();
         assert_eq!(s.deck_resume(&tok).unwrap(), ids[0]);
         assert_eq!(s.deck_restore(&ids[0], &["short".into()], T0), Err(Code::BadRequest));
         assert_eq!(s.deck_restore(&ids[0], &[tok.clone(), tok.clone(), tok.clone()], T0), Err(Code::BadRequest));

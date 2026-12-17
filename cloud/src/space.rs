@@ -199,12 +199,11 @@ impl DurableObject for Space {
                         id = random_id();
                     }
                     let ice = ice.unwrap_or_else(|| serde_json::json!([]));
-                    model.join(&id, &msg, &ice, now_ms()).map(|outs| {
+                    model.join(&id, &msg, &ice, now_ms()).inspect(|_| {
                         let joined = model.members.iter().find(|m| m.id() == id).cloned();
                         if let Some(m) = joined {
                             let _ = ws.serialize_attachment(Attachment { route: route.clone(), member: Some(m), phone: None, uid: me.uid.clone() });
                         }
-                        outs
                     })
                 }
             }
@@ -320,7 +319,7 @@ impl Space {
     /// After a successful join: tell the joiner about the squad and tell friends where they are.
     async fn after_join(&self, ws: &WebSocket, info: &JoinInfo) {
         let (Some(acct), Some((sq, role))) = (&info.acct, &info.squad) else { return };
-        let _ = ws.send_with_str(&squad_msg(sq, *role));
+        let _ = ws.send_with_str(squad_msg(sq, *role));
         crate::hub::room_event(&self.env, &acct.uid, Some((&sq.id, &sq.name))).await;
     }
 
@@ -329,15 +328,22 @@ impl Space {
     async fn host_action(&self, ws: &WebSocket, me: &Attachment, msg: &In) -> Result<()> {
         use crate::perm::{self, Role};
         let deny = |code: Code| {
-            let _ = ws.send_with_str(&error_msg(code));
+            let _ = ws.send_with_str(error_msg(code));
         };
-        let (Some(squad_id), Some(uid)) = (me.route.strip_prefix("sq-"), me.uid.clone()) else { return Ok(deny(Code::Forbidden)) };
+        let (Some(squad_id), Some(uid)) = (me.route.strip_prefix("sq-"), me.uid.clone()) else {
+            deny(Code::Forbidden);
+            return Ok(());
+        };
         let db = self.db()?;
-        let Ok(Some((_, role))) = crate::api::squads::membership(&db, squad_id, &uid).await else { return Ok(deny(Code::NotMember)) };
+        let Ok(Some((_, role))) = crate::api::squads::membership(&db, squad_id, &uid).await else {
+            deny(Code::NotMember);
+            return Ok(());
+        };
         match msg.t.as_deref() {
             Some("lock") => {
                 if perm::can_lock(role).is_err() {
-                    return Ok(deny(Code::Forbidden));
+                    deny(Code::Forbidden);
+                    return Ok(());
                 }
                 let locked = msg.locked.unwrap_or(true);
                 crate::db::exec(&db, "UPDATE squads SET locked = ? WHERE id = ?", &crate::args![locked, squad_id]).await?;
@@ -346,10 +352,14 @@ impl Space {
             Some("kick") => {
                 let (_, members) = self.load_members();
                 let target = members.iter().find(|m| Some(m.id()) == msg.to.as_deref()).and_then(|m| m.acct.as_ref()).map(|a| a.uid.clone());
-                let Some(target) = target else { return Ok(deny(Code::Forbidden)) };
+                let Some(target) = target else {
+                    deny(Code::Forbidden);
+                    return Ok(());
+                };
                 let target_role = crate::api::squads::membership(&db, squad_id, &target).await?.map(|(_, r)| r);
                 if perm::can_kick(role, &uid, target_role, &target).is_err() {
-                    return Ok(deny(if role == Role::Host { Code::BadRequest } else { Code::Forbidden }));
+                    deny(if role == Role::Host { Code::BadRequest } else { Code::Forbidden });
+                    return Ok(());
                 }
                 crate::api::squads::remove_member_db(&db, squad_id, &target).await?;
                 self.squad_changed(squad_id).await?;
@@ -389,7 +399,7 @@ impl Space {
                         let _ = ws.serialize_attachment(att);
                         roles_moved = true;
                     }
-                    let _ = ws.send_with_str(&squad_msg(&sq, role));
+                    let _ = ws.send_with_str(squad_msg(&sq, role));
                 }
             }
         }
@@ -429,7 +439,7 @@ impl Space {
     }
 
     fn send_away(&self, ws: &WebSocket, reason: &str) {
-        let _ = ws.send_with_str(&deck::bye_msg(reason));
+        let _ = ws.send_with_str(deck::bye_msg(reason));
         let _ = ws.serialize_attachment(Attachment::default());
         let _ = ws.close(Some(1000), Some("bye"));
     }
@@ -454,7 +464,7 @@ impl Space {
             Ok(p) => p,
             Err(code) => {
                 ws.serialize_attachment(Attachment { route, ..Default::default() })?;
-                let _ = ws.send_with_str(&error_msg(code));
+                let _ = ws.send_with_str(error_msg(code));
                 let _ = ws.close(Some(1000), Some(code.as_str()));
                 return Ok(());
             }
@@ -473,7 +483,7 @@ impl Space {
                 self.send_away(&old, "replaced");
                 if let Some(pc) = owner_ws {
                     let left = self.phone_sockets(&owner_id).len();
-                    let _ = pc.send_with_str(&deck::left_msg(&p.id, left));
+                    let _ = pc.send_with_str(deck::left_msg(&p.id, left));
                 }
             }
         }
@@ -484,10 +494,10 @@ impl Space {
             phone: Some(Phone { id: id.clone(), owner: owner_id.clone(), token: token.clone(), bucket: Bucket::default() }),
             uid: None,
         })?;
-        let _ = ws.send_with_str(&deck::hello_msg(&id, &route, fresh.then_some(token.as_str())));
+        let _ = ws.send_with_str(deck::hello_msg(&id, &route, fresh.then_some(token.as_str())));
         if let Some(pc) = owner_ws {
             let count = self.phone_sockets(&owner_id).len();
-            let _ = pc.send_with_str(&deck::joined_msg(&id, count, fresh.then_some(token.as_str())));
+            let _ = pc.send_with_str(deck::joined_msg(&id, count, fresh.then_some(token.as_str())));
         }
         Ok(())
     }
@@ -512,7 +522,7 @@ impl Space {
                         let _ = pc.send_with_str(&out.text);
                     }
                     Err(code) => {
-                        let _ = ws.send_with_str(&error_msg(code));
+                        let _ = ws.send_with_str(error_msg(code));
                     }
                 }
                 let _ = ws.serialize_attachment(Attachment { phone: Some(phone), ..me });
@@ -527,7 +537,7 @@ impl Space {
         let t = msg.t.as_deref().unwrap_or("");
         let Some(id) = my_id else {
             if matches!(t, "deck_open" | "deck_close" | "deck_restore") {
-                let _ = ws.send_with_str(&error_msg(Code::BadRequest));
+                let _ = ws.send_with_str(error_msg(Code::BadRequest));
             }
             return Ok(());
         };
@@ -545,13 +555,13 @@ impl Space {
                     let _ = ws.send_with_str(&out.text);
                 }
                 Err(code) => {
-                    let _ = ws.send_with_str(&error_msg(code));
+                    let _ = ws.send_with_str(error_msg(code));
                 }
             },
             "deck_restore" => match model.deck_restore(id, msg.tokens.as_deref().unwrap_or(&[]), now_ms()) {
                 Ok(()) => save(&model),
                 Err(code) => {
-                    let _ = ws.send_with_str(&error_msg(code));
+                    let _ = ws.send_with_str(error_msg(code));
                 }
             },
             "deck_close" => match model.deck_close(id) {
@@ -560,7 +570,7 @@ impl Space {
                     self.kick_phones(id, "disconnected");
                 }
                 Err(code) => {
-                    let _ = ws.send_with_str(&error_msg(code));
+                    let _ = ws.send_with_str(error_msg(code));
                 }
             },
             t if deck::is_relay(t) && model.deck_open_for(id) => {
@@ -662,7 +672,7 @@ impl Space {
             if let Some((owner_ws, _)) = sockets.iter().find(|(_, id)| *id == phone.owner) {
                 if members.iter().any(|m| m.id() == phone.owner && m.deck.is_some()) {
                     let count = self.phone_sockets(&phone.owner).iter().filter(|(_, p)| p.id != phone.id).count();
-                    let _ = owner_ws.send_with_str(&deck::left_msg(&phone.id, count));
+                    let _ = owner_ws.send_with_str(deck::left_msg(&phone.id, count));
                 }
             }
             return Ok(());
