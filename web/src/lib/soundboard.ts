@@ -63,7 +63,11 @@ function buffer(ctx: BaseAudioContext, id: string): Promise<AudioBuffer> {
 /** Plays a clip. A second copy of the same clip replaces the first instead of stacking on it. */
 export async function playClip(ctx: AudioContext, id: string, volume: number): Promise<void> {
   if (volume <= 0) return
-  const data = await buffer(ctx, id)
+  playBuffer(ctx, id, await buffer(ctx, id), volume)
+}
+
+/** The path every sound takes (clips, and Replay's own audio): one source, one gain, the context's output. */
+export function playBuffer(ctx: AudioContext, id: string, data: AudioBuffer, volume: number): AudioBufferSourceNode {
   if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)
   try {
     playing.get(id)?.stop()
@@ -81,6 +85,7 @@ export async function playClip(ctx: AudioContext, id: string, volume: number): P
   }
   playing.set(id, source)
   source.start()
+  return source
 }
 
 export function stopClips() {

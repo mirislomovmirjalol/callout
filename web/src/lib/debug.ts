@@ -4,8 +4,11 @@ import { chatStore } from './chat'
 import { watchStore } from './mic-watch'
 import { deckStore, disconnectPhones, openDeck } from './deck-host'
 import type { ChatMessage } from './protocol'
-import { getPlacements, moveToChannel, sessionStore } from './session'
-import { settingsStore } from './settings'
+import { replayStore, requestReplay } from './replay'
+import { noticeStore } from './notices'
+import { getPlacements, leaveRoom, moveToChannel, sessionStore } from './session'
+import { settingsStore, updateSettings, type Settings } from './settings'
+import { setVoiceFx, voiceFxStore, type VoiceFxId } from './voice-fx'
 import { soundLog, type SoundEvent } from './soundboard'
 import type { LinkType } from './stats'
 
@@ -52,6 +55,23 @@ declare global {
       announce(kind: AssistantEvent, name?: string): void
       /** Kind of the mic doctor's issue shown right now, or null. */
       watch(): string | null
+      /** Replay (replay.ts): the ring's state, and the energy of the last replay at some frequencies (Goertzel). */
+      replay: {
+        state(): { active: boolean; ready: boolean; talkMs: number; playing: boolean }
+        energies(freqs: number[]): Promise<number[]>
+        last(): Promise<{ from: string; rate: number; samples: number; talkMs: number } | null>
+        request(): Promise<void>
+      }
+      /** The voice changer's chosen voice (voice-fx.ts). */
+      voiceFx(): { voice: string; busy: boolean; ok: boolean }
+      /** Pick a voice for what you send ('normal', 'deep', 'giant', 'high', 'radio', 'robot'). */
+      setVoiceFx(id: VoiceFxId): Promise<void>
+      /** Change settings as the settings screen would. */
+      patchSettings(partial: Partial<Settings>): void
+      /** Text of the notices on screen, oldest first. */
+      notices(): string[]
+      /** Leave the room (what the dock's leave button does). */
+      leave(): void
       /** Phone deck (deck-host.ts). */
       deck: {
         open(): void
@@ -94,6 +114,17 @@ window.__callout = {
   watch: () => watchStore.get().issue?.kind ?? null,
   announce: (kind, name) => announce(kind, name),
   placements: getPlacements,
+  replay: {
+    state: () => replayStore.get(),
+    energies: (freqs) => import('./replay-impl').then((m) => m.replayEnergies(freqs)),
+    last: () => import('./replay-impl').then((m) => (m.lastReplay ? { from: m.lastReplay.from, rate: m.lastReplay.rate, samples: m.lastReplay.pcm.length, talkMs: m.lastReplay.talkMs } : null)),
+    request: () => requestReplay(),
+  },
+  voiceFx: () => voiceFxStore.get(),
+  setVoiceFx: (id) => setVoiceFx(id),
+  patchSettings: (partial) => updateSettings(partial),
+  notices: () => noticeStore.get().list.map((n) => n.text),
+  leave: leaveRoom,
   deck: {
     open: openDeck,
     close: disconnectPhones,
