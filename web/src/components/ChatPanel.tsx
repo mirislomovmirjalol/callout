@@ -1,3 +1,4 @@
+import '@/ui/screens/chat.css'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
@@ -6,9 +7,10 @@ import type { ChatMessage } from '@/lib/protocol'
 import { sendChat, sessionStore } from '@/lib/session'
 import { createStore, useStore } from '@/lib/store'
 import { success } from '@/lib/haptics'
+import { t } from '@/lib/i18n'
 import { CHAT_INPUT_ID } from '@/lib/panel'
 import { cn } from '@/lib/utils'
-
+import { Sq } from '@/ui/kit'
 
 /** What you typed and where you were reading outlive the panel: a window that changes layout swaps the tray for the
  *  side panel (or back), and the new one must come up as the old one was. */
@@ -135,6 +137,17 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
     } else toBottom()
   }, [])
 
+  // The keyboard or a resized window takes height away: the newest message stays in view.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   const onScroll = () => {
     const el = scroller.current
     if (!el) return
@@ -162,25 +175,26 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   const has = draft.trim() !== ''
 
   return (
-    <div className="chat">
-      <div className="msgs-wrap">
-        <div ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label="Messages" tabIndex={0} className={cn('msgs', groups.length === 0 && 'empty')}>
+    <div className="chat" data-tray={inTray || undefined}>
+      <div className="rm-msgs-wrap">
+        <div ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label={t('Messages')} tabIndex={0} className="rm-msgs" data-empty={groups.length === 0 || undefined}>
           {groups.length === 0 ? (
-            <div style={{ display: 'grid', gap: 6, justifyItems: 'center', maxWidth: 240 }}>
-              <p style={{ fontWeight: 600, fontSize: 16 }}>No messages yet</p>
-              <p className="note">Everyone in the room can read what you write, in every channel. Press T to jump here.</p>
+            <div className="ui-empty">
+              <Sq icon="chat" color="var(--accent)" size="xl" />
+              <h3>{t('No messages yet')}</h3>
+              <p>{t('Everyone in the room can read it.')}</p>
             </div>
           ) : (
             groups.map((g) => (
-              <div key={g.key} className={cn('mg', g.key > baseline.current && 'new')} style={{ '--c': `var(--person-${g.color % 10})` } as CSSProperties}>
-                <PersonCircle name={g.name} color={g.color} size={24} />
-                <div>
-                  <div className="mn">
-                    <span className="person-name">{g.from === selfId ? 'You' : g.name}</span>
+              <div key={g.key} className="rm-mg" data-mine={g.from === selfId || undefined} data-new={g.key > baseline.current || undefined} data-ink={g.color % 10 === 8 ? 'graphite' : undefined} style={{ '--c': `var(--person-${g.color % 10})` } as CSSProperties}>
+                <PersonCircle name={g.name} color={g.color} size={28} />
+                <div className="rm-mg-body">
+                  <div className="rm-mg-head">
+                    <span>{g.from === selfId ? t('You') : g.name}</span>
                     <time dateTime={new Date(g.messages[0].at).toISOString()}>{time(g.messages[0].at)}</time>
                   </div>
                   {g.messages.map((m) => (
-                    <div key={m.id} className={cn('mt0', m.id > baseline.current && g.key <= baseline.current && 'new')} title={time(m.at)}>
+                    <div key={m.id} className="rm-bubble ui-text" data-new={(m.id > baseline.current && g.key <= baseline.current) || undefined} title={time(m.at)}>
                       <Linked text={m.text} />
                     </div>
                   ))}
@@ -190,17 +204,17 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
           )}
         </div>
         {missed > 0 && (
-          <button type="button" className="missed" onClick={toBottom}>
+          <button type="button" className="rm-missed" onClick={toBottom}>
             <Icon name="chevd" size={16} stroke={2} />
-            {missed === 1 ? 'New message' : `${missed} new messages`}
+            {missed === 1 ? t('New message') : t('{n} new messages', { n: missed })}
           </button>
         )}
       </div>
 
-      <p role="status" className="chat-note" style={slowDown ? undefined : { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
-        {slowDown ? 'You are sending too fast. Wait a moment.' : ''}
+      <p role="status" className={slowDown ? 'rm-chat-note' : 'ui-sr'}>
+        {slowDown ? t('You are sending too fast. Wait a moment.') : ''}
       </p>
-      <form onSubmit={submit} className="chat-form">
+      <form onSubmit={submit} className="rm-chat-form">
         <div className="chat-in">
           <input
             id={CHAT_INPUT_ID}
@@ -209,17 +223,17 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
             maxLength={CHAT_MAX_CHARS}
             autoComplete="off"
             enterKeyHint="send"
-            aria-label="Message"
-            placeholder="Message"
+            aria-label={t('Message')}
+            placeholder={t('Message')}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKeyDown}
           />
-          <button type="submit" className={cn('send', has && 'on')} aria-label="Send" tabIndex={has ? 0 : -1} disabled={!has}>
+          <button type="submit" className={cn('send', has && 'on')} aria-label={t('Send')} tabIndex={has ? 0 : -1} disabled={!has}>
             <Icon name="send" size={20} stroke={2} />
           </button>
         </div>
         {draft.length > CHAT_MAX_CHARS - 80 && (
-          <p className="chat-count tabular-nums">
+          <p className="rm-chat-count ui-num">
             {draft.length}/{CHAT_MAX_CHARS}
           </p>
         )}

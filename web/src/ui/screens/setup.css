@@ -1,0 +1,30 @@
+/* Record, Phone, CS2: three tiles with their state (components/Setup.tsx). Prefix su-. */
+.su { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.su-h { display: flex; align-items: center; gap: 2px; padding: 0 4px; }
+.su-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.su-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 112px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--tile);
+  color: var(--fg);
+  text-align: left;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+.su-tile:active { transform: scale(.97); background: var(--tile-2); }
+:root[data-input=mouse] .su-tile:hover { background: var(--tile-2); }
+.su-tile .ui-sq { margin-bottom: auto; }
+.su-tile b { margin-top: 12px; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: var(--track-md); }
+.su-tile small { display: flex; align-items: center; gap: 6px; max-width: 100%; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.su-tile small i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--live); }
+.su-tile.on small { color: var(--fg); }
+.su-tile[data-busy] small { animation: ui-pulse 1.6s var(--ease-in-out) infinite; }
+.su-note { display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+:root[data-layout=side] .su-tile { min-height: 92px; padding: 10px 12px; }
+:root[data-layout=side] .su-tile b { margin-top: 8px; }

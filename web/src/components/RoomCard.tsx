@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n'
+import '@/ui/screens/cards.css'
 import { forwardRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
@@ -34,11 +36,11 @@ export function PeekCircles({ people, n, size = 36 }: { people: PeekPerson[]; n:
   const shown = people.slice(0, SHOWN)
   const more = n - shown.length
   return (
-    <span className="bc-ppl" aria-hidden="true">
+    <span className="rc-ppl" aria-hidden="true">
       {shown.map((p, i) => (
         <PersonCircle key={`${p.name}-${i}`} name={p.name} color={p.color} size={size} />
       ))}
-      {more > 0 && <span className="more" style={{ width: size, height: size }}>+{more}</span>}
+      {more > 0 && <span className="rc-more" style={{ width: size, height: size }}>+{more}</span>}
     </span>
   )
 }
@@ -56,26 +58,27 @@ interface BigProps extends CardProps {
 }
 
 /** The room on Home: one large solid card in its colour. The whole card is the button; the white pill is its visual. */
-export const BigCard = forwardRef<HTMLElement, BigProps>(function BigCard({ space, status, people = [], n = 0, onClick, label = 'Join', shifted, className, style }, ref) {
+export const BigCard = forwardRef<HTMLElement, BigProps>(function BigCard({ space, status, people = [], n = 0, onClick, label, shifted, className, style }, ref) {
+  const join = label ?? t('Join')
   const { l, style: s } = useLook(space)
   const inner = (
-    <span className="l-home">
-      <span className="bc-g">
+    <span className="l-home rc-home">
+      <span className="rc-tile">
         <Glyph name={l.glyph} size={32} />
       </span>
-      <span className={cn('bc-top', shifted && 'shifted')}>
+      <span className="rc-top" data-shifted={shifted || undefined}>
         <PeekCircles people={people} n={n} />
       </span>
-      <span className="bc-t">
+      <span className="rc-text">
         <span className="nm">{spaceTitle(space)}</span>
         <span className="st">{status}</span>
       </span>
-      {onClick && <span className="bc-join">{label}</span>}
+      {onClick && <span className="rc-join">{join}</span>}
     </span>
   )
   const common = { className: cn('rcard big', onClick && 'btn-like has-join', className), 'data-col': l.color, 'data-space': space, style: { ...s, ...style } as CSSProperties }
   return onClick ? (
-    <button ref={ref as React.Ref<HTMLButtonElement>} type="button" {...common} aria-label={`${spaceTitle(space)}, ${status}. ${label}`} onClick={onClick}>
+    <button ref={ref as React.Ref<HTMLButtonElement>} type="button" {...common} aria-label={`${spaceTitle(space)}, ${status}. ${join}`} onClick={onClick}>
       {inner}
     </button>
   ) : (
@@ -92,11 +95,11 @@ export function RoomRow({ space, status, onOpen, children }: { space: string; st
     <div className="rrow">
       <button type="button" className="rr-main" aria-label={`${spaceTitle(space)}, ${status}`} onClick={(e) => onOpen(e.currentTarget.querySelector<HTMLElement>('.rcard')!)}>
         <span className="rcard sq" data-col={l.color} data-space={space} style={style}>
-          <span className="l-home">
-            <Glyph name={l.glyph} size={22} />
+          <span className="l-home rc-mini">
+            <Glyph name={l.glyph} size={24} />
           </span>
         </span>
-        <span className="rr-t">
+        <span className="rc-rt">
           <span className="nm">{spaceTitle(space)}</span>
           <span className="st">{status}</span>
         </span>
@@ -144,45 +147,50 @@ export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomH
       aria-hidden={preview || undefined}
     >
       <div className="l-room">
-        <span className="rg">
-          <Glyph name={l.glyph} size={28} />
-        </span>
-        <h1 className="rn">{spaceTitle(space)}</h1>
-        {channels && channels.length > 1 ? (
-          <div className="chans" role="group" aria-label="Channels">
-            {channels.map((c, i) => (
-              <button
-                key={c.id}
-                type="button"
-                className={c.active ? 'on' : undefined}
-                aria-pressed={c.active}
-                aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
-                disabled={!canMove || (c.full && !c.active)}
-                onClick={() => onMove?.(c.id)}
-              >
-                {c.name}
-                {c.count > 0 && <i className="num">{c.count}</i>}
+        <div className="rc-head">
+          <span className="rc-tile">
+            <Glyph name={l.glyph} size={28} />
+          </span>
+          <div className="rc-id">
+            <h1 className="rc-name">{spaceTitle(space)}</h1>
+            {channels && channels.length > 1 ? null : channels && channels.length === 1 ? (
+              <button type="button" className="chan" aria-haspopup="dialog" aria-label={`${here ?? ''}. ${t('Channels')}`} onClick={onChannels}>
+                <span>{here ?? active?.name}</span>
+                <Icon name="chevd" size={16} stroke={2} />
               </button>
-            ))}
-            {onNewChannel && (
-              <button type="button" className="add" aria-label="New channel" disabled={!canMove} onClick={onNewChannel}>
-                <Icon name="plus" size={16} stroke={2} />
-              </button>
+            ) : (
+              sub && <span className="rc-sub">{sub}</span>
             )}
           </div>
-        ) : channels && channels.length === 1 ? (
-          <button type="button" className="chan" aria-haspopup="dialog" aria-label={`${here ?? ''} here. Channels`} onClick={onChannels}>
-            <span className="lab">{here ?? active?.name}</span>
-            <Icon name="chevd" size={16} stroke={2} />
-          </button>
-        ) : (
-          sub && <span className="rsub">{sub}</span>
-        )}
-        {onInvite && (
-          <button type="button" className="invite" onClick={onInvite}>
-            {inviteLabel ?? 'Invite'}
-          </button>
-        )}
+          {channels && channels.length > 1 && (
+            <div className="rc-chans" role="group" aria-label={t('Channels')}>
+              {channels.map((c, i) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={c.active ? 'on' : undefined}
+                  aria-pressed={c.active}
+                  aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
+                  disabled={!canMove || (c.full && !c.active)}
+                  onClick={() => onMove?.(c.id)}
+                >
+                  <span>{c.name}</span>
+                  {c.count > 0 && <i>{c.count}</i>}
+                </button>
+              ))}
+              {onNewChannel && (
+                <button type="button" className="add" aria-label={t('New channel')} disabled={!canMove} onClick={onNewChannel}>
+                  <Icon name="plus" size={16} stroke={2} />
+                </button>
+              )}
+            </div>
+          )}
+          {onInvite && (
+            <button type="button" className="rc-invite" onClick={onInvite}>
+              {inviteLabel ?? t('Invite')}
+            </button>
+          )}
+        </div>
         {children}
       </div>
     </div>

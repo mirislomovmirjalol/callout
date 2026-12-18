@@ -1,12 +1,15 @@
-import '@/design/friends.css'
+import '@/ui/screens/home.css'
 import { useMyColor } from '@/lib/me'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { BigCard, RoomRow } from '@/components/RoomCard'
-import { ServiceSwitch } from '@/components/shell/Services'
+import { Setup } from '@/components/Setup'
 import { tray } from '@/components/tray/tray-store'
-import { Btn } from '@/components/tray/ui'
+import { Btn, IconButton, Info, Note, Row, Sq, ToggleRow } from '@/ui/kit'
+import { openPlanBuilder } from '@/components/tactics/open-builder'
+import { readJoinInput, useCodeJoin } from '@/components/InviteLink'
+import { momentsPath, navigate } from '@/lib/router'
 import { personIndex, useAccount, type Friend, type SquadSummary } from '@/lib/account'
 import { enterSpace } from '@/lib/enter'
 import { roomOfSquad, spaceTitle } from '@/lib/identity'
@@ -15,10 +18,17 @@ import { peekLine, usePeek } from '@/lib/peek'
 import { removeRecent, timeAgo, useRecent } from '@/lib/recent'
 import { updateSettings, useSetting } from '@/lib/settings'
 import { clearTravel, captureCard, flyOut, peekTravel } from '@/lib/travel'
-import { SoloCard, TryButton } from '@/components/Solo'
 import { t } from '@/lib/i18n'
+import { newRoomNow } from '@/lib/new-room'
+import { recorderStore } from '@/lib/recorder'
 import { startSolo, useSolo } from '@/lib/solo'
+import { useStore } from '@/lib/store'
 import { canRecord } from '@/lib/clip-actions'
+
+/** The first Home of this visit rises in; coming back from a room does not. */
+let arrived = false
+/** The stagger index of a block (home.css: .hm-r). */
+const at = (i: number) => ({ '--i': i }) as CSSProperties
 
 /** Touch and pen: holding a card opens its remove tray. The click that ends the hold is swallowed. */
 function longPress(fire: () => void) {
@@ -72,9 +82,15 @@ export function Home() {
   const incoming = useAccount((s) => s.incoming.length)
   const installRow = useInstallRow()
   const solo = useSolo()
+  const recording = useStore(recorderStore, (s) => s.state === 'on')
+  const voiceOff = useSetting('voiceOff')
   const [hint, setHint] = useState(false)
   const root = useRef<HTMLElement>(null)
   const field = useRef<HTMLInputElement>(null)
+  const rise = useRef(!arrived)
+  useEffect(() => {
+    arrived = true
+  }, [])
 
   // Your rooms, the one you were in last first. Squads are rooms like any other: they sit among them by when you were last there.
   const rooms = useMemo<HomeRoom[]>(() => {
@@ -84,7 +100,7 @@ export function Home() {
       const squad = squads.find((q) => q.room === r.space)
       if (r.space.startsWith('sq-') && !squad) continue
       seen.add(r.space)
-      out.push({ space: r.space, fallback: `Last here ${timeAgo(r.at)}`, squad, at: r.at })
+      out.push({ space: r.space, fallback: t('Last here {when}', { when: timeAgo(r.at) }), squad, at: r.at })
     }
     for (const q of squads) {
       if (!seen.has(q.room)) out.push({ space: q.room, fallback: `${q.members} ${q.members === 1 ? 'member' : 'members'}`, squad: q })
@@ -93,6 +109,9 @@ export function Home() {
   }, [allRecent, squads])
   const peek = usePeek(useMemo(() => rooms.slice(0, 8).map((r) => r.space), [rooms]))
 
+  const friendsList = useAccount((s) => s.friends)
+  const presence = useAccount((s) => s.presence)
+  const friendsOnline = friendsList.some((f) => presence[f.uid]?.online)
   const first = rooms.length === 0
   const [a, ...others] = rooms
 
@@ -121,17 +140,21 @@ export function Home() {
     enterSpace(space)
   }
 
+  /** One tap: the room is there, its link is the first button in it. The tray is for picking a name and a colour. */
   const newRoom = () => {
-    if (needName()) return
-    tray.open('newroom')
+    if (!needName()) newRoomNow()
+  }
+  const pickRoom = () => {
+    if (!needName()) tray.open('newroom')
   }
   const joinLink = () => tray.open('join')
+  const goRoom = (space: string) => navigate(`/r/${space}`)
 
   const nameField = (big: boolean) => (
     <input
       ref={field}
       id="me-name"
-      className={big ? 'first-name' : undefined}
+      className={big ? 'ui-input hm-first-name first-name' : 'hm-name'}
       value={nickname}
       maxLength={24}
       autoComplete="nickname"
@@ -156,58 +179,60 @@ export function Home() {
   )
 
   const hintLine = hint && nickname.trim() === '' && (
-    <p id="name-hint" role="status" className="hint-line bad">
+    <Note id="name-hint" role="status" tone="bad" small className="hm-hint">
       {t('Type your name first, so your friends know who is who.')}
-    </p>
+    </Note>
   )
 
-  const settings = (
-    <button type="button" className="ibtn" aria-label={t('Settings')} onClick={() => tray.open('settings')}>
-      <Icon name="sliders" size={22} />
-    </button>
+  const settings = <IconButton icon="sliders" iconSize={22} label={t('Settings')} className="ibtn" onClick={() => tray.open('settings')} />
+
+  /** For people who only want the deck, the clips and the plans. Remembered. */
+  const quiet = (
+    <ToggleRow
+      icon="micoff"
+      tint="var(--graphite)"
+      label={t('Enter without voice')}
+      hint={t('You join muted and hear nobody. Chat, the deck, clips and plans all work. Press Unmute any time.')}
+      on={voiceOff}
+      onChange={(v) => updateSettings({ voiceOff: v })}
+    />
   )
 
   if (first) {
     return (
-      <main ref={root} className="view pg-home" data-first data-tray-inert aria-label={t('Home')}>
-        <div className="home">
-          <div className="top hfade">
-            <span className="grow" />
-            <ServiceSwitch className="svc-wide" />
+      <main ref={root} className="view hm-page pg-home" data-first data-rise={rise.current ? '' : undefined} data-tray-inert aria-label={t('Home')}>
+        <div className="hm-wrap">
+          <div className="hm-top ui-topbar ui-drag hfade hm-r" style={at(0)}>
+            <span className="ui-grow" />
+            {available && !user && <Btn small tone="quiet" label={t('Sign in')} className="ibtn" onClick={() => tray.open('signin')} />}
             {settings}
           </div>
-          <div className="hblocks">
-            <section className="ha intro" aria-label={t('Callout')}>
-              <h1 className="intro-h">{t('See how you died. On your phone, before the next round.')}</h1>
-              <p className="intro-p">{t('Callout keeps the last seconds of your CS2 screen. Die, tap Replay on your phone, and watch it slowed down. No account, nothing to install.')}</p>
-              {solo ? (
-                <SoloCard />
+          <div className="hm-body">
+            <section className="hm-ha hm-intro intro hm-r" style={at(1)} aria-label={t('Callout')}>
+              <h1 className="hm-h intro-h">
+                {t('See how you died. On your phone, before the next round.')}
+                <Info about={t('Callout')}>
+                  <p>{t('Callout keeps the last seconds of your CS2 screen. Die, tap Replay on your phone, and watch it slowed down. No account, nothing to install.')}</p>
+                </Info>
+              </h1>
+              {!canRecord() ? (
+                <Note>{t('Open this page on your PC to start. Then scan the code with this phone.')}</Note>
+              ) : solo || recording ? (
+                <Setup />
               ) : (
-                <>
-                  <ol className="intro-steps">
-                    <li>{t('Share your screen')}</li>
-                    <li>{t('Scan the code with your phone')}</li>
-                    <li>{t('Die, tap Replay')}</li>
-                  </ol>
-                  <TryButton className="intro-try" />
-                </>
+                <Btn className="hm-try intro-try" label={t('Try it now')} onClick={() => startSolo(() => tray.open('phone'))} />
               )}
+              <Faq />
             </section>
-            <section className="hb first-b hfade" aria-label={t('Voice for your squad')}>
-              <h2 className="lbl">{t('Voice for your squad')}</h2>
-              <div className="first-voice">
+            <section className="hm-hb hm-voice first-b hfade hm-r" style={at(2)} aria-label={t('Voice for your squad')}>
+              <h2 className="ui-label hm-eyebrow">{t('Voice for your squad')}</h2>
+              <div className="hm-first-voice">
                 <PersonCircle name={nickname} color={myColor} size={44} />
                 {nameField(true)}
               </div>
               {hintLine}
-              <Btn label={t('Start a room')} tone="quiet" onClick={newRoom} />
-              <Btn label={t('I have a link')} tone="quiet" onClick={joinLink} />
-              {available && !user && (
-                <button type="button" className="text-btn" onClick={() => tray.open('signin')}>
-                  {t('Sign in')}
-                </button>
-              )}
-              <Faq />
+              <Btn label={t('Start a room')} tone={canRecord() ? 'quiet' : undefined} onClick={newRoom} />
+              <Btn label={t('Join with a code')} tone="quiet" onClick={joinLink} />
             </section>
           </div>
         </div>
@@ -232,80 +257,139 @@ export function Home() {
     </div>
   )
 
+  const others2 = others.length > 0 || (user && friendsOnline)
   return (
-    <main ref={root} className="view pg-home" data-tray-inert aria-label="Home">
-      <div className="home">
-        <div className="top hfade">
+    <main ref={root} className="view hm-page pg-home" data-rise={rise.current ? '' : undefined} data-tray-inert aria-label={t('Home')}>
+      <div className="hm-wrap hm-dashwrap">
+        <div className="hm-top ui-topbar ui-drag hfade hm-r" style={at(0)}>
           {user ? (
-            <button type="button" className={`me-c${incoming > 0 ? ' dot' : ''}`} aria-label="Account" onClick={() => tray.open('account')}>
+            <button type="button" className={`hm-me ibtn${incoming > 0 ? ' dot' : ''}`} aria-label={t('Account')} onClick={() => tray.open('account')}>
               <PersonCircle name={nickname} color={myColor} size={32} />
             </button>
           ) : (
-            <span className="me-c">
+            <span className="hm-me">
               <PersonCircle name={nickname} color={myColor} size={32} />
             </span>
           )}
-          <label className="me">{nameField(false)}</label>
-          <ServiceSwitch className="svc-wide" />
-          {available && !user && (
-            <button type="button" className="pill-btn quiet" onClick={() => tray.open('signin')}>
-              {t('Sign in')}
-            </button>
-          )}
+          <label className="hm-who me">{nameField(false)}</label>
+          {available && !user && <Btn small tone="quiet" label={t('Sign in')} className="ibtn" onClick={() => tray.open('signin')} />}
           {settings}
         </div>
         {hintLine}
 
-        <div className="hblocks">
-          <section className="ha" aria-label="Your room">
-            <div {...longPress(() => (a.squad ? tray.open('squad', { space: a.space }) : tray.open('removeroom', { space: a.space })))} className="bigwrap">
-              <BigCard
-                space={a.space}
-                status={status(a)}
-                people={peek[a.space]?.people}
-                n={peek[a.space]?.n}
-                shifted={!!a.squad}
-                onClick={(e) => open(a.space, e.currentTarget)}
-              />
-              {a.squad && (
-                <button type="button" className="bc-set" aria-label={`${a.squad.name} settings`} onClick={() => tray.open('squad', { space: a.space })}>
-                  <Icon name="sliders" size={18} />
-                </button>
-              )}
-            </div>
-          </section>
-
-          <section className="hb" aria-label="More">
-            {solo && <SoloCard />}
-            {others.length > 0 && <div className="rrows hfade">{others.map(rowOf)}</div>}
-            {user && <FriendsRow onJoin={(room) => enterSpace(room)} />}
-            <div className="pills hfade">
-              <button type="button" className="pill-btn quiet" onClick={newRoom}>
-                {t('New room')}
-              </button>
-              <button type="button" className="pill-btn quiet" onClick={joinLink}>
-                {t('Join with a link')}
-              </button>
-              {!solo && canRecord() && (
-                <button type="button" className="pill-btn quiet" onClick={() => startSolo(() => tray.open('phone'))}>
-                  {t('Replay on my phone')}
-                </button>
-              )}
-            </div>
-            {installRow && (
-              <div className="hs-row hfade">
-                <button type="button" className="hs-main" onClick={() => tray.open('homescreen')}>
-                  {t('Put Callout on your Home Screen')}
-                </button>
-                <button type="button" className="hs-x" aria-label="Hide this" onClick={dismissInstall}>
-                  <Icon name="x" size={16} stroke={2} />
-                </button>
+        <div className="hm-body hm-dash">
+          <div className="hm-col">
+            <section className="hm-blk hm-r" style={{ ...at(1), '--o': 10 } as CSSProperties} aria-label={t('Your room')}>
+              <div {...longPress(() => (a.squad ? tray.open('squad', { space: a.space }) : tray.open('removeroom', { space: a.space })))} className="hm-bigwrap bigwrap">
+                <BigCard
+                  space={a.space}
+                  status={status(a)}
+                  people={peek[a.space]?.people}
+                  n={peek[a.space]?.n}
+                  shifted={!!a.squad}
+                  onClick={(e) => open(a.space, e.currentTarget)}
+                />
+                {a.squad && <IconButton icon="sliders" iconSize={18} tone="glass" label={`${a.squad.name} settings`} className="hm-cardset bc-set" onClick={() => tray.open('squad', { space: a.space })} />}
               </div>
+            </section>
+
+            <section className="hm-blk hm-r" style={{ ...at(2), '--o': 20 } as CSSProperties} aria-label={t('Join with a code')}>
+              <JoinCode onRoom={goRoom} />
+            </section>
+
+            <div className="hm-blk hm-actions hm-newb hfade" style={{ '--o': 70 } as CSSProperties}>
+              <Btn label={t('New room')} onClick={newRoom} />
+              <IconButton icon="more" size="lg" tip label={t('New room with a name')} onClick={pickRoom} />
+            </div>
+          </div>
+
+          <div className="hm-col">
+            {others2 && (
+              <section className="hm-blk hm-r" style={{ ...at(3), '--o': 30 } as CSSProperties} aria-label={t('Your rooms')}>
+                {others.length > 0 && (
+                  <>
+                    <h2 className="ui-label hm-eyebrow">{t('Your rooms')}</h2>
+                    <div className="hm-rows hfade">{others.map(rowOf)}</div>
+                  </>
+                )}
+                {user && <FriendsRow onJoin={(room) => enterSpace(room)} />}
+              </section>
             )}
-          </section>
+
+            <div className="hm-blk hm-r" style={{ ...at(4), '--o': 40 } as CSSProperties}>
+              <Setup title className="hfade" />
+            </div>
+
+            <section className="hm-blk hm-r" style={{ ...at(5), '--o': 50 } as CSSProperties} aria-label={t('Plans')}>
+              <h2 className="ui-label hm-eyebrow">{t('Plans')}</h2>
+              <div className="hm-pair hfade">
+                <Row icon="plan" tint="var(--blue)" label={t('My plans')} onClick={() => navigate(momentsPath('plans'))} />
+                <Row icon="plus" tint="var(--green)" label={t('New plan')} chevron={false} onClick={() => openPlanBuilder()} />
+              </div>
+            </section>
+
+            <div className="hm-blk hm-more hfade" style={{ '--o': 60 } as CSSProperties}>
+              {quiet}
+              {installRow && (
+                <div className="hm-install hs-row">
+                  <button type="button" className="hm-install-main hs-main" onClick={() => tray.open('homescreen')}>
+                    <Sq icon="plus" color="var(--indigo)" />
+                    <span>{t('Put Callout on your Home Screen')}</span>
+                  </button>
+                  <IconButton icon="x" iconSize={16} tone="plain" label={t('Hide this')} className="hm-install-x hs-x" onClick={dismissInstall} />
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </main>
+  )
+}
+
+/** Type or paste a room code (six digits join by themselves) or a room link: straight to that room's page, where one tap joins. */
+function JoinCode({ onRoom }: { onRoom: (space: string) => void }) {
+  const [text, setText] = useState('')
+  const [bad, setBad] = useState(false)
+  const { state, check } = useCodeJoin(onRoom)
+  const change = (v: string) => {
+    setText(v)
+    setBad(false)
+    // A pasted link needs no Enter.
+    const r = readJoinInput(v)
+    if (r?.kind === 'room' && v.includes('/r/')) return onRoom(r.space)
+    check(v)
+  }
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const r = readJoinInput(text)
+    if (r?.kind === 'room') onRoom(r.space)
+    else if (r?.kind === 'code') check(text)
+    else setBad(true)
+  }
+  const msg = state === 'none' ? t('No room with that code. It lasts 24 hours.') : state === 'error' ? t('Could not reach the server. Try again.') : bad ? t('Type the 6 digits or paste a room link.') : ''
+  return (
+    <form className="hm-join" onSubmit={submit}>
+      <h2 className="ui-label hm-eyebrow">{t('Join with a code')}</h2>
+      <div className="ui-field hm-joinf" data-invalid={!!msg || undefined}>
+        <input
+          type="text"
+          inputMode="numeric"
+          enterKeyHint="go"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder="000 000"
+          aria-label={t('Room code or link')}
+          aria-invalid={!!msg || undefined}
+          value={text}
+          onChange={(e) => change(e.target.value)}
+        />
+        {state === 'looking' && <span className="hm-joinw" aria-hidden="true" />}
+      </div>
+      {msg && <Note small tone="bad" role="status">{msg}</Note>}
+    </form>
   )
 }
 
@@ -318,8 +402,8 @@ function FriendsRow({ onJoin }: { onJoin: (room: string) => void }) {
   const list = friends.filter((f) => presence[f.uid]?.online).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
   if (list.length === 0) return null
   return (
-    <section className="friends hfade" aria-label="Friends online">
-      <div className="frow">
+    <section className="hm-friends friends hfade" aria-label={t('Friends online')}>
+      <div className="hm-frow frow">
         {list.map((f) => {
           const p = presence[f.uid]
           const mine = p?.squad ? squads.find((q) => q.id === p.squad!.id) : undefined
@@ -329,15 +413,15 @@ function FriendsRow({ onJoin }: { onJoin: (room: string) => void }) {
               <PersonCircle name={f.name} color={personIndex(f.color)} glyph={f.glyph} size={56} />
               <span className="nm">{f.name}</span>
               <span className="st on">{status}</span>
-              {mine && <span className="join">Join</span>}
+              {mine && <span className="join">{t('Join')}</span>}
             </>
           )
           return mine ? (
-            <button key={f.uid} type="button" className="fr" data-uid={f.uid} aria-label={`${f.name} is in ${mine.name}. Join`} onClick={() => onJoin(roomOfSquad(mine.id))}>
+            <button key={f.uid} type="button" className="hm-fr fr" data-uid={f.uid} aria-label={t('{name} is in {room}. Join', { name: f.name, room: mine.name })} onClick={() => onJoin(roomOfSquad(mine.id))}>
               {inner}
             </button>
           ) : (
-            <div key={f.uid} className="fr" data-uid={f.uid} role="group" aria-label={`${f.name}, ${status}`}>
+            <div key={f.uid} className="hm-fr fr" data-uid={f.uid} role="group" aria-label={`${f.name}, ${status}`}>
               {inner}
             </div>
           )
@@ -347,7 +431,7 @@ function FriendsRow({ onJoin }: { onJoin: (room: string) => void }) {
   )
 }
 
-/** The questions a new player asks before trying it. Answers say only what is true today (no FPS number until it is measured). */
+/** The questions a new player asks before trying it, as small chips; the answer opens in a bubble. Answers say only what is true today (no FPS number until it is measured). */
 function Faq() {
   const items: Array<[string, string]> = [
     [t('Is it a cheat?'), t('No. Callout never reads or changes the game. It records your screen the way OBS or Discord does, and reads only what CS2 itself sends through Valve\'s Game State Integration: your health, money and the round. During a match CS2 sends nothing about the enemy.')],
@@ -355,13 +439,13 @@ function Faq() {
     [t('Is my screen uploaded?'), t('No. The last 30 seconds stay in this browser on your PC. A replay goes straight to your phone, or through our server without being kept.')],
   ]
   return (
-    <div className="faq">
+    <ul className="hm-faq">
       {items.map(([q, a]) => (
-        <details key={q}>
-          <summary>{q}</summary>
-          <p className="note">{a}</p>
-        </details>
+        <li key={q}>
+          {q}
+          <Info about={q} text={a} />
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }

@@ -1,14 +1,18 @@
-// Room tab: voice only. A compact room header, the big Mute and Deafen, and who is here (tap for volume).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+// Room tab: voice only. The room's card, who is here (tap for volume), and the big Mute and Deafen under the thumb.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { command, deck, setDeafened, setMuted } from './client'
 import { Filled, Glyph } from './icons'
-import { Circle, LiveCircle, Roll, Sheet, Slider, SwitchRow } from './ui'
+import { Circle, LiveCircle, Sheet, SwitchRow } from './ui'
 import { RESIZE, Spring } from './spring'
 import { usePresence } from '@/lib/presence'
 import { prettySpace, tick } from './util'
 import { colorVar, GLYPHS, roomLook } from '@/lib/identity'
+import { useLayout } from '@/lib/layout'
 import { useStore } from '@/lib/store'
 import type { DeckPerson } from '@/lib/deck-protocol'
+import { PillSlider, Roll } from '@/ui/kit'
+import { colorOf } from './util'
+import { t } from '@/lib/i18n'
 
 function PersonSheet({ person, onClose }: { person: DeckPerson | null; onClose: () => void }) {
   // Keep showing the last person while the sheet slides out.
@@ -30,15 +34,16 @@ function PersonSheet({ person, onClose }: { person: DeckPerson | null; onClose: 
   }
   return (
     <Sheet open={!!person} title={p.name} onClose={onClose}>
-      <div className="stack">
+      <div className="ui-stack">
         <div className="sheet-who">
-          <Circle color={p.color} size={72} />
-          <p className="note">{p.ping ? `${p.ping} ms away` : 'Connected'}</p>
+          <Circle color={p.color} size={64} />
+          <p className="ui-note">{p.ping ? t('{n} ms away', { n: p.ping }) : t('Connected')}</p>
         </div>
-        <Slider
-          label="Volume"
+        <PillSlider
+          label={t('Volume')}
           value={shown}
           max={200}
+          color={colorOf(p.color)}
           onChange={(v) => {
             setLocal(v)
             send(v)
@@ -50,14 +55,14 @@ function PersonSheet({ person, onClose }: { person: DeckPerson | null; onClose: 
             window.setTimeout(() => setLocal(null), 600)
           }}
         />
-        <SwitchRow label="Mute for me" sub="Only on this PC" on={p.localMuted} onChange={(on) => command({ action: 'local_mute', args: { id: p.id, on } })} />
+        <SwitchRow label={t('Mute for me')} sub={t('Only on this PC')} on={p.localMuted} onChange={(on) => command({ action: 'local_mute', args: { id: p.id, on } })} />
       </div>
     </Sheet>
   )
 }
 
 /** One person: arriving they rise and scale in on a spring, leaving they scale and fade out. */
-function Person({ p, slot, leaving, arrive, onOpen }: { p: DeckPerson; slot: number; leaving: boolean; arrive: boolean; onOpen: () => void }) {
+function Person({ p, slot, size, leaving, arrive, onOpen }: { p: DeckPerson; slot: number; size: number; leaving: boolean; arrive: boolean; onOpen: () => void }) {
   const el = useRef<HTMLButtonElement>(null)
   const arrived = useRef(arrive)
   useLayoutEffect(() => {
@@ -85,17 +90,17 @@ function Person({ p, slot, leaving, arrive, onOpen }: { p: DeckPerson; slot: num
       <LiveCircle
         slot={slot}
         color={p.color}
-        size={44}
+        size={size}
         badge={
           p.muted || p.deafened ? (
             <span className="badge">
-              <Filled name={p.deafened ? 'headphonesoff' : 'micoff'} size={12} />
+              <Filled name={p.deafened ? 'headphonesoff' : 'micoff'} size={13} />
             </span>
           ) : undefined
         }
       />
-      <span className="nm">{p.me ? 'You' : p.name}</span>
-      <span className="sub">{p.deafened ? 'Deafened' : p.muted ? 'Muted' : p.away ? 'Away' : p.localMuted ? 'Muted for you' : ' '}</span>
+      <span className="nm">{p.me ? t('You') : p.name}</span>
+      <span className="sub">{p.deafened ? t('Deafened') : p.muted ? t('Muted') : p.away ? t('Away') : p.localMuted ? t('Muted for you') : ' '}</span>
     </button>
   )
 }
@@ -103,6 +108,8 @@ function Person({ p, slot, leaving, arrive, onOpen }: { p: DeckPerson; slot: num
 /** Keyed by channel, so moving to another channel fades the whole group instead of making everyone arrive. */
 function People({ people, onOpen, swap }: { people: DeckPerson[]; onOpen: (id: string) => void; swap: boolean }) {
   const present = usePresence(people, 260)
+  const layout = useLayout()
+  const size = layout === 'side' ? 52 : layout === 'compact' ? 72 : 104
   const known = useRef<Set<string> | null>(null)
   const was = known.current
   useEffect(() => {
@@ -112,13 +119,14 @@ function People({ people, onOpen, swap }: { people: DeckPerson[]; onOpen: (id: s
   return (
     <div className={`people${swap ? ' swap' : ''}`}>
       {present.map(({ item: p, leaving }) => (
-        <Person key={p.id} p={p} slot={slots.get(p.id) ?? 2} leaving={leaving} arrive={!!was && !was.has(p.id)} onOpen={() => onOpen(p.id)} />
+        <Person key={p.id} p={p} slot={slots.get(p.id) ?? 2} size={size} leaving={leaving} arrive={!!was && !was.has(p.id)} onOpen={() => onOpen(p.id)} />
       ))}
     </div>
   )
 }
 
-export function RoomPanel() {
+/** `onAudio` opens the Audio page: a loud neighbour gets fixed in one tap, mid-round. */
+export function RoomPanel({ onAudio }: { onAudio: () => void }) {
   const view = useStore(deck, (s) => s)
   const st = view.state
   const [openId, setOpenId] = useState<string | null>(null)
@@ -126,7 +134,7 @@ export function RoomPanel() {
   const firstChannel = useRef<string | null>(null)
   if (st && firstChannel.current === null) firstChannel.current = st.channel
   const swapped = !!st && st.channel !== firstChannel.current
-  if (!st) return <div className="loading">Loading the room…</div>
+  if (!st) return <div className="loading">{t('Loading the room…')}</div>
 
   const mine = st.channels.find((c) => c.id === st.channel)
   const people = mine?.people ?? []
@@ -142,15 +150,15 @@ export function RoomPanel() {
   return (
     <div className="room">
       <div className="rl">
-        <header className="rhead" data-col={look.color} style={{ ['--c' as string]: color } as React.CSSProperties}>
-          <span className="g">
-            <Glyph index={Math.max(0, GLYPHS.indexOf(look.glyph))} size={20} />
+        <header className="rhead" data-col={look.color} style={{ '--c': color } as CSSProperties}>
+          <span className="rg">
+            <Glyph index={Math.max(0, GLYPHS.indexOf(look.glyph))} size={24} />
           </span>
           <h1 className="rn">{prettySpace(st.space)}</h1>
-          <span className="rs">{people.length} here</span>
+          <span className="rs">{t('{n} here', { n: people.length })}</span>
         </header>
         {several && (
-          <div className="chips" role="group" aria-label="Channels">
+          <div className="chips" role="group" aria-label={t('Channels')}>
             {st.channels.map((c) => (
               <button key={c.id} type="button" className="chip" aria-pressed={c.id === st.channel} onClick={() => c.id !== st.channel && command({ action: 'move', args: { channel: c.id } })}>
                 {c.name}
@@ -161,25 +169,23 @@ export function RoomPanel() {
             ))}
           </div>
         )}
+        {people.length > 0 && <People key={st.channel} people={people} swap={swapped} onOpen={(id) => { tick(); setOpenId(id) }} />}
       </div>
       <div className="rr">
         <div className="controls">
           <button type="button" className={`big${muted ? ' on' : ''}`} aria-pressed={muted} onClick={() => { tick(); setMuted(!muted) }}>
             <Filled name={muted ? 'micoff' : 'mic'} size={28} />
-            <span>
-              {muted ? 'Muted' : 'Mute'}
-              <small>{muted ? 'Tap to unmute' : 'You are live'}</small>
-            </span>
+            <span>{muted ? t('Muted') : t('Mute')}</span>
           </button>
           <button type="button" className={`big${deafened ? ' on' : ''}`} aria-pressed={deafened} onClick={() => { tick(); setDeafened(!deafened) }}>
             <Filled name={deafened ? 'headphonesoff' : 'headphones'} size={28} />
-            <span>
-              {deafened ? 'Deafened' : 'Deafen'}
-              <small>{deafened ? 'Tap to hear' : 'You hear all'}</small>
-            </span>
+            <span>{deafened ? t('Deafened') : t('Deafen')}</span>
+          </button>
+          <button type="button" className="big" onClick={() => { tick(); onAudio() }}>
+            <Filled name="audio" size={28} />
+            <span>{t('Noise')}</span>
           </button>
         </div>
-        {people.length > 0 && <People key={st.channel} people={people} swap={swapped} onOpen={(id) => { tick(); setOpenId(id) }} />}
       </div>
       <PersonSheet person={open} onClose={() => setOpenId(null)} />
     </div>

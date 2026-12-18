@@ -1,8 +1,11 @@
+import '@/ui/screens/home.css'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Icon } from '@/components/Icon'
 import { BigCard } from '@/components/RoomCard'
 import { tray } from '@/components/tray/tray-store'
-import { Btn, TextField } from '@/components/tray/ui'
+import { Btn, IconButton, TextField, ToggleRow } from '@/ui/kit'
+import { resumeRecording } from '@/lib/clip-actions'
+import { t } from '@/lib/i18n'
 import '@/lib/debug'
 import { peekLine, usePeek } from '@/lib/peek'
 import { addRecent } from '@/lib/recent'
@@ -33,22 +36,22 @@ function ErrorNotice({ code, message, onRetry }: { code: LobbyErrorCode; message
   const problem = PROBLEMS[code] ?? { title: 'Could not join', body: message }
   let action: ReactNode = null
   if (code === 'space_full' || code === 'channel_full' || code === 'mic_denied' || code === 'mic_failed' || code === 'mic_missing') {
-    action = <Btn small tone="quiet" label="Try again" onClick={onRetry} />
+    action = <Btn small tone="quiet" label={t('Try again')} onClick={onRetry} />
   } else if (code === 'bad_request') {
     action = (
       <Btn
         small
         tone="quiet"
-        label="Back to start"
+        label={t('Back to start')}
         onClick={() => {
           leaveRoom()
           navigate('/')
         }}
       />
     )
-  } else if (code === 'already_joined') action = <Btn small tone="quiet" label="Reload" onClick={() => location.reload()} />
+  } else if (code === 'already_joined') action = <Btn small tone="quiet" label={t('Reload')} onClick={() => location.reload()} />
   return (
-    <div role="alert" className="alert-card">
+    <div role="alert" className="hm-alert alert-card">
       <b>{problem.title}</b>
       <p>{problem.body}</p>
       {action}
@@ -78,6 +81,7 @@ export function Lobby({ room }: { room: string }) {
   const error = useStore(sessionStore, (s) => s.lobbyError)
   const socket = useStore(sessionStore, (s) => s.socket)
   const offline = useOffline()
+  const voiceOff = useSetting('voiceOff')
   const [password, setPassword] = useState('')
   const [changing, setChanging] = useState(false)
   const card = useRef<HTMLElement>(null)
@@ -105,6 +109,7 @@ export function Lobby({ room }: { room: string }) {
     if (card.current) captureCard(card.current, room, 'invite', true)
     // Runs inside the user gesture: the AudioContext is created and resumed right here.
     void joinSpace(room, name, password)
+    resumeRecording()
   }
 
   const submit = (event: FormEvent) => {
@@ -113,12 +118,12 @@ export function Lobby({ room }: { room: string }) {
   }
 
   return (
-    <main className="view pg-lobby" data-tray-inert aria-label="Join">
-      <div className="home">
-        <div className="top">
+    <main className="view hm-page hm-lobby pg-lobby" data-tray-inert aria-label={t('Join')}>
+      <div className="hm-wrap hm-narrow">
+        <div className="hm-top ui-topbar ui-drag">
           <a
             href="/"
-            className="back"
+            className="hm-back back"
             onClick={(e) => {
               e.preventDefault()
               leaveRoom()
@@ -128,20 +133,18 @@ export function Lobby({ room }: { room: string }) {
             <Icon name="chevr" size={20} style={{ transform: 'scaleX(-1)' }} />
             Callout
           </a>
-          <span className="grow" />
-          <button type="button" className="ibtn" aria-label="Settings" onClick={() => tray.open('settings')}>
-            <Icon name="sliders" size={22} />
-          </button>
+          <span className="ui-grow" />
+          <IconButton icon="sliders" iconSize={22} label={t('Settings')} className="ibtn" onClick={() => tray.open('settings')} />
         </div>
 
-        <div className="hblocks">
-          <section className="ha" aria-label="The room">
-            <div className="bigwrap">
+        <div className="hm-body">
+          <section className="hm-ha" aria-label={t('The room')}>
+            <div className="hm-bigwrap bigwrap">
               <BigCard ref={card} space={room} status={peekLine(peek, 'You are invited')} people={peek?.people} n={peek?.n} />
             </div>
           </section>
 
-          <form onSubmit={submit} className="hb inv-b" aria-label="Join">
+          <form onSubmit={submit} className="hm-hb hm-form inv-b" aria-label={t('Join')}>
             {error && !joining && (
               <ErrorNotice
                 code={error.code}
@@ -153,7 +156,7 @@ export function Lobby({ room }: { room: string }) {
               />
             )}
             {unreachable && (
-              <div role="status" className="alert-card">
+              <div role="status" className="hm-alert alert-card" data-tone="info">
                 <b>{offline ? 'You are offline' : 'Cannot reach the server'}</b>
                 <p>{offline ? 'Joining continues by itself once you are back.' : 'Still trying. If this stays, check that the host is running.'}</p>
               </div>
@@ -163,8 +166,8 @@ export function Lobby({ room }: { room: string }) {
               <TextField
                 id="nickname"
                 ref={nameRef}
-                label="Your name"
-                placeholder="Your name"
+                label={t('Your name')}
+                placeholder={t('Your name')}
                 value={nickname}
                 maxLength={24}
                 autoComplete="nickname"
@@ -176,24 +179,24 @@ export function Lobby({ room }: { room: string }) {
                 onBlur={() => nickname.trim() && setChanging(false)}
               />
             ) : (
-              <div className="as-row">
-                <span className="as-t">
+              <div className="hm-as as-row">
+                <span className="hm-as-t as-t">
                   Joining as <b>{nickname.trim()}</b>
                 </span>
-                <button type="button" className="text-btn" disabled={joining} onClick={() => setChanging(true)}>
+                <button type="button" className="ui-link text-btn" disabled={joining} onClick={() => setChanging(true)}>
                   Change
                 </button>
               </div>
             )}
 
             {(wrongPassword || password) && (
-              <div className="field" data-invalid={wrongPassword || undefined}>
+              <div className="ui-field field" data-invalid={wrongPassword || undefined}>
                 <input
                   id="password"
                   ref={passwordRef}
                   type="password"
-                  placeholder="Password"
-                  aria-label="Password"
+                  placeholder={t('Password')}
+                  aria-label={t('Password')}
                   value={password}
                   maxLength={128}
                   autoComplete="off"
@@ -206,8 +209,20 @@ export function Lobby({ room }: { room: string }) {
               </div>
             )}
 
-            <Btn type="submit" label={joining ? 'Joining' : 'Join'} disabled={!canJoin} />
-            {joining && <Btn type="button" tone="quiet" label="Cancel" onClick={leaveRoom} />}
+            <ToggleRow
+              icon="micoff"
+              tint="var(--graphite)"
+              label={t('Enter without voice')}
+              hint={t('You join muted and hear nobody. Chat, the deck, clips and plans all work. Press Unmute any time.')}
+              on={voiceOff}
+              disabled={joining}
+              onChange={(v) => updateSettings({ voiceOff: v })}
+            />
+
+            <div className="hm-actions">
+              <Btn type="submit" label={joining ? 'Joining' : 'Join'} disabled={!canJoin} />
+              {joining && <Btn type="button" tone="quiet" label={t('Cancel')} onClick={leaveRoom} />}
+            </div>
           </form>
         </div>
       </div>

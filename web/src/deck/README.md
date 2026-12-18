@@ -16,7 +16,7 @@ main app's code and styles are not in it and it can be restyled or merged on its
 | `RoomPanel.tsx`, `ChatPanel.tsx`, `SoundsPanel.tsx`, `AudioPanel.tsx`, `AlertsPanel.tsx` | The five tabs |
 | `client.ts` | The phone's socket: pairing, token in `localStorage`, reconnect, commands |
 | `ui.tsx`, `icons.tsx`, `spring.ts`, `util.ts`, `wake.ts` | Circle, slider, sheet; icons; spring; colours; Wake Lock |
-| `deck.css`, `fonts/` | Phone page styles (Family tokens) and Onest |
+| `deck.css`, `game.css`, `media.css` | Phone page styles: the shell and small tabs, the Game tab and map, video and Moments. Built on `ui/` (tokens, kit, frame) |
 | `PairPanel.tsx`, `pair.css` | **PC side:** QR, code, connected phone, Disconnect. Self-contained. |
 | `PairTray.tsx` | A ready-made tray for it: `openPairTray()` |
 
@@ -25,9 +25,8 @@ Outside this folder: `lib/deck-host.ts` and `lib/deck-protocol.ts` (the PC end, 
 
 ## Adding the PairPanel to the redesign as a tray step
 
-`PairPanel` renders only content (title, QR, phone rows). It takes its colours from `--tray`, `--tile`, `--tile-p`, `--text`,
-`--muted`, `--btn`, `--btn-t`, `--ok` and falls back to dark values, so inside the redesign's tray it already looks right
-(`pair.css` has the mapping at the top). It does not draw a scrim, a close button of its own (pass `onClose` to get one) or any
+`PairPanel` renders only content (title, QR, phone rows). It is built from the kit and the tokens
+(`ui/kit.css`, `ui/tokens.css`), with its few own styles in `pair.css` (prefix `dk-pair`). It does not draw a scrim, a close button of its own (pass `onClose` to get one) or any
 global style, and it asks the server for a code while mounted and lets it expire when unmounted.
 
 1. Make the step lazy and render it where the tray puts its steps (for example next to the Invite step):

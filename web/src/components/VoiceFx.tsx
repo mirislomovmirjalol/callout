@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import '@/design/fun.css'
+import '@/ui/screens/sounds.css'
+import { Info } from '@/ui/kit'
+import { t } from '@/lib/i18n'
 import { tap } from '@/lib/haptics'
 import { setVoiceFx, useVoiceFx, useVoiceFxOk, VOICE_FX, type VoiceFxId } from '@/lib/voice-fx'
 
@@ -75,9 +77,14 @@ export function VoiceFxRow({ title = true }: { title?: boolean }) {
   }
 
   return (
-    <div>
-      {title && <p className="vfx-title">Your voice</p>}
-      <div ref={scroller} className="vfx" role="radiogroup" aria-label="Your voice" data-fade={fade.trim()} onKeyDown={onKey}>
+    <div className="rm-vfx-wrap">
+      {(title || !ok) && (
+        <div className="st-lab">
+          {title && <p className="ui-label">{t('Your voice')}</p>}
+          {!ok && <Info text={t('The voice changer does not work in this browser.')} about={t('Your voice')} />}
+        </div>
+      )}
+      <div ref={scroller} className="rm-vfx" role="radiogroup" aria-label={t('Your voice')} data-fade={fade.trim()} onKeyDown={onKey}>
         {VOICE_FX.map((v) => {
           const on = v.id === voice
           const off = !ok && v.id !== 'normal'
@@ -88,23 +95,22 @@ export function VoiceFxRow({ title = true }: { title?: boolean }) {
               role="radio"
               aria-checked={on}
               data-voice={v.id}
-              className="vfx-item"
+              className="rm-voice"
               tabIndex={on ? 0 : -1}
               disabled={off}
               onClick={() => choose(v.id)}
             >
-              <span className="vfx-dot">
+              <span className="rm-voice-dot">
                 <svg className="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   {GLYPH[v.id]}
                 </svg>
               </span>
-              <span className="vfx-name">{v.label}</span>
-              <span className="vfx-add num">{v.delayMs > 0 ? `Adds ${v.delayMs} ms` : ''}</span>
+              <span className="rm-voice-name">{t(v.label)}</span>
+              <span className="rm-voice-add">{v.delayMs > 0 ? t('+{n} ms', { n: v.delayMs }) : ''}</span>
             </button>
           )
         })}
       </div>
-      {!ok && <p className="vfx-note">The voice changer does not work in this browser.</p>}
     </div>
   )
 }

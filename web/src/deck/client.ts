@@ -1,11 +1,12 @@
 // The phone's end of the deck: one link to the PC (a WebSocket to its space; in /deck-tab a BroadcastChannel to the PC's own tab), state mirrored from the PC,
 // commands sent back. Reconnects by itself; a dead token ends in the "gone" state.
 import { keepClips } from '@/lib/clip-send-core'
-import { CLIP_LIST_ID, type DeckState, type DeckCommand, type DeckClipKind, type DeckClipMessage, type DeckClipInfo } from '@/lib/deck-protocol'
+import { CLIP_LIST_ID, PLANS_ID, type DeckPlans, type DeckState, type DeckCommand, type DeckClipKind, type DeckClipMessage, type DeckClipInfo } from '@/lib/deck-protocol'
 import type { ChatMessage } from '@/lib/protocol'
 import { createStore } from '@/lib/store'
 import { count } from '@/lib/count'
 import { handleTac, tacConnected } from '@/lib/tactics'
+import { putRemote, setRemote } from '@/lib/playbook'
 import { DECK_TAB_PATH } from '@/lib/deck-local-core'
 import { localTransport, wsTransport, type Transport } from './transport'
 
@@ -319,6 +320,8 @@ function onMessage(raw: string, sock: Transport) {
       // The tactics board talks to the Space object straight from this socket, not through the PC. In /deck-tab the
       // link is the PC tab, which forwards these to its own room socket (deck-local.ts): this page has no credential for the room.
       tacConnected((msg) => sock.send(JSON.stringify(msg)))
+      // My plans live on the PC: ask it for the map on screen (again after a reconnect).
+      if (plansMap) command({ action: 'plans', args: { map: plansMap } })
       deck.patch({ link: 'open', gone: null, pcLost: false })
       window.clearTimeout(syncTimer)
       // The PC answers our arrival by itself; ask again if it stays quiet.
@@ -336,6 +339,7 @@ function onMessage(raw: string, sock: Transport) {
       handleTac(m as never)
       return
     case 'deck_clip':
+      if (m.id === PLANS_ID) return onPlans(m as unknown as DeckClipMessage)
       onClipPiece(m as unknown as DeckClipMessage)
       return
     case 'deck_rtc':
@@ -411,6 +415,27 @@ function diffEvents(a: DeckState, b: DeckState): TimelineItem[] {
 }
 
 let pendingTimer = 0
+
+// ---- my plans, from the PC (lib/playbook.ts remote) ----------------------------------------------------
+
+let plansMap = ''
+setRemote(
+  (map) => {
+    plansMap = map
+    command({ action: 'plans', args: { map } })
+  },
+  () => command({ action: 'plan_keep' }),
+)
+
+function onPlans(m: DeckClipMessage) {
+  if (typeof m.d !== 'string') return
+  try {
+    const v = JSON.parse(new TextDecoder().decode(fromBase64(m.d))) as DeckPlans
+    if (typeof v.m === 'string' && Array.isArray(v.plans)) putRemote(v.m, v.plans)
+  } catch {
+    // a bad list is ignored: the old one stays
+  }
+}
 
 export function command(cmd: DeckCommand): boolean {
   if (ws?.state !== 'open') return false

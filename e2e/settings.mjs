@@ -189,7 +189,7 @@ async function open(browser, mock, sizeName, theme, init = {}) {
 
 const settle = (ms = 650) => sleep(ms);
 const tray = (page) => page.locator('.tray.show');
-const row = (page, label) => tray(page).locator('button.row', { hasText: label }).first();
+const row = (page, label) => tray(page).locator('button.ui-row', { hasText: label }).first();
 const ls = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 const json = async (page, key) => JSON.parse((await ls(page, key)) ?? 'null');
 const shot = async (page, name) => {
@@ -259,9 +259,9 @@ try {
 
     await openSettings(page);
     await shot(page, 'desk-dark-settings');
-    const rows = await tray(page).locator('button.row, .aprow').count();
+    const rows = await tray(page).locator('button.ui-row, .aprow').count();
     check('settings has six rows at most', rows <= 6, `${rows} rows`);
-    check('appearance is a switch inside its own row', (await tray(page).locator('.aprow [role=radio]').count()) === 3);
+    check('appearance is a switch inside its own row', (await tray(page).locator('.aprow').first().locator('[role=radio]').count()) === 3);
 
     await row(page, 'Sign in').click();
     await settle();
@@ -320,39 +320,39 @@ try {
     await row(page, 'Sound').click();
     await settle();
     await shot(page, 'desk-dark-sound');
-    check('the current place tile is selected', (await tray(page).locator('.ptile[data-place=arena01]').getAttribute('data-on')) === 'true');
-    await tray(page).locator('.ptile[data-place="preset:quiet"] .pmain').click();
+    check('the current place tile is selected', (await tray(page).locator('.st-place[data-place=arena01]').getAttribute('data-on')) === 'true');
+    await tray(page).locator('.st-place[data-place="preset:quiet"] .st-place-main').click();
     await settle(300);
     const st = await json(page, 'callout.settings.v2');
     check('a ready-made place sets filter and gate in one tap', st.suppression === 'rnnoise' && st.threshold === -50);
-    await tray(page).locator('.ptile[data-place=arena01] .pmain').click();
+    await tray(page).locator('.st-place[data-place=arena01] .st-place-main').click();
     await row(page, 'Fine-tune').click();
     await settle();
     await shot(page, 'desk-dark-tune');
     await row(page, 'Noise filter').click();
     await settle();
     await shot(page, 'desk-dark-noise');
-    await tray(page).locator('.seg [role=radio]', { hasText: 'AI' }).click();
+    await tray(page).locator('.ui-tabs [role=radio]', { hasText: 'AI' }).click();
     await back(page);
     await back(page);
-    check('changing a setting makes the place offer Update', await tray(page).locator('.ptile[data-place=arena01] .pupd').isVisible());
+    check('changing a setting makes the place offer Update', await tray(page).locator('.st-place[data-place=arena01] .st-place-upd').isVisible());
     await shot(page, 'desk-dark-sound-changed');
-    await tray(page).locator('.ptile[data-place=arena01] .pupd').click();
+    await tray(page).locator('.st-place[data-place=arena01] .st-place-upd').click();
     await settle(300);
     check('Update keeps the new settings in that place', (await json(page, 'callout.places.v1')).list.find((p) => p.id === 'arena01').suppression === 'rnnoise');
     check('and the places go to the account', await until(() => mock.data.places.v.find((p) => p.id === 'arena01')?.suppression === 'rnnoise', 6000));
 
     // Save a new place from the Sound page.
-    await tray(page).locator('.ptile.add .pmain').click();
+    await tray(page).locator('.st-place[data-add] .st-place-main').click();
     await settle();
     await shot(page, 'desk-dark-saveplace');
     await tray(page).locator('input[name=place]').fill('Home');
     await tray(page).locator('button[type=submit]').click();
     await settle();
-    check('a saved place shows as a tile', (await tray(page).locator('.ptile', { hasText: 'Home' }).count()) === 1);
+    check('a saved place shows as a tile', (await tray(page).locator('.st-place', { hasText: 'Home' }).count()) === 1);
     check('a place saved while signed in remembers the network', (await json(page, 'callout.places.v1')).list.find((p) => p.name === 'Home')?.net === HERE);
     // Rename and delete
-    await tray(page).locator('.ptile', { hasText: 'Home' }).locator('.pmenu').click();
+    await tray(page).locator('.st-place', { hasText: 'Home' }).locator('.st-place-menu').click();
     await settle();
     await shot(page, 'desk-dark-placemenu');
     await tray(page).locator('button', { hasText: 'Delete place' }).click();
@@ -379,7 +379,7 @@ try {
     await row(page, 'Account').click();
     await settle();
     await shot(page, 'desk-dark-account');
-    check('account shows the username, Friends, Devices, Password and Sign out', (await tray(page).locator('.ptop .sub').innerText()).includes('@dilshod_k') && (await tray(page).locator('button.row', { hasText: 'Password' }).count()) === 1);
+    check('account shows the username, Friends, Devices, Password and Sign out', (await tray(page).locator('.ac-page .sub').innerText()).includes('@dilshod_k') && (await tray(page).locator('button.ui-row', { hasText: 'Password' }).count()) === 1);
     await row(page, 'Sign out').click();
     await settle(900);
     check('no room, place or name is left on the club PC', (await json(page, 'callout.recent.v1'))?.length === 0 && (await json(page, 'callout.places.v1')).list.length === 0 && !(await json(page, 'callout.settings.v2')).nickname, `${await ls(page, 'callout.recent.v1')}`);
@@ -502,8 +502,8 @@ try {
       await row(page, 'Sound').click();
       await settle();
       await shot(page, `${tag}-2-sound`);
-      await tray(page).locator('.ptile[data-place="preset:loud"] .pmain').click();
-      await tray(page).locator('.grp .seg [role=radio]', { hasText: 'Push to talk' }).click();
+      await tray(page).locator('.st-place[data-place="preset:loud"] .st-place-main').click();
+      await tray(page).locator('.ui-tabs [role=radio]', { hasText: 'Push to talk' }).click();
       await settle(300);
       await shot(page, `${tag}-3-sound-ptt`);
       await row(page, 'Fine-tune').click();

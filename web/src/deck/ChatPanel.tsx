@@ -1,4 +1,5 @@
 // Chat tab: read the room's messages and send one. The PC sends it, so it shows up when the PC echoes it back.
+import { t } from '@/lib/i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { command, deck, setChatOpen } from './client'
 import { Circle } from './ui'
@@ -75,13 +76,13 @@ export function ChatPanel({ active }: { active: boolean }) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
         }}
       >
-        {groups.length === 0 && <p className="empty">No messages yet.</p>}
+        {groups.length === 0 && <p className="empty">{t('No messages yet')}</p>}
         {groups.map((g) => (
           <div key={g.key} className={`mg${Number(g.key) > baseline.current ? ' new' : ''}`}>
-            <Circle color={g.color} size={28} />
+            <Circle color={g.color} size={36} />
             <div>
               <div className="mn">
-                {g.from === state?.selfId ? 'You' : g.name}
+                <b>{g.from === state?.selfId ? t('You') : g.name}</b>
                 <span className="num">{hhmm(g.at)}</span>
               </div>
               {g.texts.map((t) => (
@@ -104,14 +105,14 @@ export function ChatPanel({ active }: { active: boolean }) {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Message"
-            aria-label="Message"
+            placeholder={t('Message')}
+            aria-label={t('Message')}
             maxLength={300}
             enterKeyHint="send"
             autoComplete="off"
             autoCorrect="on"
           />
-          <button type="submit" className={`send${text.trim() ? ' on' : ''}`} aria-label="Send" tabIndex={text.trim() ? 0 : -1}>
+          <button type="submit" className={`send${text.trim() ? ' on' : ''}`} aria-label={t('Send')} tabIndex={text.trim() ? 0 : -1}>
             <Icon name="send" size={20} sw={2.2} />
           </button>
         </div>

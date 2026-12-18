@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { tray } from '@/components/tray/tray-store'
 import { navigate } from '@/lib/router'
+import { Btn, IconButton, Note, Sq } from '@/ui/kit'
+import '@/ui/screens/misc.css'
 
 /** Installers come from the newest public GitHub Release (built by .github/workflows/desktop-release.yml). */
 const RELEASES = 'https://github.com/mirislomovmirjalol/callout/releases'
@@ -34,21 +36,31 @@ function useLatest(): Latest {
   return latest
 }
 
-function Item({ os, note, asset, checking }: { os: string; note: string; asset?: Asset; checking: boolean }) {
+/** The file this visitor most likely needs gets the main (white) button; the others stay quiet. */
+const likelyKey: (typeof FILES)[number]['key'] = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent) ? 'win' : 'mac-arm'
+
+function Item({ os, note, asset, checking, primary }: { os: string; note: string; asset?: Asset; checking: boolean; primary: boolean }) {
   return (
-    <li className="dl-row">
-      <div className="tx">
+    <li className="ui-row ms-item">
+      <span className="tx">
         <b>{os}</b>
         <small>{asset ? `${note}, ${Math.round(asset.size / 1e6)} MB` : note}</small>
-      </div>
+      </span>
       {asset ? (
-        <a href={asset.browser_download_url} className="pill-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <Icon name="download" size={18} stroke={2} /> Download
-        </a>
+        <Btn
+          label="Download"
+          icon="download"
+          size="md"
+          inline
+          tone={primary ? undefined : 'quiet'}
+          onClick={() => window.location.assign(asset.browser_download_url)}
+        />
       ) : checking ? (
-        <span className="stat-note">Checking</span>
+        <span className="ms-stat">Checking</span>
       ) : (
-        <a href={RELEASES} target="_blank" rel="noreferrer" className="stat-note">See all releases</a>
+        <a href={RELEASES} target="_blank" rel="noreferrer" className="ui-link">
+          See all releases
+        </a>
       )}
     </li>
   )
@@ -57,45 +69,45 @@ function Item({ os, note, asset, checking }: { os: string; note: string; asset?:
 export default function DownloadPage() {
   const latest = useLatest()
   return (
-    <main className="view pg-lobby" data-tray-inert aria-label="Desktop app">
-      <div className="home">
-        <div className="top">
+    <main className="view" data-tray-inert aria-label="Desktop app">
+      <div className="ui-pad ms-page">
+        <div className="ui-topbar">
           <a
             href="/"
-            className="back"
+            className="ui-link"
             onClick={(e) => {
               e.preventDefault()
               navigate('/')
             }}
           >
-            <Icon name="chevr" size={20} style={{ transform: 'scaleX(-1)' }} />
+            <Icon name="chevr" size={20} className="ms-flip" />
             Back
           </a>
-          <span className="grow" />
-          <button type="button" className="ibtn" aria-label="Settings" onClick={() => tray.open('settings')}>
-            <Icon name="sliders" size={22} />
-          </button>
+          <span className="ui-grow" />
+          <IconButton icon="sliders" label="Settings" iconSize={22} onClick={() => tray.open('settings')} />
         </div>
-        <div className="dl-body">
-        <h1 className="h1">Desktop app</h1>
-        <p className="note mt8" style={{ maxWidth: 380 }}>
-          The app has an overlay that stays over the game, and hotkeys that work while the game has focus.
-        </p>
-        <ul className="stack mt24">
-          {FILES.map((f) => (
-            <Item
-              key={f.key}
-              os={f.os}
-              note={f.note}
-              checking={latest.state === 'checking'}
-              asset={latest.state === 'ready' ? latest.assets.find((a) => f.match(a.name)) : undefined}
-            />
-          ))}
-        </ul>
-        {latest.state === 'ready' && latest.version && <p className="note mt24">Version {latest.version}</p>}
-        <p className="note mt8" style={{ maxWidth: 380 }}>
-          The installers are not signed yet. On Windows choose More info, then Run anyway. On a Mac, right-click the app and choose Open the first time.
-        </p>
+        <div className="ms-col">
+          <div className="ms-hero">
+            <Sq icon="monitor" color="var(--blue)" size="xl" />
+            <h1 className="ui-h1">Desktop app</h1>
+            <Note className="ms-lede">The app has an overlay that stays over the game, and hotkeys that work while the game has focus.</Note>
+          </div>
+          <ul className="ui-stack ms-list">
+            {FILES.map((f) => (
+              <Item
+                key={f.key}
+                os={f.os}
+                note={f.note}
+                checking={latest.state === 'checking'}
+                primary={f.key === likelyKey}
+                asset={latest.state === 'ready' ? latest.assets.find((a) => f.match(a.name)) : undefined}
+              />
+            ))}
+          </ul>
+          {latest.state === 'ready' && latest.version && <Note small>Version {latest.version}</Note>}
+          <Note small className="ms-foot">
+            The installers are not signed yet. On Windows choose More info, then Run anyway. On a Mac, right-click the app and choose Open the first time.
+          </Note>
         </div>
       </div>
     </main>

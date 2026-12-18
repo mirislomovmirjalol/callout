@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentType } from 'react'
+import { t } from '@/lib/i18n'
 import type { StepDef } from '@/components/tray/step-types'
 
 type Name = 'signin' | 'signin.phone' | 'account' | 'profile' | 'password' | 'devices' | 'friends' | 'squad' | 'squadinvite'
@@ -15,12 +16,12 @@ function page(name: Name): ComponentType {
   }
 }
 
-const def = (title: string, name: Name, extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body: page(name), ...extra })
+const def = (title: string, name: Name, extra?: Partial<StepDef>): StepDef => ({ title: () => t(title), Body: page(name), ...extra })
 
 export const ACCOUNT_STEPS: Record<Name, StepDef> = {
-  signin: def('Sign in', 'signin', { title: (p) => (p.mode === 'up' ? 'Create account' : 'Sign in') }),
+  signin: def('Sign in', 'signin', { title: (p) => (p.mode === 'up' ? t('Create account') : t('Sign in')) }),
   'signin.phone': def('Use my phone', 'signin.phone'),
-  account: def('', 'account', { aria: () => 'Account' }),
+  account: def('', 'account', { aria: () => t('Account') }),
   profile: def('Name and look', 'profile'),
   password: def('Password', 'password'),
   devices: def('Devices', 'devices'),

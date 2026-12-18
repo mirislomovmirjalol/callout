@@ -1,6 +1,7 @@
 // A soft glow around the screen edge that warns without a sound or a buzz: bomb, fire, smoke, round clock.
 // Only opacity animates. Mounted once in DeckApp so it shows on every tab.
-import { useEffect, useState } from 'react'
+import './media.css'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { edgeCue, gameOf, type EdgeCue } from './game-core'
 import { deck } from './client'
 import { useStore } from '@/lib/store'
@@ -36,7 +37,7 @@ export function EdgePulse() {
   }, [cue, off])
   if (held.kind === 'none') return null
   return (
-    <div className={`edge ${held.kind}${off ? ' out' : ''}`} style={{ ['--p' as string]: `${held.period}ms` } as React.CSSProperties} aria-hidden="true">
+    <div className={`edge ${held.kind}${off ? ' out' : ''}`} style={{ '--p': `${held.period}ms` } as CSSProperties} aria-hidden="true">
       <i className="glow" />
       {held.hard && !off && <i className="hard" />}
     </div>

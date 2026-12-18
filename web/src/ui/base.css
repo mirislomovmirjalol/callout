@@ -1,0 +1,152 @@
+/* The page behaves like an app, not a document: it never scrolls or bounces, only lists do; controls do not select,
+   flash or show callouts; text fields never zoom; every edge keeps its own safe area. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  background: var(--bg);
+  /* Not a scrolling document: #app is the window. */
+  overflow: hidden;
+}
+body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+  letter-spacing: var(--track-md);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "ss01" 0;
+  /* Nothing on the chrome selects; text that people read or copy opts back in with .ui-text. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#root, #app {
+  position: fixed;
+  inset: 0;
+  /* With interactive-widget=resizes-content the layout viewport, and so this box, shrinks with the keyboard. */
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* #shift holds the page, the service bar and the tray; it slides aside when the room's side panel opens. */
+#shift { position: absolute; inset: 0; z-index: 10; }
+
+/* Icons (components/Icon.tsx) and numbers. */
+.ic, .gl { flex: none; display: block; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Text people read, copy or type. */
+.ui-text, input, textarea, [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+button, [role="button"], [role="tab"], [role="radio"], [role="switch"], [role="slider"], summary, label {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  /* Native apps do not show a hand over their own controls. Links keep it. */
+  cursor: default;
+  -webkit-appearance: none;
+  appearance: none;
+}
+button:disabled { cursor: default; }
+a { color: inherit; text-decoration: none; }
+a[href] { cursor: pointer; }
+img, svg, video, canvas { display: block; max-width: 100%; }
+img, video { -webkit-user-drag: none; -webkit-touch-callout: none; }
+h1, h2, h3, h4 { font-size: inherit; font-weight: inherit; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+h1, h2, h3, h4, p, ul, ol, figure, blockquote, dl, dd { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+input, textarea, select { font: inherit; letter-spacing: inherit; color: inherit; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+/* 16 px or more, or iPhone Safari zooms the page into the field. */
+input, textarea, select { font-size: max(16px, 1em); }
+input::placeholder, textarea::placeholder { color: var(--fg-3); opacity: 1; }
+[hidden] { display: none !important; }
+kbd { font-family: inherit; }
+::selection { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+
+/* Focus: visible for keys, never for taps. */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Scrolling lists: native momentum, contained, quiet scrollbars. */
+.ui-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  scrollbar-gutter: auto;
+}
+.ui-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+.ui-scroll::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+.ui-noscrollbar { scrollbar-width: none; }
+.ui-noscrollbar::-webkit-scrollbar { display: none; }
+
+.sr-only, .ui-sr {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* Numbers that change in place never shift their neighbours. */
+.ui-num { font-variant-numeric: tabular-nums; }
+
+/* Keyboard actions (M, D) change instantly: Room sets data-kb on <html> for a frame. */
+:root[data-kb] *, :root[data-kb] *::before, :root[data-kb] *::after { transition: none !important; }
+
+/* The theme switch crossfades (lib/theme.ts adds .tt for 450 ms). */
+body.tt, body.tt * { transition: background-color 400ms var(--ease-out), color 400ms var(--ease-out), border-color 400ms var(--ease-out), fill 400ms var(--ease-out), stroke 400ms var(--ease-out) !important; }
+
+/* Installed desktop app with Window Controls Overlay: the title bar strip drags the window; controls in it do not. */
+.ui-drag { app-region: drag; -webkit-app-region: drag; }
+.ui-drag :is(button, a, input, [role=tab], [role=button]) { app-region: no-drag; -webkit-app-region: no-drag; }
+
+/* Safari colours its toolbars from what touches the page edges: the top strip, and on the iPhone Duo the right rail.
+   These two never paint (the background is clipped to text they do not have), but Safari reads their colour, so its
+   bars match the page and dim with the tray's scrim. */
+.ui-tint {
+  position: fixed;
+  z-index: 2147483000;
+  pointer-events: none;
+  background-color: var(--bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: background-color 280ms var(--ease-out);
+}
+.ui-tint.top { top: 0; left: 0; right: 0; height: 12px; }
+.ui-tint.side { top: 0; bottom: 0; right: 0; width: 10px; }
+:root[data-dim] .ui-tint { background-color: color-mix(in srgb, #000 calc(var(--scrim-a) * 100%), var(--bg)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}

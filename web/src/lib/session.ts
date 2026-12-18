@@ -268,7 +268,9 @@ export async function joinSpace(space: string, name: string, password: string, c
   const audio = new AudioEngine()
   engine = audio
   joinParams = { space, name, password, channel }
-  sessionStore.set({ ...initialState, phase: 'joining', space, name, channel })
+  // Voice off (settings.voiceOff): in the room, silent both ways, until you press Unmute.
+  const quiet = settingsStore.get().voiceOff
+  sessionStore.set({ ...initialState, phase: 'joining', space, name, channel, muted: quiet, deafened: quiet })
 
   const settings = settingsStore.get()
   const config = micConfigFrom(settings)

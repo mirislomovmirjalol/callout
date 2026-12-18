@@ -1,0 +1,206 @@
+/* ======================================================================================== tabs and segments (ui/Tabs.tsx)
+   Two layers: real buttons below in the quiet colour, and an identical copy above in the active colour, clipped by
+   clip-path to the active tab. The clip moves on a spring, so the text changes colour exactly at the pill's edge. */
+.ui-tabs {
+  --tab-off: var(--fg-2);
+  --tab-on: var(--fg);
+  --pill: var(--tile-3);
+  --track: var(--tile);
+  --pad: 3px;
+  --pr: var(--r-full);
+  position: relative;
+  display: inline-flex;
+  isolation: isolate;
+  padding: var(--pad);
+  border-radius: var(--r-full);
+  background: var(--track);
+  max-width: 100%;
+}
+.ui-tabs[data-block] { display: flex; width: 100%; }
+.ui-tabs-list, .ui-tabs-hl {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+/* The list is the reference box for the measurements (offsetLeft/Top), and the copy above has the same box. */
+.ui-tabs-list { position: relative; }
+.ui-tabs[data-orient=v] .ui-tabs-list, .ui-tabs[data-orient=v] .ui-tabs-hl { flex-direction: column; }
+.ui-tabs-hl {
+  position: absolute;
+  inset: var(--pad);
+  z-index: 2;
+  pointer-events: none;
+  color: var(--tab-on);
+  background: var(--pill);
+  clip-path: var(--clip, inset(0 100% 0 0 round var(--pr)));
+}
+.ui-tabs[data-ready] .ui-tabs-hl { transition: clip-path var(--spring-snap-d) var(--spring-snap); }
+.ui-tabs-shadow {
+  position: absolute;
+  z-index: 0;
+  top: var(--pad);
+  left: var(--pad);
+  width: var(--pw, 0px);
+  height: var(--ph, 0px);
+  border-radius: var(--pr);
+  box-shadow: var(--shadow-pill);
+  transform: translate(var(--px, 0px), var(--py, 0px));
+  pointer-events: none;
+}
+.ui-tabs[data-ready] .ui-tabs-shadow { transition: transform var(--spring-snap-d) var(--spring-snap), width var(--spring-snap-d) var(--spring-snap), height var(--spring-snap-d) var(--spring-snap); }
+.ui-tab {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--pr);
+  color: var(--tab-off);
+  font-size: var(--t-md);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: var(--track-sm);
+  white-space: nowrap;
+  transition: color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
+}
+.ui-tabs[data-block] .ui-tab { flex: 1 1 0; }
+/* Segments share by content: a long option takes what it needs, and wraps to two lines before it is ever cut. */
+.ui-tabs[data-block]:not([data-variant=bar]):not([data-peek]):not([data-orient=v]) .ui-tab { flex: 1 1 auto; min-width: min-content; padding: 0 10px; white-space: normal; line-height: 1.08; text-align: center; text-wrap: balance; }
+.ui-tabs[data-block]:not([data-variant=bar]):not([data-peek]):not([data-orient=v]) .ui-tab > span { overflow: visible; }
+@media (max-width: 374px) { .ui-tabs[data-block]:not([data-variant=bar]):not([data-peek]) .ui-tab { padding: 0 6px; font-size: var(--t-sm); letter-spacing: 0; } }
+/* Fingers get 44 px however slim the control looks. */
+:root[data-input=touch] .ui-tabs:not([data-variant=bar]) .ui-tabs-list .ui-tab::before { content: ""; position: absolute; inset: calc((100% - 44px) / 2) 0; }
+.ui-tabs-hl .ui-tab { color: inherit; }
+.ui-tab > span { overflow: hidden; text-overflow: ellipsis; }
+.ui-tab svg { flex: none; }
+.ui-tabs-list .ui-tab:active { transform: scale(.96); }
+:root[data-input=mouse] .ui-tabs-list .ui-tab:hover { color: var(--fg); }
+.ui-tab .ui-count { position: absolute; top: 2px; right: 6px; }
+.ui-tabs[data-size=lg] .ui-tab { height: 40px; font-size: var(--t-body); }
+.ui-tabs[data-size=sm] .ui-tab { height: 28px; padding: 0 10px; font-size: var(--t-sm); }
+
+/* A floating surface with a solid pill: white in dark, black in light. */
+.ui-tabs[data-variant=bar] {
+  --track: var(--sf);
+  --pill: var(--primary);
+  --tab-on: var(--on-primary);
+  --tab-off: var(--fg-2);
+  --pad: 6px;
+  box-shadow: var(--shadow-float);
+}
+.ui-tabs[data-variant=bar] .ui-tab { height: 52px; padding: 0 18px; gap: 8px; font-size: var(--t-md); }
+.ui-tabs[data-variant=bar][data-stacked] .ui-tab { flex-direction: column; gap: 3px; font-size: 11px; height: 52px; padding: 0 10px; letter-spacing: 0; }
+.ui-tabs[data-orient=v] { flex-direction: column; }
+.ui-tabs[data-orient=v]:not([data-peek]) .ui-tab { flex: 0 0 auto; height: 58px; width: 100%; padding: 0 4px; flex-direction: column; gap: 4px; font-size: 11px; letter-spacing: 0; }
+
+/* ======================================================================================== tab bars you can hold (Tabs peek)
+   Equal cells, icons only, one shape that never changes when you switch. The pill is --i of --n cells, in percent,
+   so it follows the bar when the bar grows. Held (or keyboard focus inside): the bar grows on a spring and every
+   label shows, under the icons (along the bottom) or beside them (upright, toward --grow's side).
+   Knobs for the bar's owner: --bar-cell-h (cell height of a flat bar), --ic (icon size), --w0 (width of an upright
+   bar), --cell (cell length; the `cell` prop sets its default). */
+/* Defaults at zero specificity: any owner's rule wins. */
+:where(.ui-tabs[data-peek]) {
+  --cell: var(--cell-px, 56px);
+  --bar-cell-h: 52px;
+  --ic: 24px;
+  --w0: 64px;
+  --lab: 12px;
+  --lab-lh: 15px;
+  --lines: 1;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.ui-tabs[data-peek][data-wrap] { --lines: 2; }
+.ui-tabs[data-peek] .ui-tabs-list { touch-action: none; }
+.ui-tabs[data-peek] .ui-tab { flex: 0 0 var(--cell); width: var(--cell); height: var(--bar-cell-h); display: block; padding: 0; gap: 0; }
+.ui-tabs[data-peek][data-block] .ui-tab { flex: 1 1 0; width: auto; min-width: 0; }
+/* The pill and its shadow, by index. */
+.ui-tabs[data-peek] .ui-tabs-hl { clip-path: inset(0 calc((var(--n) - var(--i) - 1) * 100% / var(--n)) 0 calc(var(--i) * 100% / var(--n)) round var(--pr)); }
+.ui-tabs[data-peek] .ui-tabs-shadow { width: calc((100% - var(--pad) * 2) / var(--n)); height: calc(100% - var(--pad) * 2); transform: translateX(calc(var(--i) * 100%)); }
+.ui-tabs[data-peek][data-orient=v] .ui-tabs-hl { clip-path: inset(calc(var(--i) * 100% / var(--n)) 0 calc((var(--n) - var(--i) - 1) * 100% / var(--n)) 0 round var(--pr)); }
+.ui-tabs[data-peek][data-orient=v] .ui-tabs-shadow { width: calc(100% - var(--pad) * 2); height: calc((100% - var(--pad) * 2) / var(--n)); transform: translateY(calc(var(--i) * 100%)); }
+
+/* A flat bar: the icon in the middle; held, it rises and the label sits under it. */
+.ui-tabs[data-peek] .ui-tab-ic {
+  position: absolute;
+  left: 50%;
+  top: calc((var(--bar-cell-h) - var(--ic)) / 2);
+  display: grid;
+  place-items: center;
+  width: var(--ic);
+  height: var(--ic);
+  overflow: visible;
+  translate: -50% 0;
+}
+.ui-tabs[data-peek] .ui-tab-ic > svg { display: block; }
+.ui-tabs[data-peek] .ui-tab-lab {
+  position: absolute;
+  top: calc(10px + var(--ic) + 4px);
+  left: 2px;
+  right: 2px;
+  overflow: visible;
+  color: inherit;
+  font-size: var(--lab);
+  line-height: var(--lab-lh);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0 4px;
+  pointer-events: none;
+}
+.ui-tabs[data-peek][data-wrap] .ui-tab-lab { white-space: normal; overflow-wrap: break-word; text-wrap: balance; }
+.ui-tabs[data-peek] .ui-tab-ic .ui-count { position: absolute; top: -8px; left: calc(50% + 4px); right: auto; }
+.ui-tabs-hl .ui-tab-ic .ui-count { box-shadow: 0 0 0 2px var(--pill); }
+
+.ui-tabs[data-peek]:is([data-held], :has(.ui-tab:focus-visible)) .ui-tab { height: calc(10px + var(--ic) + 4px + var(--lines) * var(--lab-lh) + 10px); }
+.ui-tabs[data-peek]:is([data-held], :has(.ui-tab:focus-visible)) .ui-tab-ic { translate: -50% calc(10px - (var(--bar-cell-h) - var(--ic)) / 2); }
+.ui-tabs[data-peek]:is([data-held], :has(.ui-tab:focus-visible)) .ui-tab-lab { opacity: 1; translate: 0 0; }
+/* The quiet layer's labels stay quiet; the lit one is drawn by the copy above. */
+.ui-tabs[data-peek] .ui-tabs-list .ui-tab-lab { color: var(--fg-2); }
+
+/* Upright (the iPhone Duo rail, a phone on its side): held, the bar widens toward the content and the names sit
+   beside the icons. Negative margin on the growing side: the bar's place in its column never moves. */
+.ui-tabs[data-peek][data-orient=v] { width: var(--w0); }
+.ui-tabs[data-peek][data-orient=v] .ui-tabs-list { flex: none; }
+.ui-tabs[data-peek][data-orient=v] .ui-tab { flex: 0 0 var(--cell); width: 100%; height: var(--cell); }
+.ui-tabs[data-peek][data-orient=v] .ui-tab-ic { top: 50%; left: calc((var(--w0) - var(--pad) * 2 - var(--ic)) / 2); translate: 0 -50%; }
+.ui-tabs[data-peek][data-orient=v] .ui-tab-lab { top: 50%; left: calc(var(--w0) - var(--pad) * 2 - 6px); right: auto; translate: -4px -50%; text-align: left; font-size: var(--t-md); line-height: var(--lh-md); }
+.ui-tabs[data-peek][data-grow=left] .ui-tab-ic { left: auto; right: calc((var(--w0) - var(--pad) * 2 - var(--ic)) / 2); }
+.ui-tabs[data-peek][data-grow=left] .ui-tab-lab { left: auto; right: calc(var(--w0) - var(--pad) * 2 - 6px); translate: 4px -50%; text-align: right; }
+.ui-tabs[data-peek][data-orient=v]:is([data-held], :has(.ui-tab:focus-visible)) { width: calc(var(--w0) + var(--grow, 96px)); }
+.ui-tabs[data-peek][data-grow=right]:is([data-held], :has(.ui-tab:focus-visible)) { margin-right: calc(var(--grow, 96px) * -1); }
+.ui-tabs[data-peek][data-grow=left]:is([data-held], :has(.ui-tab:focus-visible)) { margin-left: calc(var(--grow, 96px) * -1); }
+.ui-tabs[data-peek][data-orient=v]:is([data-held], :has(.ui-tab:focus-visible)) .ui-tab { height: var(--cell); }
+.ui-tabs[data-peek][data-orient=v]:is([data-held], :has(.ui-tab:focus-visible)) .ui-tab-ic { translate: 0 -50%; }
+.ui-tabs[data-peek][data-orient=v]:is([data-held], :has(.ui-tab:focus-visible)) .ui-tab-lab { translate: 0 -50%; }
+
+/* Motion: the cells grow and the icons rise on the same spring as the pill; labels fade in a little after. */
+.ui-tabs[data-peek][data-ready] { transition: width var(--spring-snap-d) var(--spring-snap), margin var(--spring-snap-d) var(--spring-snap); }
+.ui-tabs[data-peek][data-ready] .ui-tab { transition: height var(--spring-snap-d) var(--spring-snap), color var(--d-fast) var(--ease-out); }
+.ui-tabs[data-peek][data-ready] .ui-tab-ic { transition: translate var(--spring-snap-d) var(--spring-snap), scale var(--d-press) var(--ease-out); }
+.ui-tabs[data-peek][data-ready] .ui-tab-lab { transition: opacity var(--d-fast) var(--ease-out), translate var(--spring-snap-d) var(--spring-snap); }
+.ui-tabs[data-peek][data-held] .ui-tab-lab { transition-delay: 40ms, 0ms; }
+/* Pressed: only the icon gives. */
+.ui-tabs[data-peek] .ui-tabs-list .ui-tab:active { transform: none; }
+.ui-tabs[data-peek]:not([data-held]) .ui-tabs-list .ui-tab:active .ui-tab-ic { scale: .86; }
+/* Mouse: its name on hover, until the bar is open. */
+.ui-tabs[data-peek] .ui-tip { top: auto; bottom: calc(100% + 14px); }
+.ui-tabs[data-peek][data-orient=v] .ui-tip { display: none; }
+.ui-tabs[data-peek]:is([data-held], :has(.ui-tab:focus-visible)) .ui-tip, .ui-tabs[data-peek] .ui-tab[aria-selected=true] .ui-tip { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tabs[data-ready] .ui-tabs-hl, .ui-tabs[data-ready] .ui-tabs-shadow { transition-duration: 1ms; }
+  /* No growing: the labels just appear. */
+  .ui-tabs[data-peek][data-ready], .ui-tabs[data-peek][data-ready] .ui-tab, .ui-tabs[data-peek][data-ready] .ui-tab-ic { transition: none; }
+  .ui-tabs[data-peek][data-ready] .ui-tab-lab { transition: opacity var(--d-fast) linear; translate: none; }
+}

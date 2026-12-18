@@ -2,6 +2,7 @@
 // The server never looks inside any of this.
 import type { GlyphName, ObjectColor } from './identity'
 import type { DeckGameState } from './game-types'
+import type { Plan } from './playbook-core'
 
 export interface DeckPerson {
   id: string
@@ -57,6 +58,8 @@ export interface DeckState {
   away: boolean
   mode: DeckMode
   noise: DeckNoise
+  /** The voice gate in dBFS (-80..-10), for transmit mode 'voice'. Older PCs do not send it. */
+  gate?: number
   micId: string
   outputId: string
   inputs: DeckDevice[]
@@ -88,6 +91,12 @@ export interface DeckState {
 export const CLIP_CHUNK_BYTES = 40 * 1024
 /** A `deck_clip` with this id carries the Moments list: total 1, `d` is base64 of the JSON of a DeckClipInfo[]. (It rides the clip relay so the server needs no new message type.) */
 export const CLIP_LIST_ID = '@list'
+/** A `deck_clip` with this id carries my plans for one map, the same way: `d` is base64 of the JSON of a DeckPlans. */
+export const PLANS_ID = '@plans'
+export interface DeckPlans {
+  m: string
+  plans: Plan[]
+}
 export interface DeckClipInfo {
   id: string
   kind: DeckClipKind
@@ -127,7 +136,7 @@ export interface DeckClipMessage {
  */
 export type DeckLevels = number[]
 
-export type DeckSettingKey = 'transmitMode' | 'suppression' | 'micId' | 'outputId' | 'cues' | 'outputVolume'
+export type DeckSettingKey = 'transmitMode' | 'suppression' | 'threshold' | 'micId' | 'outputId' | 'cues' | 'outputVolume'
 
 export type DeckCommand =
   | { action: 'sync' }
@@ -150,6 +159,10 @@ export type DeckCommand =
   | { action: 'clip_keep'; args: { id: string; saved: boolean } }
   | { action: 'clip_delete'; args: { id: string } }
   | { action: 'setting'; args: { key: DeckSettingKey; value: string | number | boolean } }
+  /** My plans for a map, please (the PC answers with a PLANS_ID piece, and again whenever they change). */
+  | { action: 'plans'; args: { map: string } }
+  /** Keep a copy of the plan on everyone's screen in my plans (the PC has it too: same room). */
+  | { action: 'plan_keep' }
 
 export const DECK_CHAT_TEXT_MAX = 300
 export const DECK_CHAT_KEEP = 40

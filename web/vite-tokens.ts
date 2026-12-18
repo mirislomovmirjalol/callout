@@ -31,15 +31,15 @@ interface Tokens {
   radius: { control: number; row: number; panel: number }
 }
 
-/** The names the stylesheet uses (design.css): page, tray, tile, hairline, secondary text. */
+/** The names the page uses before and beside the stylesheet (ui/tokens.css holds the rest). */
 const NAMES: Record<keyof Palette, string[]> = {
-  background: ['background', 'page'],
-  surface: ['surface', 'tray'],
-  raised: ['raised', 'tile'],
-  raisedPressed: ['tile-p'],
-  border: ['border', 'hair'],
+  background: ['background'],
+  surface: ['surface'],
+  raised: ['raised'],
+  raisedPressed: ['raised-p'],
+  border: ['border'],
   text: ['text'],
-  muted: ['muted', 'text2'],
+  muted: ['muted'],
   scrim: ['scrim'],
   btn: ['btn'],
   btnText: ['btn-t'],

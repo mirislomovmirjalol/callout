@@ -1,4 +1,7 @@
+import '@/ui/screens/settings.css'
 import { usePtt } from '@/hooks/use-ptt'
+import { Info } from '@/ui/kit'
+import { t } from '@/lib/i18n'
 import { useSetting } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 
@@ -10,13 +13,14 @@ export function keyLabel(code: string): string {
 }
 
 export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <kbd className={cn('kbd', className)}>{children}</kbd>
+  return <kbd className={cn('ui-kbd', className)}>{children}</kbd>
 }
 
 /** The shortcut list, shared by the `?` shortcut and the settings page. */
 export function ShortcutList() {
   const transmitMode = useSetting('transmitMode')
   const { inPageKey } = usePtt()
+  // Strings are English keys, translated where they are drawn.
   const rows: Array<{ keys: string[]; action: string; note?: string }> = [
     { keys: ['M'], action: 'Mute or unmute your mic' },
     { keys: ['D'], action: 'Deafen or undeafen' },
@@ -30,15 +34,17 @@ export function ShortcutList() {
     { keys: ['Esc'], action: 'Close' },
   ]
   return (
-    <dl className="tilebox">
+    <dl className="st-keys">
       {rows.map((row) => (
-        <div key={row.action} className="row-in">
-          <div className="tx">
-            <dt style={{ fontSize: 16, fontWeight: 500 }}>{row.action}</dt>
-            {row.note && <dd style={{ fontSize: 14, color: 'var(--text2)' }}>{row.note}</dd>}
+        <div key={row.action}>
+          <div>
+            <dt>
+              {t(row.action)}
+              {row.note && <Info text={t(row.note)} about={t(row.action)} />}
+            </dt>
           </div>
-          <dd style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
-            {row.keys.map((k, i) => (k === 'to' ? <span key={i} style={{ color: 'var(--text2)', fontSize: 12 }}>to</span> : <Kbd key={i}>{k}</Kbd>))}
+          <dd className="st-caps">
+            {row.keys.map((k, i) => (k === 'to' ? <span key={i} className="st-to">{t('to')}</span> : <Kbd key={i}>{k}</Kbd>))}
           </dd>
         </div>
       ))}

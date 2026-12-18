@@ -1,8 +1,10 @@
-import '@/design/sound.css'
+import '@/ui/screens/settings.css'
 import { useRef, useState, type FormEvent } from 'react'
 import { Icon } from '@/components/Icon'
 import { tray, trayState } from '@/components/tray/tray-store'
+import { Label } from '@/components/settings-parts'
 import { Btn, TextField } from '@/components/tray/ui'
+import { t } from '@/lib/i18n'
 import { useAccount } from '@/lib/account'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
 import { success, tap } from '@/lib/haptics'
@@ -34,17 +36,17 @@ function Dots() {
   )
 }
 
-/** A tile for a saved place or a ready-made one. Tap to use it, hold (or the dots) to rename or delete a saved one. */
-function Tile({ id, name, about, saved, selected, dirty }: { id: string; name: string; about: string; saved: boolean; selected: boolean; dirty: boolean }) {
+/** A chip for a saved place or a ready-made one. Tap to use it, hold (or the dots) to rename or delete a saved one. */
+function Tile({ id, name, saved, selected, dirty }: { id: string; name: string; saved: boolean; selected: boolean; dirty: boolean }) {
   const timer = useRef(0)
   const held = useRef(false)
   const menu = () => tray.go('settings.place', { id })
   const cancel = () => window.clearTimeout(timer.current)
   return (
-    <div className="ptile" data-on={selected} data-place={id}>
+    <div className="st-place" data-on={selected} data-place={id}>
       <button
         type="button"
-        className="pmain"
+        className="st-place-main"
         aria-pressed={selected}
         onClick={() => {
           if (held.current) return void (held.current = false)
@@ -66,55 +68,51 @@ function Tile({ id, name, about, saved, selected, dirty }: { id: string; name: s
         onContextMenu={(e) => saved && e.preventDefault()}
       >
         <b>{name}</b>
-        <small>{selected && dirty ? 'Changed' : about}</small>
       </button>
-      {saved && (
-        <button type="button" className="pmenu" aria-label={`Rename or delete ${name}`} onClick={menu}>
-          <Dots />
-        </button>
-      )}
       {saved && selected && dirty && (
         <button
           type="button"
-          className="pupd"
+          className="st-place-upd"
           onClick={() => {
             updateCurrentPlace()
             success()
           }}
         >
-          Update
+          {t('Update')}
+        </button>
+      )}
+      {saved && (
+        <button type="button" className="st-place-menu" aria-label={t('Rename or delete {name}', { name })} onClick={menu}>
+          <Dots />
         </button>
       )}
     </div>
   )
 }
 
-/** The places: yours first, then the ready-made ones, then "Save this place". */
+/** The places as one row of chips: yours first, then the ready-made ones, then "+" to save this place. */
 export function Places() {
   const places = usePlaces()
   const cur = useCurrentPlace()
   return (
-    <div className="grp">
-      <div className="places-h">
-        <h3>Sound places</h3>
-      </div>
-      <div className="places" role="group" aria-label="Sound places">
+    <section className="ui-section">
+      <Label title="Sound places" info="One tap sets the noise filter, the gate and the mic for a room. Hold a saved place to rename or delete it." />
+      <div className="st-places ui-noscrollbar" role="group" aria-label={t('Sound places')} data-nodrag>
         {places.map((p) => (
-          <Tile key={p.id} id={p.id} name={p.name} about={describePlace(p)} saved selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
+          <Tile key={p.id} id={p.id} name={p.name} saved selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
         ))}
         {PRESETS.map((p) => (
-          <Tile key={p.id} id={p.id} name={p.name} about={p.about} saved={false} selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
+          <Tile key={p.id} id={p.id} name={t(p.name)} saved={false} selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
         ))}
         {places.length < MAX_PLACES && (
-          <div className="ptile add">
-            <button type="button" className="pmain" onClick={() => tray.go('settings.place', {})}>
-              <Icon name="plus" size={18} />
-              <b>Save this place</b>
+          <div className="st-place" data-add>
+            <button type="button" className="st-place-main" aria-label={t('Save this place')} onClick={() => tray.go('settings.place', {})}>
+              <Icon name="plus" size={20} />
             </button>
           </div>
         )}
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -131,13 +129,11 @@ export function SavePlaceForm({ onSaved, autoFocus }: { onSaved?: (name: string)
     onSaved?.(saved.name)
   }
   return (
-    <form className="savebox" onSubmit={submit}>
-      <h3 className="lbl">Name this place</h3>
-      <TextField label="Name of this place" name="place" placeholder="Arena club" maxLength={MAX_NAME} autoComplete="off" autoCapitalize="words" enterKeyHint="done" autoFocus={autoFocus} value={name} onChange={(e) => setName(e.target.value)} />
-      <Btn type="submit" label="Save this place" disabled={!name.trim()} />
-      <p className="note" style={{ margin: '0 4px' }}>
-        {signedIn && net ? 'Keeps your noise and mic settings. Next time you sign in on this network, they are set for you.' : 'Keeps your noise and mic settings. Tap it any time to use them again.'}
-      </p>
+    <form className="st-save" onSubmit={submit}>
+      <h3 className="ui-label">{t('Name this place')}</h3>
+      <TextField label={t('Name of this place')} name="place" placeholder={t('Arena club')} maxLength={MAX_NAME} autoComplete="off" autoCapitalize="words" enterKeyHint="done" autoFocus={autoFocus} value={name} onChange={(e) => setName(e.target.value)} />
+      <Btn type="submit" label={t('Save this place')} disabled={!name.trim()} />
+      {signedIn && net && <p className="st-note">{t('Next time you sign in on this network, they are set for you.')}</p>}
     </form>
   )
 }
@@ -168,16 +164,15 @@ export function PlaceBody({ id }: { id?: string }) {
     tray.back()
   }
   return (
-    <div className="onepage">
-      <form className="savebox" onSubmit={rename}>
-        <h3 className="lbl">Name</h3>
-        <TextField label="Name of this place" name="place" maxLength={MAX_NAME} autoComplete="off" autoCapitalize="words" enterKeyHint="done" value={name} onChange={(e) => setName(e.target.value)} />
-        <Btn type="submit" label="Save name" disabled={!name.trim() || name.trim() === place.name} />
+    <div className="st-page">
+      <form className="st-save" onSubmit={rename}>
+        <Label title="Name" info={describePlace(place)} />
+        <TextField label={t('Name of this place')} name="place" maxLength={MAX_NAME} autoComplete="off" autoCapitalize="words" enterKeyHint="done" value={name} onChange={(e) => setName(e.target.value)} />
+        <Btn type="submit" label={t('Save name')} disabled={!name.trim() || name.trim() === place.name} />
       </form>
-      <p className="note">{describePlace(place)}</p>
       <Btn
         tone={armed ? 'danger' : 'quiet'}
-        label={armed ? 'Tap again to delete' : 'Delete place'}
+        label={armed ? t('Tap again to delete') : t('Delete place')}
         onClick={() => {
           if (!armed) return setArmed(true)
           removeSavedPlace(place.id)

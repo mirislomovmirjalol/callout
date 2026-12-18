@@ -1,0 +1,211 @@
+/* Misc screens (prefix ms-): the desktop app download page, the notices that drop from the top, the reconnecting
+   pill, and the overlay HUD. The HUD renders in a Picture-in-Picture window: overlay/controller.tsx copies every
+   stylesheet of the app into that window, so these rules reach it too. Colours and sizes come from ui/tokens.css. */
+
+/* ======================================================================================== download page */
+
+.ms-page { min-height: 100%; display: flex; flex-direction: column; }
+.ms-col {
+  width: 100%;
+  max-width: 560px;
+  margin: auto 0;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.ms-flip { transform: scaleX(-1); }
+
+.ms-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  padding-top: var(--s-6);
+  text-align: center;
+}
+.ms-hero .ui-sq[data-size=xl] { width: 88px; height: 88px; border-radius: 26px; }
+.ms-lede { max-width: 36ch; margin-inline: auto; }
+
+.ms-list { list-style: none; margin: var(--s-6) 0 0; padding: 0; }
+.ms-item { cursor: default; }
+.ms-item .tx small { white-space: normal; }
+.ms-item > .ui-btn { flex: none; }
+.ms-stat { flex: none; padding: 0 6px; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); }
+
+.ms-foot { max-width: 40ch; margin-top: var(--s-2); }
+
+/* ======================================================================================== notices (drop from the top) */
+
+#notices {
+  position: fixed;
+  z-index: 70;
+  top: calc(max(var(--safe-t), var(--titlebar-h)) + var(--s-3));
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 max(var(--s-3), var(--safe-r)) 0 max(var(--s-3), var(--safe-l));
+  pointer-events: none;
+}
+
+.ms-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: var(--tap);
+  max-width: min(420px, 100%);
+  padding: 0 var(--s-5) 0 var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--sf);
+  color: var(--fg);
+  box-shadow: var(--shadow-float);
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  font-weight: 500;
+  letter-spacing: var(--track-sm);
+  pointer-events: auto;
+}
+.ms-notice.ms-plain { padding-left: var(--s-5); }
+.ms-notice > .pc { flex: none; }
+.ms-notice .ms-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+
+/* ======================================================================================== reconnecting */
+
+.ms-reconnect {
+  position: fixed;
+  z-index: 65;
+  top: calc(max(var(--safe-t), var(--titlebar-h)) + var(--s-3));
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 max(var(--s-3), var(--safe-r)) 0 max(var(--s-3), var(--safe-l));
+  pointer-events: none;
+}
+.ms-reconnect-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: var(--tap);
+  max-width: 100%;
+  padding: 0 var(--s-5) 0 var(--s-4);
+  border-radius: var(--r-full);
+  background: var(--sf);
+  color: var(--fg);
+  box-shadow: var(--shadow-float);
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  font-weight: 500;
+  letter-spacing: var(--track-sm);
+  animation: ms-drop var(--d-base) var(--ease-out) both;
+}
+.ms-reconnect-pill > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-reconnect-pill .ui-spin { width: 16px; height: 16px; color: var(--gold); }
+
+@keyframes ms-drop { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes ms-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ms-fade { from { opacity: 0; } }
+@keyframes ms-out { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-reconnect-pill { animation-name: ms-fade; }
+}
+
+/* ======================================================================================== overlay HUD (in the PiP window)
+   Dark translucent pills on the window. A person who is talking wears their colour; the rest are quiet. */
+
+.ms-ov {
+  --rw: 2px;
+  height: 100%;
+  padding: var(--s-3);
+  overflow: hidden;
+  color: var(--fg);
+  user-select: none;
+}
+.ms-ov-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ms-ov-pill {
+  --c: var(--tile-2);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: 100%;
+  height: 40px;
+  padding: 0 var(--s-4) 0 var(--s-1);
+  border-radius: var(--r-full);
+  background: rgba(21, 21, 23, .72);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  color: var(--fg);
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  font-weight: 600;
+  letter-spacing: var(--track-sm);
+  animation: ms-rise var(--d-base) var(--ease-out) both;
+}
+.ms-ov-pill > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-ov-pill[data-speaking] {
+  background: color-mix(in srgb, var(--c) 30%, rgba(21, 21, 23, .8));
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--c) 70%, transparent);
+}
+.ms-ov-pill[data-quiet] { opacity: .6; font-weight: 500; }
+
+/* Notices in the window: smaller, and they leave on their own (the list drops them after 5 s). */
+.ms-ov-pill[data-note] {
+  height: 32px;
+  padding: 0 var(--s-3);
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+  font-weight: 500;
+  animation: ms-rise var(--d-base) var(--ease-out) both, ms-out var(--d-base) var(--ease-in) 4.7s forwards;
+}
+.ms-ov-pill[data-note]:has(.pc) { padding-left: var(--s-1); }
+.ms-ov .ms-dot { width: 8px; height: 8px; }
+
+/* The person's circle and its ring (PersonCircle). Scoped here so the window does not depend on the page's styles. */
+.ms-ov .pc { position: relative; flex: none; display: block; border-radius: 50%; }
+.ms-ov .pc .disc { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: var(--on-color); }
+.ms-ov .pc.graphite .disc { box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16); }
+.ms-ov .pc .rng {
+  position: absolute;
+  inset: calc(-1 * (var(--gap, 3px) + var(--rw)));
+  border: var(--rw) solid var(--c);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity var(--d-slow) ease-out;
+  pointer-events: none;
+}
+.ms-ov .pc.on .rng { opacity: 1; transition-duration: var(--d-press); }
+
+/* The plan shown to the team, for 20 s: my role big in its colour (a bar down the left), then my lines in order: buy,
+   grenades, where to go. The plan's name and side on top, small. Readable at 220x120. */
+.ms-ov-plan {
+  --rc: var(--fg-3);
+  display: flex; flex-direction: column; gap: 3px; max-width: 100%; padding: 8px 12px 10px 14px;
+  border-radius: 16px; background: rgba(21, 21, 23, .8); box-shadow: inset 3px 0 0 var(--rc), inset 0 0 0 .5px rgba(255, 255, 255, .12);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  color: var(--fg); font-size: var(--t-sm); line-height: var(--lh-sm); animation: ms-rise var(--d-base) var(--ease-out) both;
+}
+.ms-ov-ph { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.ms-ov-ph b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ms-ov-ph i { flex: none; padding: 1px 6px; border-radius: 6px; background: var(--orange); color: #fff; font-style: normal; font-size: 11px; line-height: 15px; font-weight: 700; }
+.ms-ov-ph i[data-ct] { background: var(--blue); }
+.ms-ov-role { display: flex; align-items: center; gap: 8px; margin: 1px 0 2px; font-size: var(--t-title, 20px); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; color: var(--rc); overflow-wrap: anywhere; }
+.ms-ov-role u { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--rc); }
+.ms-ov-nade { display: flex; align-items: center; gap: 6px; color: var(--fg); font-weight: 500; overflow-wrap: anywhere; }
+.ms-ov-nade svg { flex: none; }
+.ms-ov-nade em { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--good, #2ee66b); color: #000; font-style: normal; font-size: 10px; font-weight: 800; }

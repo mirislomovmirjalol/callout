@@ -25,7 +25,7 @@ export function Lineups({ game }: { game: DeckGameState }) {
   return (
     <section className="g-card g-lineups" aria-label={t('Lineups')}>
       <header>{t('Your lineups')}</header>
-      <div className="cchips" role="group">
+      <div className="chips" role="group">
         {mine.map((c) => (
           <button key={c.id} type="button" className="chip" aria-pressed={open.id === c.id} onClick={() => { select(); open.id === c.id ? closeMoment() : openMoment(c.id) }}>
             {c.title.split(' · ')[0]}

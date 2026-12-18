@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Notices, Reconnecting } from '@/components/Notices'
 import { TrayHost, loadSteps } from '@/components/tray/TrayHost'
-import { ServiceBar, loadMoments } from '@/components/shell/Services'
+import { AppBar } from '@/components/shell/AppBar'
+import { loadMoments } from '@/components/shell/places'
 import { Home } from '@/pages/Home'
 import { loadAccount } from '@/lib/account'
 import { leaveSession, preloadRoom } from '@/lib/join'
@@ -14,6 +15,9 @@ import { isSoloSpace } from '@/lib/solo-core'
 // A first visit only needs the home page. The call code and the room load while the user types.
 const Lobby = lazy(() => import('@/pages/Lobby').then((m) => ({ default: m.Lobby })))
 const Room = lazy(() => import('@/pages/Room').then((m) => ({ default: m.Room })))
+const SidePanel = lazy(() => import('@/components/SidePanel').then((m) => ({ default: m.SidePanel })))
+const PlanSheet = lazy(() => import('@/components/tactics/PlanSheet').then((m) => ({ default: m.PlanSheet })))
+const PlanBuilderHost = lazy(() => import('@/components/tactics/PlanBuilderHost').then((m) => ({ default: m.PlanBuilderHost })))
 const Download = lazy(() => import('@/pages/Download'))
 const LinkPage = lazy(() => import('@/pages/LinkPage'))
 const Moments = lazy(loadMoments)
@@ -57,15 +61,31 @@ export default function App() {
   else if (phase === 'room' && !solo) page = <Room />
   else page = <Lobby key={route.space} room={route.space} />
 
+  // The bar is there on Home, in Moments and Plans, and in the room; not on the pages that ask one question (lobby, links).
+  const calling = phase === 'room' && !solo
+  const bar = route.page === 'home' || route.page === 'moments' || stayHome || (route.page === 'room' && calling)
+
   return (
     <div id="app">
       <div id="shift">
         <Suspense fallback={stayHome || (travel?.kind === 'home' && route.page === 'room') ? <Home /> : null}>{page}</Suspense>
-        {(route.page === 'home' || route.page === 'moments') && !stayHome && <ServiceBar />}
+        {bar && <AppBar />}
+        {calling && (
+          <Suspense fallback={null}>
+            <SidePanel />
+            <PlanSheet />
+          </Suspense>
+        )}
         <TrayHost />
+        <Suspense fallback={null}>
+          <PlanBuilderHost />
+        </Suspense>
       </div>
       <Notices />
       {reconnecting && <Reconnecting />}
+      {/* Read by Safari to colour its bars (never painted): ui/base.css. */}
+      <div className="ui-tint top" aria-hidden="true" />
+      <div className="ui-tint side" aria-hidden="true" />
     </div>
   )
 }

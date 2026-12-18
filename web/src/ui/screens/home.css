@@ -1,0 +1,441 @@
+/* Home, the first page, the lobby and the link pages. Built on the kit (ui/kit.css) and the frame (ui/frame.css).
+   Prefix: hm-. Spec: design/SPEC-native.md.
+
+   Anatomy of every page here:
+     .hm-page   the .view (fills #shift), padded on each edge by the frame's variables
+     .hm-wrap   centred column with a max width
+       .hm-top  the top row (the title bar strip of an installed desktop app)
+       .hm-body the scroller (phones, tablets) or a grid of two panes (wide screens, a phone on its side)
+         .hm-ha the object pane (the room card, the headline)   .hm-hb the actions pane (lists, fields, buttons)
+         .hm-actions sticks to the bottom of its scroller: the one main button, always reachable */
+
+.view.hm-page {
+  --hm-bottom: var(--page-b);
+  --bh: clamp(176px, 30dvh, 280px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: max(var(--s-2), var(--safe-t)) var(--pad-r) 0 var(--pad-l);
+}
+/* The phone tab bar floats over the bottom: the last row clears it. The Duo rail has no bar there. */
+:root[data-layout=regular] .hm-page { --bh: 300px; }
+:root[data-layout=wide] .hm-page { --bh: clamp(300px, 52dvh, 460px); }
+:root[data-layout=side] .hm-page { --bh: 100%; }
+
+.hm-wrap {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+}
+:root[data-layout=wide] .hm-wrap { max-width: 1040px; }
+:root[data-layout=side] .hm-wrap { max-width: none; }
+
+/* ============================================================================================== top row */
+.hm-top { flex: none; }
+:root[data-layout=side] .hm-top { min-height: max(44px, var(--titlebar-h)); }
+
+/* You: your circle (opens the account when signed in) and your name, editable in place. */
+.hm-me {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  margin-left: -6px;
+}
+button.hm-me { transition: transform var(--d-press) var(--ease-out); }
+button.hm-me:active { transform: scale(.94); }
+.hm-me.dot::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.hm-who { flex: 1; min-width: 0; display: flex; margin-left: -8px; }
+.hm-name {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--t-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  letter-spacing: var(--track-title);
+  text-overflow: ellipsis;
+  outline: none;
+  box-shadow: inset 0 0 0 0 transparent;
+  transition: box-shadow var(--d-fast) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+.hm-name::placeholder { color: var(--fg-3); font-weight: 500; }
+.hm-name:focus { background: var(--tile); box-shadow: inset 0 0 0 2px var(--accent); }
+.hm-name[aria-invalid=true] { box-shadow: inset 0 0 0 2px var(--danger); background: var(--tile); }
+:root[data-input=mouse] .hm-name:hover:not(:focus) { background: var(--tile); }
+.hm-hint { padding: 0 4px; }
+
+/* ============================================================================================== body and panes */
+.hm-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-top: var(--s-2);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.hm-body::-webkit-scrollbar, .hm-hb::-webkit-scrollbar { display: none; }
+.hm-ha, .hm-hb { min-width: 0; }
+.hm-ha { flex: none; }
+.hm-hb > * { flex: none; }
+.hm-hb { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--s-4); }
+
+/* Wide screens and a phone on its side: two panes, each one scrolls on its own. */
+:root[data-layout=wide] .hm-body,
+:root[data-layout=side] .hm-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, auto);
+  column-gap: var(--s-8);
+  /* The two panes start on one line, and the pair sits in the middle of the window. */
+  align-content: center;
+  align-items: start;
+  overflow: hidden;
+  padding-top: var(--s-2);
+}
+:root[data-layout=side] .hm-body { grid-template-rows: minmax(0, 1fr); column-gap: var(--s-6); padding-top: 0; }
+:root[data-layout=wide] .hm-ha, :root[data-layout=wide] .hm-hb,
+:root[data-layout=side] .hm-ha, :root[data-layout=side] .hm-hb { min-height: 0; max-height: 100%; }
+:root[data-layout=wide] .hm-hb, :root[data-layout=side] .hm-hb { overflow-y: auto; scrollbar-width: none; }
+:root[data-layout=side] .hm-ha { align-self: stretch; padding-bottom: max(var(--s-3), var(--safe-b)); }
+:root[data-layout=side] .hm-intro { padding-bottom: var(--hm-bottom); overflow-y: auto; scrollbar-width: none; }
+:root[data-layout=side] .hm-hb { align-self: stretch; }
+:root[data-layout=wide] .hm-body { padding-bottom: var(--page-b); }
+:root[data-layout=wide] .hm-actions { margin-top: 0; padding: var(--s-2) 0 0; background: var(--bg); }
+
+/* The one main button, stuck to the bottom of its scroller on a fade of the ground. */
+.hm-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-4) 0 var(--hm-bottom);
+  background: linear-gradient(to top, var(--bg) 68%, transparent);
+}
+
+/* First view: blocks rise with a small stagger (Home sets data-rise once per visit of the app). */
+.hm-page[data-rise] .hm-r { animation: ui-rise 360ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@media (prefers-reduced-motion: reduce) { .hm-page[data-rise] .hm-r { animation-name: ui-fade; } }
+
+/* ============================================================================================== room card, rows */
+.hm-bigwrap { position: relative; width: 100%; }
+:root[data-layout=side] .hm-bigwrap { height: 100%; }
+.hm-ha .rcard.big { height: var(--bh); }
+/* The settings button of a squad sits on its card, glass on the room's colour. */
+.hm-cardset { position: absolute; top: 10px; right: 10px; z-index: 3; }
+.hm-rows { display: flex; flex-direction: column; gap: var(--s-2); }
+.hm-rows > div { position: relative; }
+/* The little buttons at the end of a room row: a squad's settings, or remove. */
+.hm-rows .rr-x {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  bottom: 0;
+  margin: auto 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--fg-2);
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.hm-rows .rr-x.show, .hm-rows .rr-x:focus-visible { opacity: 1; }
+.hm-rows .rr-x:active { transform: scale(.94); background: var(--tile-2); }
+:root[data-input=touch] .hm-rows .rr-x:not(.show) { display: none; }
+:root[data-input=mouse] .hm-rows > div:hover .rr-x { opacity: 1; }
+:root[data-input=mouse] .hm-rows .rr-x:hover { background: var(--tile-2); color: var(--fg); }
+
+/* The quiet rows under the rooms: join with a link, replay on my phone, put it on the Home Screen. */
+.hm-more { display: flex; flex-direction: column; gap: var(--s-2); }
+.hm-install { position: relative; display: flex; align-items: center; min-height: 56px; border-radius: var(--r-md); background: var(--tile); }
+.hm-install-main {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px 8px 16px;
+  border-radius: var(--r-md);
+  text-align: left;
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+.hm-install-main:active { transform: scale(.985); background: var(--tile-2); }
+.hm-install-main > span:last-child { min-width: 0; text-wrap: pretty; }
+:root[data-input=mouse] .hm-install-main:hover { background: var(--tile-2); }
+.hm-install-x { flex: none; margin-right: 4px; }
+
+/* Friends online: one scrolling row of circles. */
+.hm-friends { min-width: 0; }
+.hm-frow { display: flex; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; padding: 2px 0; margin: 0 -2px; }
+.hm-frow::-webkit-scrollbar { display: none; }
+.hm-fr {
+  flex: none;
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-radius: var(--r-md);
+  text-align: center;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+button.hm-fr:active { transform: scale(.96); }
+:root[data-input=mouse] button.hm-fr:hover { background: var(--tile); }
+.hm-fr .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); line-height: var(--lh-sm); font-weight: 500; }
+.hm-fr .st { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: -4px; color: var(--fg-2); font-size: var(--t-xs); line-height: var(--lh-xs); }
+.hm-fr .st.on { color: var(--live); }
+.hm-fr .join { height: 24px; padding: 0 10px; border-radius: var(--r-full); background: var(--primary); color: var(--on-primary); font-size: var(--t-xs); line-height: 24px; font-weight: 600; }
+
+/* ============================================================================================== the first page */
+.hm-intro { display: flex; flex-direction: column; gap: var(--s-4); max-width: 520px; padding-top: var(--s-2); }
+.hm-h { font-size: var(--t-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: var(--track-h1); text-wrap: balance; }
+:root[data-layout=regular] .hm-h, :root[data-layout=wide] .hm-h { font-size: var(--t-hero); line-height: var(--lh-hero); }
+:root[data-layout=side] .hm-h { font-size: var(--t-h2); line-height: var(--lh-h2); letter-spacing: var(--track-title); }
+.hm-p { color: var(--fg-2); font-size: var(--t-lg); line-height: 24px; letter-spacing: var(--track-sm); text-wrap: pretty; }
+:root[data-layout=side] .hm-p { font-size: var(--t-md); line-height: var(--lh-md); }
+
+.hm-try { width: 100%; }
+:root[data-layout=wide] .hm-try, :root[data-layout=regular] .hm-try { max-width: 320px; }
+
+.hm-voice { max-width: 400px; width: 100%; margin-inline: auto; padding-top: var(--s-2); }
+:root[data-layout=compact] .hm-voice, :root[data-layout=regular] .hm-voice { max-width: 520px; margin-inline: 0; padding-bottom: var(--hm-bottom); }
+:root[data-layout=wide] .hm-voice, :root[data-layout=side] .hm-voice { padding-bottom: var(--s-4); }
+:root[data-layout=wide] .hm-intro { justify-self: end; width: 100%; }
+:root[data-layout=wide] .hm-voice { margin-inline: 0 auto; max-width: 440px; }
+.hm-first-voice { display: flex; align-items: center; gap: 12px; }
+.hm-first-name { flex: 1; min-width: 0; }
+.hm-signin { align-self: center; }
+
+.hm-faq { display: flex; flex-wrap: wrap; gap: 2px var(--s-4); margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); }
+.hm-faq li { display: inline-flex; align-items: center; min-height: 36px; }
+.hm-h .ui-info { margin-left: 4px; }
+/* The main button takes the row, the two quiet ones sit next to it. */
+.hm-actions > .ui-btn { flex: 1; min-width: 0; }
+.hm-lobby .hm-actions { flex-direction: column; align-items: stretch; }
+.hm-lobby .hm-actions > .ui-btn { flex: none; }
+
+/* ============================================================================================== the lobby */
+.hm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding: 0 12px 0 4px;
+  margin-left: 0;
+  padding-left: 0;
+  border-radius: var(--r-full);
+  font-size: var(--t-lg);
+  font-weight: 500;
+  transition: transform var(--d-press) var(--ease-out), opacity var(--d-press) var(--ease-out);
+}
+.hm-back:active { transform: scale(.97); opacity: .7; }
+:root[data-input=mouse] .hm-back:hover { color: var(--fg-2); }
+
+/* One centred column; a phone on its side puts the card beside the form. */
+.hm-narrow { max-width: 440px; }
+:root[data-layout=side] .hm-narrow { max-width: none; }
+.hm-lobby { --bh: clamp(176px, 30dvh, 280px); }
+:root[data-layout=regular] .hm-lobby { --bh: 280px; }
+:root[data-layout=wide] .hm-lobby { --bh: clamp(220px, 32dvh, 300px); }
+:root[data-layout=side] .hm-lobby { --bh: 100%; }
+:root[data-layout=wide] .hm-lobby .hm-body { display: flex; flex-direction: column; overflow-y: auto; align-items: stretch; padding-top: var(--s-2); }
+:root[data-layout=wide] .hm-lobby .hm-body > :first-child { margin-top: auto; }
+:root[data-layout=wide] .hm-lobby .hm-hb { flex: none; overflow: visible; margin-bottom: auto; padding-top: 0; max-height: none; }
+:root[data-layout=wide] .hm-lobby .hm-ha { max-height: none; }
+:root[data-layout=wide] .hm-lobby .hm-actions { position: static; background: none; padding-bottom: 0; }
+.hm-form { gap: var(--s-3); }
+
+.hm-alert {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--sf);
+  box-shadow: var(--edge), inset 3px 0 0 var(--danger);
+}
+.hm-alert b { font-weight: 600; font-size: var(--t-body); }
+.hm-alert p { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: pretty; }
+.hm-alert .ui-btn { justify-self: start; margin-top: var(--s-2); }
+.hm-alert[data-tone=info] { box-shadow: var(--edge), inset 3px 0 0 var(--caution); }
+.hm-as {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-height: 56px;
+  padding: 0 6px 0 16px;
+  border-radius: var(--r-md);
+  background: var(--tile);
+  font-size: var(--t-body);
+}
+.hm-as .hm-as-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); }
+.hm-as b { color: var(--fg); font-weight: 600; }
+.hm-as .ui-link { color: var(--fg); flex: none; }
+
+/* ============================================================================================== link pages */
+.hm-link .hm-body { align-items: stretch; padding-bottom: var(--hm-bottom); }
+.hm-link .hm-body > * { flex: none; }
+/* Centred by auto margins, so a tall card on a short screen still starts at the top and scrolls. */
+.hm-link .hm-body > :first-child { margin-top: auto; }
+.hm-link .hm-body > :last-child { margin-bottom: auto; }
+:root[data-layout=wide] .hm-link .hm-body, :root[data-layout=side] .hm-link .hm-body { display: flex; flex-direction: column; overflow-y: auto; padding-top: var(--s-2); }
+.hm-lcard { padding: var(--s-6); border-radius: var(--r-xl); background: var(--sf); box-shadow: var(--edge); }
+:root.light .hm-lcard { box-shadow: var(--shadow-float); }
+.hm-lstack { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.hm-lstack[data-center] { align-items: center; text-align: center; }
+.hm-lh { font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; letter-spacing: var(--track-title); text-wrap: balance; overflow-wrap: anywhere; }
+.hm-lead { color: var(--fg-2); font-size: var(--t-body); line-height: var(--lh-body); text-wrap: pretty; margin-top: calc(var(--s-2) * -1); }
+.hm-lstack[data-center] .ui-btn { align-self: stretch; }
+.hm-done {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  background: var(--c, var(--green));
+  color: var(--on-color);
+  animation: ui-rise 360ms var(--ease-out) both;
+}
+.hm-done[data-tone=no] { --c: var(--graphite); box-shadow: var(--edge); }
+.hm-link-foot { display: flex; justify-content: center; margin-top: var(--s-4); }
+.hm-pc { display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 12px; border-radius: var(--r-md); background: var(--tile); min-width: 0; }
+.hm-pc .tx { display: flex; flex-direction: column; min-width: 0; }
+.hm-pc b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-pc small { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); text-wrap: pretty; }
+.hm-squad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  min-height: 148px;
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: var(--c);
+  color: var(--on-color);
+}
+.hm-squad-g { position: absolute; top: 20px; left: 20px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: rgba(255, 255, 255, .22); }
+.hm-squad-nm { font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; letter-spacing: var(--track-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-squad-st { color: var(--on-color-2); font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
+
+/* ============================================================================================== shared text bits */
+.hm-note { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: pretty; }
+.hm-eyebrow { padding: 0 4px; margin-bottom: calc(var(--s-1) * -1); }
+
+/* Small buttons in a top row: 36 to look at, 44 to touch. */
+.hm-top .ui-btn[data-size=sm] { position: relative; flex: none; }
+.hm-top .ui-btn[data-size=sm]::before { content: ""; position: absolute; inset: -4px -2px; }
+
+/* The room header at tray width (New room preview). */
+.hm-preview { width: 100%; max-width: 352px; transition: opacity var(--d-base) var(--ease-out); }
+.hm-preview[data-placeholder] { opacity: .45; }
+
+/* ============================================================================================== room code, share */
+/* The six digits of a room, big enough to read across a table; a tap copies them. */
+.hm-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  margin-bottom: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--tile);
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+.hm-code:active { transform: scale(.985); background: var(--tile-2); }
+:root[data-input=mouse] .hm-code:hover { background: var(--tile-2); }
+.hm-code-n { font-size: 44px; line-height: 48px; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.hm-code-h { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+@media (prefers-reduced-motion: no-preference) { .hm-code { animation: ui-rise 360ms var(--ease-out) both; } }
+.hm-share { display: flex; align-items: center; gap: var(--s-2); }
+.hm-share > .ui-btn { flex: 1; min-width: 0; }
+
+/* ============================================================================================== the dashboard (Home with rooms) */
+/* Phone: one column. The two .hm-col wrappers vanish and every block takes its place from --o (priority order):
+   continue, join with a code, your rooms, while you play, plans, the quiet rows, New room (stuck to the bottom). */
+.hm-dash .hm-col { display: contents; }
+.hm-dash .hm-blk { order: var(--o, 0); min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); flex: none; }
+.hm-dash .rcard.big { height: var(--bh); }
+.hm-dash .hm-bigwrap { height: auto; }
+.hm-dash .hm-blk:empty { display: none; }
+.hm-dash .hm-newb { flex-direction: row; margin-top: auto; }
+.hm-pair { display: flex; flex-direction: column; gap: var(--s-2); }
+
+/* Tablet and up: two columns, the room and what you do on the left, your rooms and the game side on the right. */
+:root[data-layout=regular] .hm-dash,
+:root[data-layout=wide] .hm-dash,
+:root[data-layout=side] .hm-dash {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: none;
+  align-content: start;
+  align-items: start;
+  column-gap: var(--s-6);
+  overflow-y: auto;
+  padding-top: var(--s-2);
+  padding-bottom: var(--hm-bottom);
+}
+:root[data-layout=wide] .hm-dash { column-gap: var(--s-8); padding-bottom: var(--page-b); }
+:root[data-layout=regular] .hm-dashwrap { max-width: 860px; }
+:root[data-layout=wide] .hm-dashwrap { max-width: 1120px; }
+:root[data-layout=regular] .hm-dash .hm-col,
+:root[data-layout=wide] .hm-dash .hm-col,
+:root[data-layout=side] .hm-dash .hm-col { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+:root[data-layout=regular] .hm-dash .hm-blk,
+:root[data-layout=wide] .hm-dash .hm-blk,
+:root[data-layout=side] .hm-dash .hm-blk { order: 0; }
+:root[data-layout=side] .hm-dash { --bh: clamp(150px, 56dvh, 240px); }
+:root[data-layout=regular] .hm-dash .hm-newb,
+:root[data-layout=wide] .hm-dash .hm-newb,
+:root[data-layout=side] .hm-dash .hm-newb { position: static; margin-top: 0; padding: 0; background: none; }
+
+/* Join with a code: the digits are the point, so they are big. */
+.hm-join { display: flex; flex-direction: column; gap: var(--s-2); }
+.hm-joinf { position: relative; }
+.hm-joinf input {
+  font-size: var(--t-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+}
+.hm-joinf input::placeholder { color: var(--fg-3); font-weight: 500; letter-spacing: .08em; }
+.hm-joinw { position: absolute; top: 50%; right: 16px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--accent); animation: ui-pulse 1s var(--ease-in-out) infinite; }

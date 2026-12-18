@@ -26,7 +26,8 @@ function save(file: File) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
 
-export function ShareClip({ url, title, className }: { url: string; title: string; className?: string }) {
+/** `className` adds to the button's own; `tone` is a kit button tone (on-color: white, over a video). */
+export function ShareClip({ url, title, className, tone, size }: { url: string; title: string; className?: string; tone?: 'on-color' | 'glass'; size?: 'md' | 'sm' }) {
   const [busy, setBusy] = useState(false)
   const share = async () => {
     select()
@@ -47,14 +48,16 @@ export function ShareClip({ url, title, className }: { url: string; title: strin
   return (
     <button
       type="button"
-      className={className ?? 'share'}
+      className={`ui-btn share${className ? ` ${className}` : ''}`}
+      data-tone={tone}
+      data-size={size}
       disabled={busy}
       onClick={(e) => {
         e.stopPropagation()
         void share()
       }}
     >
-      <Icon name="share" size={18} />
+      <Icon name="share" size={18} sw={2} />
       {t('Share')}
     </button>
   )

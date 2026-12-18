@@ -3,7 +3,8 @@
 // (session.ts joinSolo). Connecting CS2 later makes the replay automatic; nothing else changes.
 import { count } from './count'
 import { startJoin, leaveSession } from './join'
-import { recorderStore, startRecording } from './recorder'
+import { record } from './clip-actions'
+import { recorderStore } from './recorder'
 import { sessionStore } from './session-state'
 import { settingsStore } from './settings'
 import { isSoloSpace, soloRoom } from './solo-core'
@@ -23,7 +24,7 @@ export function ensurePhoneLink(): void {
 
 /** Call from a click: the screen share needs it. Starts recording and the phone link, then shows the code. */
 export function startSolo(openPhone: () => void): void {
-  if (recorderStore.get().state !== 'on') void startRecording()
+  if (recorderStore.get().state !== 'on') void record()
   ensurePhoneLink()
   openPhone()
 }

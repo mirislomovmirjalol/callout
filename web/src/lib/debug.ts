@@ -1,3 +1,4 @@
+import type { StepName } from '../components/tray/tray-store'
 import { announce } from './assistant'
 import type { AssistantEvent } from './assistant-core'
 import { chatStore } from './chat'
@@ -72,6 +73,8 @@ declare global {
       notices(): string[]
       /** Leave the room (what the dock's leave button does). */
       leave(): void
+      /** Open a tray step by name. */
+      tray(name: string, params?: Record<string, unknown>): Promise<void>
       /** Phone deck (deck-host.ts). */
       deck: {
         open(): void
@@ -125,6 +128,7 @@ window.__callout = {
   patchSettings: (partial) => updateSettings(partial),
   notices: () => noticeStore.get().list.map((n) => n.text),
   leave: leaveRoom,
+  tray: (name, params) => import('../components/tray/tray-store').then((m) => m.tray.open(name as StepName, params)),
   deck: {
     open: openDeck,
     close: disconnectPhones,

@@ -1,6 +1,6 @@
-import '@/design/sound.css'
+import '@/ui/screens/settings.css'
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
-import { Icon } from '@/components/Icon'
+import { Sq } from '@/ui/kit'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
 import { Row, Segment } from '@/components/tray/ui'
 import type { StepDef } from '@/components/tray/step-types'
@@ -37,6 +37,7 @@ const NoiseSection = page('NoiseSection')
 const PttSection = page('PttSection')
 const OverlaySection = page('OverlaySection')
 const ShortcutsSection = page('ShortcutsSection')
+const OverlayRow = page('OverlayRow')
 
 const VoiceLabSection = lazy(() => import('@/components/VoiceLab').then((m) => ({ default: m.VoiceLabSection })))
 const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({ default: m.MicDoctorBody })))
@@ -44,8 +45,13 @@ const AssistantBody = lazy(() => import('@/components/VoiceFeatures').then((m) =
 const PositionsBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PositionsBody })))
 const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ default: m.PlaceBody })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
+// The Moments pages are written elsewhere: loose lookups so a missing export is an empty step, not a build error.
+const clipsBody = (name: 'MomentsSettingsBody' | 'GameBody') =>
+  lazy(() => import('@/components/Clips').then((m) => ({ default: (m as unknown as Record<string, ComponentType>)[name] ?? (() => null) })))
+const MomentsSettingsBody = clipsBody('MomentsSettingsBody')
+const GameBody = clipsBody('GameBody')
 
-const THEMES: Array<{ value: ThemeChoice; label: string }> = [
+const THEMES = (): Array<{ value: ThemeChoice; label: string }> => [
   { value: 'system', label: t('System') },
   { value: 'light', label: t('Light') },
   { value: 'dark', label: t('Dark') },
@@ -55,9 +61,9 @@ const LANG_OPTIONS = LANGS.map((l) => ({ value: l.id, label: l.label }))
 /** The language: changing it reloads the page. */
 function LangRow() {
   return (
-    <div className="aprow">
-      <div className="aphead">
-        <Icon name="chat" />
+    <div className="aprow st-pick">
+      <div className="st-pick-h">
+        <Sq icon="chat" color="var(--green)" />
         <span>{t('Language')}</span>
       </div>
       <Segment label={t('Language')} value={lang()} options={LANG_OPTIONS} onChange={(v: Lang) => setLang(v)} />
@@ -69,12 +75,12 @@ function LangRow() {
 function ThemeRow() {
   const theme = useSetting('theme')
   return (
-    <div className="aprow">
-      <div className="aphead">
-        <Icon name={theme === 'light' ? 'sun' : 'moonl'} />
+    <div className="aprow st-pick">
+      <div className="st-pick-h">
+        <Sq icon={theme === 'light' ? 'sun' : 'moonl'} color="var(--indigo)" />
         <span>{t('Appearance')}</span>
       </div>
-      <Segment label={t('Appearance')} value={theme} options={THEMES} onChange={(v) => updateSettings({ theme: v })} />
+      <Segment label={t('Appearance')} value={theme} options={THEMES()} onChange={(v) => updateSettings({ theme: v })} />
     </div>
   )
 }
@@ -86,13 +92,13 @@ function SettingsList() {
   const cues = useSetting('cues')
   const cur = useCurrentPlace()
   return (
-    <div className="stack" style={{ gap: 8 }}>
-      {available && <Row icon="user" label={user ? t('Account') : t('Sign in')} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
-      <Row icon="mic" label={t('Sound')} value={cur?.name ?? t('Custom')} onClick={() => tray.go('settings.sound')} />
-      <Row icon="bell" label={t('Alerts')} value={cues ? t('On') : t('Off')} onClick={() => tray.go('settings.alerts')} />
+    <div className="ui-stack">
+      {available && <Row icon="user" tint="var(--green)" label={user ? t('Account') : t('Sign in')} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
+      <Row icon="mic" tint="var(--blue)" label={t('Sound')} value={cur?.name ?? t('Custom')} onClick={() => tray.go('settings.sound')} />
+      <Row icon="bell" tint="var(--red)" label={t('Alerts')} value={cues ? t('On') : t('Off')} onClick={() => tray.go('settings.alerts')} />
       <ThemeRow />
       <LangRow />
-      <Row icon="sliders" label={t('More')} onClick={() => tray.go('settings.more')} />
+      <Row icon="sliders" tint="var(--graphite)" label={t('More')} onClick={() => tray.go('settings.more')} />
     </div>
   )
 }
@@ -143,31 +149,52 @@ function PhoneBody() {
   return (
     <Suspense fallback={null}>
       <PairPanel />
+      <div className="ui-stack st-after">
+        <OverlayRow />
+      </div>
+    </Suspense>
+  )
+}
+
+function MomentsSettingsStep() {
+  return (
+    <Suspense fallback={null}>
+      <MomentsSettingsBody />
+    </Suspense>
+  )
+}
+
+function Cs2Step() {
+  return (
+    <Suspense fallback={null}>
+      <GameBody />
     </Suspense>
   )
 }
 
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
 
-export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | `settings.${string}`>, StepDef> = {
+export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | 'moments.settings' | 'cs2' | `settings.${string}`>, StepDef> = {
   settings: def(t('Settings'), SettingsList),
   doctor: def(t('Check my mic'), DoctorBody),
-  phone: def(t('Your phone'), PhoneBody),
-  'settings.sound': def('Sound', SoundSection),
-  'settings.place': def('Sound place', PlaceStep, { title: (p) => (p.id ? 'Sound place' : 'Save this place') }),
-  'settings.tune': def('Fine-tune', TuneSection),
-  'settings.mic': def('Microphone', MicSection),
-  'settings.out': def('Headphones', OutputSection),
-  'settings.noise': def('Noise filter', NoiseSection),
-  'settings.gate': def('How loud you must be', GateSection),
-  'settings.level': def('Mic volume', LevelSection),
-  'settings.delay': def('Delay', DelaySection),
-  'settings.ptt': def('Push to talk', PttSection),
-  'settings.alerts': def('Alerts', AlertsSection),
-  'settings.assistant': def('Voice assistant', AssistantStep),
-  'settings.more': def('More', MoreSection),
-  'settings.keys': def('Shortcuts', ShortcutsSection),
-  'settings.overlay': def('Overlay', OverlaySection),
-  'settings.positions': def('Voice positions', PositionsStep),
-  'settings.lab': def('Voice lab', LabBody),
+  phone: def(t('Phone and overlay'), PhoneBody),
+  'moments.settings': def(t('Recording'), MomentsSettingsStep),
+  cs2: def('Counter-Strike 2', Cs2Step),
+  'settings.sound': def(t('Sound'), SoundSection),
+  'settings.place': def(t('Sound place'), PlaceStep, { title: (p) => (p.id ? t('Sound place') : t('Save this place')) }),
+  'settings.tune': def(t('More sound settings'), TuneSection),
+  'settings.mic': def(t('Microphone'), MicSection),
+  'settings.out': def(t('Headphones'), OutputSection),
+  'settings.noise': def(t('Noise filter'), NoiseSection),
+  'settings.gate': def(t('How loud you must be'), GateSection),
+  'settings.level': def(t('Mic volume'), LevelSection),
+  'settings.delay': def(t('Delay'), DelaySection),
+  'settings.ptt': def(t('Push to talk'), PttSection),
+  'settings.alerts': def(t('Alerts'), AlertsSection),
+  'settings.assistant': def(t('Voice assistant'), AssistantStep),
+  'settings.more': def(t('More'), MoreSection),
+  'settings.keys': def(t('Shortcuts'), ShortcutsSection),
+  'settings.overlay': def(t('Overlay'), OverlaySection),
+  'settings.positions': def(t('Voice positions'), PositionsStep),
+  'settings.lab': def(t('Voice lab'), LabBody),
 }

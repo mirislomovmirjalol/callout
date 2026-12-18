@@ -1,13 +1,15 @@
-// Plans tab: the squad's playbook on the map the game is on (follows the game, a manual pick holds until the map changes).
+// Plan tab: the plan on everyone's screen ("Your job" first), then my PC's plans for the map the game is on (follows the
+// game; a manual pick holds until the map changes). Plans are made on the PC; here they are looked at and shown.
 import { PlanView } from '@/components/tactics/PlanView'
+import { useStore } from '@/lib/store'
 import { deck } from './client'
 import { gameOf } from './game-core'
-import { useStore } from '@/lib/store'
+import { useDeckPeople } from './PlanStrip'
 
 export function PlanPanel() {
   const st = useStore(deck, (s) => s.state)
+  const open = useStore(deck, (s) => s.link === 'open')
   const map = gameOf(st)?.me.map ?? ''
-  const seen = new Set<string>()
-  const people = (st?.channels ?? []).flatMap((c) => c.people).filter((p) => !seen.has(p.id) && seen.add(p.id)).map((p) => ({ id: p.id, name: p.name }))
-  return <PlanView gameMap={map} selfId={st?.selfId ?? null} people={people} />
+  const people = useDeckPeople()
+  return <PlanView gameMap={map} selfId={st?.selfId ?? null} people={people} canShow={open && !st?.solo} canEdit={false} />
 }

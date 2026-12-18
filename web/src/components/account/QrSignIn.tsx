@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { QrDots } from '@/components/tray/QrDots'
 import { Btn } from '@/components/tray/ui'
+import '@/ui/screens/account.css'
+import '@/ui/screens/trays.css'
 import { Notice } from '@/components/account/account-ui'
 import { api, markKept, signedIn } from '@/lib/account'
 import { pushNotice } from '@/lib/notices'
 import { success } from '@/lib/haptics'
+import { t } from '@/lib/i18n'
 import { tray } from '@/components/tray/tray-store'
 
 interface Qr {
@@ -48,7 +51,7 @@ export function QrSignIn() {
         markKept(false)
         await signedIn()
         success()
-        pushNotice('info', 'Signed in.')
+        pushNotice('info', t('Signed in.'))
         tray.close()
       } catch {
         st.claiming = false
@@ -132,33 +135,33 @@ export function QrSignIn() {
 
   if (phase === 'denied')
     return (
-      <div>
-        <Notice text="The phone said no. Nothing was signed in." />
-        <Btn label="Try again" onClick={() => setRound((n) => n + 1)} />
+      <div className="ac-status">
+        <Notice text={t('The phone said no. Nothing was signed in.')} />
+        <Btn label={t('Try again')} onClick={() => setRound((n) => n + 1)} />
       </div>
     )
   if (phase === 'error' && !qr)
     return (
-      <div>
-        <Notice kind="bad" text="Could not get a code. Check the connection." />
-        <Btn label="Try again" onClick={() => setRound((n) => n + 1)} />
+      <div className="ac-status">
+        <Notice kind="bad" text={t('Could not get a code. Check the connection.')} />
+        <Btn label={t('Try again')} onClick={() => setRound((n) => n + 1)} />
       </div>
     )
   if (phase === 'error')
     return (
-      <div>
-        <Notice text="This code ran out." />
-        <Btn label="Show a new code" onClick={() => setRound((n) => n + 1)} />
+      <div className="ac-status">
+        <Notice text={t('This code ran out.')} />
+        <Btn label={t('Show a new code')} onClick={() => setRound((n) => n + 1)} />
       </div>
     )
   const link = qr ? `${location.origin}/q/${qr.code}` : ''
   return (
     <div className="qrsign" data-phase={phase}>
-      {qr ? <QrDots text={link} color="#0B0B0B" label="QR code to sign in on this computer" /> : <div className="qr" style={{ aspectRatio: '1', padding: 0 }} aria-hidden="true" />}
-      <div className="matchnum" role="status" aria-live="polite">
-        <span>{phase === 'claiming' ? 'Signing in' : 'Scan with a phone that is signed in'}</span>
-      </div>
-      <div className="clock" aria-hidden="true">
+      {qr ? <QrDots text={link} color="#0B0B0B" label={t('QR code to sign in on this computer')} /> : <div className="tr-qr" data-wait aria-hidden="true" />}
+      <p className="ac-cap" role="status" aria-live="polite">
+        {phase === 'claiming' ? t('Signing in') : t('Scan with a phone that is signed in')}
+      </p>
+      <div className="ac-clock" aria-hidden="true">
         <i style={{ transform: `scaleX(${left})`, transition: 'transform 500ms linear' }} />
       </div>
       <p hidden data-code={qr?.code ?? ''} />

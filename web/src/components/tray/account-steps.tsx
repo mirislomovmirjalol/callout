@@ -6,7 +6,10 @@ import { AuthField, AuthForm, authProblem, type AuthMode } from '@/components/ac
 import { QrSignIn } from '@/components/account/QrSignIn'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, trayState } from '@/components/tray/tray-store'
-import { Btn, Row, ToggleRow } from '@/components/tray/ui'
+import { Btn, Row, Sq, ToggleRow } from '@/components/tray/ui'
+import { Info, Note } from '@/ui/kit'
+import '@/ui/screens/account.css'
+import '@/ui/screens/trays.css'
 import { api, ApiError, changePassword, defaultLook, isClubDevice, isPhoneDevice, personIndex, refreshFriends, refreshSquads, setInvisible, signOut, useAccount, type Friend } from '@/lib/account'
 import { pushNotice } from '@/lib/notices'
 import { colorVar } from '@/lib/identity'
@@ -16,6 +19,7 @@ import { sessionStore } from '@/lib/session-state'
 import { useStore } from '@/lib/store'
 import { success, warn } from '@/lib/haptics'
 import { timeAgo } from '@/lib/recent'
+import { t } from '@/lib/i18n'
 
 /* ------------------------------------------------------------------ sign in */
 
@@ -33,7 +37,7 @@ function SignInBody({ mode = 'in' }: { mode?: AuthMode }) {
       next="/"
       onPhone={() => tray.go('signin.phone')}
       onDone={() => {
-        pushNotice('info', mode === 'up' ? 'Account created.' : 'Signed in.')
+        pushNotice('info', mode === 'up' ? t('Account created.') : t('Signed in.'))
         tray.close()
       }}
     />
@@ -42,8 +46,8 @@ function SignInBody({ mode = 'in' }: { mode?: AuthMode }) {
 
 function PhoneSignInBody() {
   return (
-    <div>
-      <p className="note" style={{ margin: '-4px 4px 14px' }}>Your phone must be signed in to Callout. Scan the code with its camera.</p>
+    <div className="ac-page">
+      <Note>{t('Scan with a phone that is signed in')}</Note>
       <QrSignIn />
     </div>
   )
@@ -62,20 +66,22 @@ function AccountBody() {
   if (!user) return null
   const club = isClubDevice()
   return (
-    <div>
-      <div className="ptop">
-        <PersonCircle name={user.name} color={personIndex(user.color)} glyph={user.glyph} size={72} />
+    <div className="ac-page">
+      <div className="tr-person">
+        <PersonCircle name={user.name} color={personIndex(user.color)} glyph={user.glyph} size={88} />
         <div className="nm">{user.name}</div>
-        <div className="sub">{user.username ? `@${user.username}` : kind === 'pc' ? 'Signed in on this computer for 12 hours' : 'Signed in on this phone'}</div>
+        <div className="sub">{user.username ? `@${user.username}` : kind === 'pc' ? t('Signed in on this computer for 12 hours') : t('Signed in on this phone')}</div>
       </div>
-      <div className="stack">
-        <Row icon="user" label="Name and look" onClick={() => tray.go('profile')} />
-        <Row icon="users" label="Friends" value={incoming > 0 ? `${incoming} new` : friends > 0 ? String(friends) : ''} onClick={() => tray.go('friends')} />
-        <Row icon="monitor" label="Devices" onClick={() => tray.go('devices')} />
-        {user.username && <Row icon="lock" label="Password" onClick={() => tray.go('password')} />}
+      <div className="ui-stack">
+        <Row icon="user" tint="var(--blue)" label={t('Name and look')} onClick={() => tray.go('profile')} />
+        <Row icon="users" tint="var(--green)" label={t('Friends')} value={incoming > 0 ? t('{n} new', { n: incoming }) : friends > 0 ? String(friends) : ''} onClick={() => tray.go('friends')} />
+        <Row icon="monitor" tint="var(--indigo)" label={t('Devices')} onClick={() => tray.go('devices')} />
+        {user.username && <Row icon="lock" tint="var(--violet)" label={t('Password')} onClick={() => tray.go('password')} />}
         <Row
           icon="leave"
-          label="Sign out"
+          tint="var(--red)"
+          tone="danger"
+          label={t('Sign out')}
           chevron={false}
           onClick={async () => {
             await signOut()
@@ -83,7 +89,7 @@ function AccountBody() {
           }}
         />
       </div>
-      {club && <p className="note" style={{ margin: '12px 4px 0' }}>This is a shared computer. Signing out also clears your rooms, places and name from it.</p>}
+      {club && <Note>{t('Shared computer. Signing out clears your rooms and name.')}</Note>}
     </div>
   )
 }
@@ -92,7 +98,7 @@ function ProfileBody() {
   const user = useAccount((s) => s.user)
   if (!user) return null
   const start = user.color && user.glyph ? { name: user.name, color: user.color, glyph: user.glyph } : { name: user.name, ...defaultLook(user) }
-  return <LookForm initial={start} label="Save" onSaved={() => (trayBackOrClose(), undefined)} />
+  return <LookForm initial={start} label={t('Save')} onSaved={() => (trayBackOrClose(), undefined)} />
 }
 const trayBackOrClose = () => tray.back()
 
@@ -109,37 +115,37 @@ function PasswordBody() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (busy) return
-    if (club && !current) return setProblem({ field: 'current', text: 'Type your current password.' })
+    if (club && !current) return setProblem({ field: 'current', text: t('Type your current password.') })
     if (next.length < 8) return setProblem({ field: 'next', text: 'Use at least 8 characters.' })
     setBusy(true)
     setProblem(null)
     try {
       await changePassword(next, club ? current : undefined)
       success()
-      pushNotice('info', 'Password changed. Your other devices are signed out.')
+      pushNotice('info', t('Password changed. Your other devices are signed out.'))
       tray.back()
     } catch (err) {
       warn()
       const code = err instanceof ApiError ? err.code : ''
-      if (code === 'wrong_login' || code === 'wrong_password') setProblem({ field: 'current', text: 'That is not your current password.' })
-      else if (code === 'weak_password') setProblem({ field: 'next', text: 'Use at least 8 characters.' })
+      if (code === 'wrong_login' || code === 'wrong_password') setProblem({ field: 'current', text: t('That is not your current password.') })
+      else if (code === 'weak_password') setProblem({ field: 'next', text: t('Use at least 8 characters.') })
       else setProblem({ field: 'form', text: authProblem(err).text })
       setBusy(false)
     }
   }
   return (
-    <form className="auth" onSubmit={submit} noValidate aria-label="Change password">
+    <form className="auth" onSubmit={submit} noValidate aria-label={t('Change password')}>
       {/* Lets a password manager update the right entry. */}
-      <input className="vh" type="text" name="username" autoComplete="username" value={user.username} readOnly tabIndex={-1} aria-hidden="true" />
-      {club && <AuthField label="Current password" name="current-password" value={current} onChange={setCurrent} autoComplete="current-password" maxLength={128} enterKeyHint="next" password error={problem?.field === 'current' ? problem.text : undefined} />}
-      <AuthField label="New password" name="new-password" value={next} onChange={setNext} autoComplete="new-password" maxLength={128} enterKeyHint="go" password error={problem?.field === 'next' ? problem.text : undefined} hint="At least 8 characters" />
+      <input className="ac-vh" type="text" name="username" autoComplete="username" value={user.username} readOnly tabIndex={-1} aria-hidden="true" />
+      {club && <AuthField label={t('Current password')} name="current-password" value={current} onChange={setCurrent} autoComplete="current-password" maxLength={128} enterKeyHint="next" password error={problem?.field === 'current' ? problem.text : undefined} />}
+      <AuthField label={t('New password')} name="new-password" value={next} onChange={setNext} autoComplete="new-password" maxLength={128} enterKeyHint="go" password error={problem?.field === 'next' ? problem.text : undefined} />
       {problem?.field === 'form' && (
-        <p className="anote bad" role="alert" style={{ margin: '0 4px 8px' }}>
+        <p className="anote bad" role="alert">
           {problem.text}
         </p>
       )}
-      <Btn type="submit" label={busy ? 'Changing password' : 'Change password'} disabled={busy} aria-busy={busy || undefined} />
-      <p className="note" style={{ margin: '14px 4px 0' }}>Every other device you are signed in on is signed out.</p>
+      <Btn type="submit" className="ac-submit" label={busy ? t('Changing password') : t('Change password')} disabled={busy} aria-busy={busy || undefined} />
+      
     </form>
   )
 }
@@ -200,29 +206,32 @@ function DevicesBody() {
     }
   }
   return (
-    <div>
-      <p className="note" style={{ margin: '-4px 4px 14px' }}>A phone stays signed in for a year, a shared computer for 12 hours. Sign out any of them here.</p>
+    <div className="ac-page">
+      <div className="st-lab">
+        <span className="ui-label">{t('Where you are signed in')}</span>
+        <Info about={t('Devices')} text={t('A phone stays signed in for a year, a shared computer for 12 hours. Sign out any of them here.')} />
+      </div>
       {bad && <Notice kind="bad" text={bad} />}
-      <div className="stack">
+      <div className="ui-stack">
         {(list ?? []).map((d) => (
-          <div className="devrow" key={d.id} data-device={d.kind}>
-            <Icon name={d.kind === 'pc' ? 'monitor' : 'phone'} />
-            <div className="tx">
+          <div className="ac-item" key={d.id} data-device={d.kind}>
+            <Sq icon={d.kind === 'pc' ? 'monitor' : 'phone'} color={d.current ? 'var(--green)' : d.kind === 'pc' ? 'var(--indigo)' : 'var(--blue)'} size="lg" />
+            <div className="ac-tx">
               <b>{d.label}</b>
               <small>
-                {d.current ? 'This device' : d.kind === 'pc' ? 'Shared computer' : 'Phone'}
+                {d.current ? t('This device') : d.kind === 'pc' ? t('Shared computer') : t('Phone')}
                 {d.city ? `, ${d.city}` : ''}
                 {d.current ? '' : `, ${timeAgo(d.lastSeen)}`}
               </small>
             </div>
-            <button type="button" className="out" disabled={busy !== ''} aria-label={`Sign out ${d.label}`} onClick={() => void out(d)}>
-              Sign out
+            <button type="button" className="ac-act bad" disabled={busy !== ''} aria-label={t('Sign out {name}', { name: d.label })} onClick={() => void out(d)}>
+              {t('Sign out')}
             </button>
           </div>
         ))}
-        {list === null && !bad && <p className="note" style={{ margin: '0 4px' }}>Loading</p>}
+        {list === null && !bad && <p className="ac-load">{t('Loading')}</p>}
       </div>
-      {me === 'phone' && list && list.length > 1 && <Btn className="mt" tone="quiet" label="Sign out everywhere" disabled={busy !== ''} onClick={() => void everywhere()} />}
+      {me === 'phone' && list && list.length > 1 && <Btn tone="quiet" label={t('Sign out everywhere')} disabled={busy !== ''} onClick={() => void everywhere()} />}
     </div>
   )
 }
@@ -242,7 +251,7 @@ function FriendsBody() {
       const r = await api<{ link: string }>('/friends/code', 'POST', {})
       const full = `${location.origin}${r.link}`
       setLink(full)
-      if (navigator.share && isPhoneDevice()) await navigator.share({ title: 'Callout', text: 'Be my friend on Callout', url: full }).catch(() => undefined)
+      if (navigator.share && isPhoneDevice()) await navigator.share({ title: 'Callout', text: t('Be my friend on Callout'), url: full }).catch(() => undefined)
       else await navigator.clipboard.writeText(full)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
@@ -259,50 +268,50 @@ function FriendsBody() {
     }
   }
   return (
-    <div>
+    <div className="ac-page">
       {bad && <Notice kind="bad" text={bad} />}
-      <div className="stack" style={{ marginBottom: 14 }}>
-        <ToggleRow icon="moon" label="Appear offline" hint="Friends do not see when you are online" on={invisible} onChange={(v) => void setInvisible(v)} />
+      <div className="ui-stack">
+        <ToggleRow icon="moon" tint="var(--indigo)" label={t('Appear offline')} hint={t('Friends do not see when you are online')} on={invisible} onChange={(v) => void setInvisible(v)} />
       </div>
       {incoming.length > 0 && (
-        <div className="stack" style={{ marginBottom: 14 }}>
+        <div className="ui-stack">
           {incoming.map((f) => (
-            <div className="memrow" key={f.uid}>
-              <PersonCircle name={f.name} color={personIndex(f.color)} glyph={f.glyph} size={36} />
-              <div className="tx">
+            <div className="ac-item" key={f.uid}>
+              <PersonCircle name={f.name} color={personIndex(f.color)} glyph={f.glyph} size={40} />
+              <div className="ac-tx">
                 <b>{f.name}</b>
-                <small>Wants to be your friend</small>
+                <small>{t('Wants to be your friend')}</small>
               </div>
-              <div className="acts">
-                <button type="button" className="act" onClick={() => void act('/friends/accept', f)}>
-                  Accept
+              <div className="ac-acts">
+                <button type="button" className="ac-act" onClick={() => void act('/friends/accept', f)}>
+                  {t('Accept')}
                 </button>
-                <button type="button" className="act bad" aria-label={`Decline ${f.name}`} onClick={() => void act('/friends/remove', f)}>
-                  No
+                <button type="button" className="ac-act bad" aria-label={t('Decline {name}', { name: f.name })} onClick={() => void act('/friends/remove', f)}>
+                  {t('No')}
                 </button>
               </div>
             </div>
           ))}
         </div>
       )}
-      <div className="stack">
+      <div className="ui-stack">
         {friends.map((f) => (
-          <div className="memrow" key={f.uid}>
-            <PersonCircle name={f.name} color={personIndex(f.color)} glyph={f.glyph} size={36} />
-            <div className="tx">
+          <div className="ac-item" key={f.uid}>
+            <PersonCircle name={f.name} color={personIndex(f.color)} glyph={f.glyph} size={40} />
+            <div className="ac-tx">
               <b>{f.name}</b>
             </div>
-            <div className="acts">
-              <button type="button" className="act bad" aria-label={`Remove ${f.name} from friends`} onClick={() => void act('/friends/remove', f)}>
-                Remove
+            <div className="ac-acts">
+              <button type="button" className="ac-act bad" aria-label={t('Remove {name} from friends', { name: f.name })} onClick={() => void act('/friends/remove', f)}>
+                {t('Remove')}
               </button>
             </div>
           </div>
         ))}
-        {friends.length === 0 && incoming.length === 0 && <p className="note" style={{ margin: '0 4px 8px' }}>No friends yet. Send your link, or add people from a squad you share.</p>}
+        {friends.length === 0 && incoming.length === 0 && <Note style={{ padding: '0 4px' }}>{t('No friends yet.')}</Note>}
       </div>
-      <Btn className="mt" label={copied ? 'Copied' : 'Copy my friend link'} onClick={() => void copy()} aria-live="polite" />
-      {link && <p className="note num" style={{ margin: '10px 4px 0', textAlign: 'center', wordBreak: 'break-all' }}>{link.replace(/^https?:\/\//, '')}</p>}
+      <Btn label={copied ? t('Copied') : t('Copy my friend link')} onClick={() => void copy()} aria-live="polite" />
+      {link && <p className="ui-note ui-num ac-copy">{link.replace(/^https?:\/\//, '')}</p>}
     </div>
   )
 }
@@ -364,40 +373,40 @@ function SquadBody({ space }: { space: string }) {
   }
   if (!sq) return bad ? <Notice kind="bad" text={bad} /> : null
   return (
-    <div>
+    <div className="ac-page">
       {bad && <Notice kind="bad" text={bad} />}
-      <div className="stack">
+      <div className="ui-stack">
         {sq.members.map((m) => {
           const self = m.uid === me
           const isFriend = friends.some((f) => f.uid === m.uid)
           return (
-            <div className={`memrow${self ? '' : ' wide'}`} key={m.uid} data-uid={m.uid}>
-              <PersonCircle name={m.name} color={personIndex(m.color as never)} glyph={m.glyph as never} size={36} />
-              <div className="tx">
-                <b>{self ? `${m.name} (you)` : m.name}</b>
-                <small>{m.role === 'host' ? 'Host' : 'Member'}</small>
+            <div className="ac-item" data-wrap={self ? undefined : ''} key={m.uid} data-uid={m.uid}>
+              <PersonCircle name={m.name} color={personIndex(m.color as never)} glyph={m.glyph as never} size={40} />
+              <div className="ac-tx">
+                <b>{self ? t('{name} (you)', { name: m.name }) : m.name}</b>
+                <small>{m.role === 'host' ? t('Host') : t('Member')}</small>
               </div>
               {!self && (
-                <div className="acts">
+                <div className="ac-acts">
                   {!isFriend && (
                     <button
                       type="button"
-                      className="act"
+                      className="ac-act"
                       disabled={asked.has(m.uid)}
-                      aria-label={`Add ${m.name} as a friend`}
+                      aria-label={t('Add {name} as a friend', { name: m.name })}
                       onClick={() => void run(() => api('/friends/request', 'POST', { uid: m.uid }), () => setAsked(new Set(asked).add(m.uid)))}
                     >
-                      {asked.has(m.uid) ? 'Asked' : 'Add'}
+                      {asked.has(m.uid) ? t('Asked') : t('Add')}
                     </button>
                   )}
                   {host && (
-                    <button type="button" className="act" aria-label={`Make ${m.name} host`} onClick={() => (armed === `h${m.uid}` ? void run(() => api(`/squads/${id}/transfer`, 'POST', { uid: m.uid })) : setArmed(`h${m.uid}`))}>
-                      {armed === `h${m.uid}` ? 'Sure?' : 'Make host'}
+                    <button type="button" className="ac-act" aria-label={t('Make {name} host', { name: m.name })} onClick={() => (armed === `h${m.uid}` ? void run(() => api(`/squads/${id}/transfer`, 'POST', { uid: m.uid })) : setArmed(`h${m.uid}`))}>
+                      {armed === `h${m.uid}` ? t('Sure?') : t('Make host')}
                     </button>
                   )}
                   {host && (
-                    <button type="button" className="act bad" aria-label={`Remove ${m.name}`} onClick={() => (armed === `k${m.uid}` ? void run(() => api(`/squads/${id}/kick`, 'POST', { uid: m.uid })) : setArmed(`k${m.uid}`))}>
-                      {armed === `k${m.uid}` ? 'Sure?' : 'Remove'}
+                    <button type="button" className="ac-act bad" aria-label={t('Remove {name}', { name: m.name })} onClick={() => (armed === `k${m.uid}` ? void run(() => api(`/squads/${id}/kick`, 'POST', { uid: m.uid })) : setArmed(`k${m.uid}`))}>
+                      {armed === `k${m.uid}` ? t('Sure?') : t('Remove')}
                     </button>
                   )}
                 </div>
@@ -406,19 +415,19 @@ function SquadBody({ space }: { space: string }) {
           )
         })}
       </div>
-      <div className="stack mt">
-        {host && <ToggleRow icon="lock" label="Lock the squad" hint="Nobody new can join, even with the link" on={sq.locked} onChange={(v) => void run(() => api(`/squads/${id}`, 'PATCH', { locked: v }))} />}
-        {host && <Row icon="link" label="Invite link" onClick={() => tray.go('squadinvite', { space })} />}
+      <div className="ui-stack">
+        {host && <ToggleRow icon="lock" tint="var(--violet)" label={t('Lock the squad')} hint={t('Nobody new can join, even with the link')} on={sq.locked} onChange={(v) => void run(() => api(`/squads/${id}`, 'PATCH', { locked: v }))} />}
+        {host && <Row icon="link" tint="var(--blue)" label={t('Invite link')} onClick={() => tray.go('squadinvite', { space })} />}
       </div>
-      <div className="stack mt">
+      <div className="ui-stack">
         {sq.members.length > 1 || !host ? (
-          <Btn tone="danger" label="Leave squad" onClick={() => void run(() => api(`/squads/${id}/leave`, 'POST', {}), () => void left())} />
+          <Btn tone="danger" label={t('Leave squad')} onClick={() => void run(() => api(`/squads/${id}/leave`, 'POST', {}), () => void left())} />
         ) : null}
         {host && (
-          <Btn tone="quiet" label={armed === 'del' ? 'Tap again to delete the squad' : 'Delete squad'} onClick={() => (armed === 'del' ? void run(() => api(`/squads/${id}`, 'DELETE', {}), () => void left()) : setArmed('del'))} />
+          <Btn tone="quiet" label={armed === 'del' ? t('Tap again to delete the squad') : t('Delete squad')} onClick={() => (armed === 'del' ? void run(() => api(`/squads/${id}`, 'DELETE', {}), () => void left()) : setArmed('del'))} />
         )}
       </div>
-      {host && sq.members.length > 1 && <p className="note" style={{ margin: '12px 4px 0' }}>To leave as host, make someone else host first.</p>}
+      {host && sq.members.length > 1 && <Note>{t('To leave as host, make someone else host first.')}</Note>}
     </div>
   )
 }
@@ -447,15 +456,15 @@ function SquadInviteBody({ space }: { space: string }) {
     }
   }
   return (
-    <div>
+    <div className="tr-body">
       {bad && <Notice kind="bad" text={bad} />}
-      {link ? <QrDots text={link} color={colorVar(sq?.color === 'graphite' || !sq ? 'violet' : sq.color)} label={`QR code for the invite to ${sq?.name ?? 'the squad'}`} intro /> : <div className="qr" style={{ aspectRatio: '1', padding: 0 }} aria-hidden="true" />}
-      <div className="linkrow num">
+      {link ? <QrDots text={link} color={colorVar(sq?.color === 'graphite' || !sq ? 'violet' : sq.color)} label={t('QR code for the invite to {name}', { name: sq?.name ?? t('the squad') })} intro /> : <div className="tr-qr" data-wait aria-hidden="true" />}
+      <div className="tr-link">
         <Icon name="link" size={18} />
         <span>{link.replace(/^https?:\/\//, '') || ' '}</span>
       </div>
-      <Btn label={copied ? 'Copied' : 'Copy link'} disabled={!link} onClick={() => void copy()} aria-live="polite" />
-      <p className="note" style={{ margin: '12px 4px 0', textAlign: 'center' }}>The link works for 7 days, and a new one replaces it.</p>
+      <Btn label={copied ? t('Copied') : t('Copy link')} disabled={!link} onClick={() => void copy()} aria-live="polite" />
+      <p className="ui-note tr-center" style={{ marginTop: 'var(--s-3)' }}>{t('The link works for 7 days.')}</p>
     </div>
   )
 }

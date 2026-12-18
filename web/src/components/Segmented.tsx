@@ -1,5 +1,5 @@
-import { useId, type KeyboardEvent } from 'react'
-import { select } from '@/lib/haptics'
+import '@/ui/screens/settings.css'
+import { Segment } from '@/ui/kit'
 import { cn } from '@/lib/utils'
 
 export interface SegmentedOption<T extends string> {
@@ -17,45 +17,16 @@ interface SegmentedProps<T extends string> {
   labelHidden?: boolean
 }
 
-/** Equal-width radiogroup: a tile with the chosen option as a full pill. */
+/** Equal-width radiogroup: a thin wrapper over the kit's sliding Segment. */
 export function Segmented<T extends string>({ label, value, options, onChange, className, labelHidden }: SegmentedProps<T>) {
-  const labelId = useId()
-
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
-    if (step === 0) return
-    event.preventDefault()
-    const next = options[(index + step + options.length) % options.length]
-    onChange(next.value)
-    const group = event.currentTarget.parentElement
-    window.requestAnimationFrame(() => {
-      group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[options.indexOf(next)]?.focus()
-    })
-  }
-
   return (
-    <div className={cn(className)}>
-      <span id={labelId} className={labelHidden ? 'sr' : 'lbl'} style={labelHidden ? undefined : { display: 'block' }}>
-        {label}
-      </span>
-      <div role="radiogroup" aria-labelledby={labelId} className="seg" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, '--n': options.length, '--i': Math.max(0, options.findIndex((o) => o.value === value)) } as React.CSSProperties}>
-        {options.map((option, index) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={option.value === value}
-            tabIndex={option.value === value ? 0 : -1}
-            onClick={() => {
-              select()
-              onChange(option.value)
-            }}
-            onKeyDown={(e) => onKeyDown(e, index)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+    <div className={cn('st-sec', className)}>
+      {!labelHidden && (
+        <span className="ui-label" aria-hidden="true">
+          {label}
+        </span>
+      )}
+      <Segment label={label} value={value} options={options} onChange={onChange} />
     </div>
   )
 }

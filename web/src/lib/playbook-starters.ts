@@ -1,5 +1,6 @@
-// Starter plans for the nine Active Duty maps: T default, one execute per site, CT default setup. No drawings, just
-// roles with real callouts for nades and the standard full buy. One compact line per nade:
+// Starter plans: the builder's first step. Pick a side and a kind (A execute, B execute, mid, rush, default, retake,
+// save) and you get roles, buys and nades in one tap; drawings come after. The nine Active Duty maps have real callouts
+// for nades; other maps get the roles and buys. One compact line per nade:
 // "<role index><s|f|m|h> <text>": s smoke, f flash, m molotov (incendiary for CT), h HE.
 import { newId } from './tactics-core.ts'
 import { NADE_BUY, NADE_PRICE, newRole, type Plan, type Role } from './playbook-core.ts'
@@ -19,18 +20,18 @@ interface MapSpec {
 const T_ROLES = ['Entry', 'Second', 'Support', 'Lurk', 'AWP']
 const CT_ROLES = ['Anchor A', 'Anchor B', 'Mid', 'Rotate', 'AWP']
 
-function build(side: 0 | 1, spec: Spec): Plan {
+function build(side: 0 | 1, spec: Spec, opts: { buy?: boolean; keep?: string } = {}): Plan {
   const names = side === 0 ? T_ROLES : CT_ROLES
   const roles: Role[] = names.map((n, i) => {
     const gun = n === 'AWP' ? { t: 'AWP', p: 4750 } : side === 0 ? { t: 'AK-47', p: 2700 } : i % 2 === 0 ? { t: 'M4A1-S', p: 2900 } : { t: 'M4A4', p: 3100 }
-    const r = newRole(n, i, gun)
+    const r = newRole(n, i, opts.buy === false ? undefined : gun)
     for (const line of spec.g) {
-      if (+line[0] !== i) continue
+      if (+line[0] !== i || (opts.keep && !opts.keep.includes(line[1]))) continue
       const k = 'sfmh'.indexOf(line[1]) as 0 | 1 | 2 | 3
       r.g.push({ k, t: line.slice(3) })
       r.b.push({ t: NADE_BUY(k, side), p: NADE_PRICE(k, side) })
     }
-    if (side === 1 && n !== 'AWP') r.b.push({ t: 'Defuse kit', p: 400 })
+    if (side === 1 && n !== 'AWP' && opts.buy !== false) r.b.push({ t: 'Defuse kit', p: 400 })
     return r
   })
   return { id: newId(), n: spec.n, s: side, r: roles }
@@ -117,3 +118,69 @@ export function starterPlans(map: string): Plan[] {
   return m ? [...m.t.map((s) => build(0, s)), build(1, m.ct)] : []
 }
 export const hasStarters = (map: string): boolean => map in MAPS
+
+export type StarterKind = 'a' | 'b' | 'mid' | 'rusha' | 'rushb' | 'default' | 'retakea' | 'retakeb' | 'save' | 'blank'
+
+/** What each side can start from, in the order the builder lists them. Names are English: callers translate. */
+export const STARTERS: Record<0 | 1, Array<{ kind: StarterKind; name: string }>> = {
+  0: [
+    { kind: 'a', name: 'A execute' },
+    { kind: 'b', name: 'B execute' },
+    { kind: 'mid', name: 'Mid control' },
+    { kind: 'rusha', name: 'Rush A' },
+    { kind: 'rushb', name: 'Rush B' },
+    { kind: 'default', name: 'Default' },
+    { kind: 'save', name: 'Save' },
+    { kind: 'blank', name: 'Blank' },
+  ],
+  1: [
+    { kind: 'default', name: 'Default' },
+    { kind: 'retakea', name: 'Retake A' },
+    { kind: 'retakeb', name: 'Retake B' },
+    { kind: 'save', name: 'Save' },
+    { kind: 'blank', name: 'Blank' },
+  ],
+}
+
+const RETAKE = (site: string): string[] => [`0f Flash ${site} site`, `1f Flash ${site} site`, `1s Smoke cross to ${site}`, `2m Molotov ${site} default plant`, `3f Flash for the entry`, `4f Flash for the AWP`]
+
+/** A fresh plan of that kind for the map and side, named `name` (already translated). */
+export function starterPlan(map: string, side: 0 | 1, kind: StarterKind, name: string): Plan {
+  const m = MAPS[map]
+  const spec = (g: string[]): Spec => ({ n: name, g })
+  const t = (i: number) => m?.t[i]?.g ?? []
+  let plan: Plan
+  switch (kind) {
+    case 'a':
+      plan = build(0, spec(t(1)))
+      break
+    case 'b':
+      plan = build(0, spec(t(2)))
+      break
+    case 'mid':
+      // The default's utility, thrown by the middle three; entry and AWP hold.
+      plan = build(0, spec(t(0).filter((l) => '123'.includes(l[0]))))
+      break
+    case 'rusha':
+      plan = build(0, spec(t(1)), { keep: 'fm' })
+      break
+    case 'rushb':
+      plan = build(0, spec(t(2)), { keep: 'fm' })
+      break
+    case 'retakea':
+      plan = build(1, spec(RETAKE('A')))
+      break
+    case 'retakeb':
+      plan = build(1, spec(RETAKE('B')))
+      break
+    case 'save':
+      plan = build(side, spec([]), { buy: false })
+      break
+    case 'blank':
+      plan = build(side, spec([]))
+      break
+    default:
+      plan = build(side, spec(side === 1 ? (m?.ct.g ?? []) : t(0)))
+  }
+  return { ...plan, s: kind === 'retakea' || kind === 'retakeb' ? 1 : kind === 'a' || kind === 'b' || kind === 'mid' || kind === 'rusha' || kind === 'rushb' ? 0 : side }
+}

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export const METER_MIN = -80
@@ -18,7 +19,7 @@ export function LevelMeter({ level, threshold, className }: LevelMeterProps) {
   return (
     <div
       role="meter"
-      aria-label="Microphone level"
+      aria-label={t('Microphone level')}
       aria-valuemin={METER_MIN}
       aria-valuemax={METER_MAX}
       aria-valuenow={Math.round(Math.max(METER_MIN, level))}

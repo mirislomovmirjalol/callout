@@ -1,45 +1,62 @@
-// The PC's way into the tactics board: a large sheet over the room, opened by the Plan button in the dock.
-import './tactics.css'
-import { useEffect, useRef } from 'react'
-import { Icon } from '@/components/Icon'
-import { PlanView } from './PlanView'
-import { plans } from '@/lib/tactics'
+// The plan somebody showed to the team, as a sheet over whatever page this PC is on: "Your job" first. On the Plans
+// page itself it does not open: the page already shows it.
+import '@/ui/screens/plan.css'
+import { useEffect, useRef, useState } from 'react'
+import { IconButton } from '@/ui/kit'
+import { copyPlan } from '@/lib/playbook-core'
+import { hasPlan, savePlan } from '@/lib/playbook'
+import { plans, sendHide, sendTake } from '@/lib/tactics'
 import { sessionStore } from '@/lib/session-state'
-import { gameStore } from '@/lib/game'
 import { createStore, useStore } from '@/lib/store'
+import { useRoute } from '@/lib/router'
+import { t } from '@/lib/i18n'
+import { YourJob } from './Job'
+import { useRoomPeople } from './people'
+import { useShownPlan } from './plan-state'
 
 export const planStore = createStore({ open: false })
-export const togglePlan = () => planStore.patch({ open: !planStore.get().open })
 
 export function PlanSheet() {
   const open = useStore(planStore, (s) => s.open)
-  const map = useStore(gameStore, (s) => s.live?.map ?? '')
   const selfId = useStore(sessionStore, (s) => s.selfId)
-  const channels = useStore(sessionStore, (s) => s.channels)
   const shownAt = useStore(plans, (s) => s.shown?.at ?? 0)
+  const people = useRoomPeople()
+  const shown = useShownPlan(Infinity, window, people)
+  const [kept, setKept] = useState('')
+  const route = useRoute()
+  const onPlans = route.page === 'moments' && route.tab === 'plans'
   const seen = useRef(shownAt)
-  // Somebody pressed "Show to team": open the sheet on it.
+  // Somebody pressed "Show to team" (not me): open the sheet on it, unless the Plans page is already on screen.
   useEffect(() => {
     if (shownAt === seen.current) return
     seen.current = shownAt
-    planStore.patch({ open: true })
-  }, [shownAt])
-  const ids = new Set<string>()
-  const people = channels.flatMap((c) => c.members).filter((p) => !ids.has(p.id) && ids.add(p.id)).map((p) => ({ id: p.id, name: p.name }))
+    const s = plans.get().shown
+    if (!onPlans && s && s.by !== selfId) planStore.patch({ open: true })
+  }, [shownAt, onPlans, selfId])
+  const has = !!shown
+  useEffect(() => {
+    if (onPlans || !has) planStore.patch({ open: false })
+  }, [onPlans, has])
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && planStore.patch({ open: false })
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
-  if (!open) return null
+  if (!open || !shown) return null
+  const close = () => planStore.patch({ open: false })
   return (
-    <div className="plan-scrim" onPointerDown={(e) => e.target === e.currentTarget && planStore.patch({ open: false })}>
-      <div className="plan-sheet" role="dialog" aria-label="Plan">
-        <button type="button" className="plan-x" aria-label="Close plan" onClick={() => planStore.patch({ open: false })}>
-          <Icon name="x" size={20} />
-        </button>
-        <PlanView gameMap={map} selfId={selfId} people={people} />
+    <div className="pl-scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="pl-sheet pl-view" role="dialog" aria-label={t('Your job')}>
+        <IconButton className="pl-x-close" icon="x" label={t('Close')} onClick={close} />
+        <YourJob
+          shown={shown}
+          selfId={selfId}
+          onTake={(id) => sendTake(id, selfId)}
+          kept={kept === shown.plan.id}
+          onKeep={hasPlan(shown.plan.id) ? undefined : () => savePlan(shown.map, copyPlan(shown.plan)) && setKept(shown.plan.id)}
+          onHide={() => (sendHide(), close())}
+        />
       </div>
     </div>
   )

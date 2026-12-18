@@ -35,4 +35,5 @@ export function rememberMyColor(color: number) {
 }
 
 export const getMyColor = () => store.get().color
+export const subscribeMyColor = (listener: () => void) => store.subscribe(listener)
 export const useMyColor = () => useStore(store, (s) => s.color)

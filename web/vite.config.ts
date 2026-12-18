@@ -1,5 +1,4 @@
 import path from 'node:path'
-import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { tokensPlugin } from './vite-tokens.ts'
@@ -7,7 +6,6 @@ import { tokensPlugin } from './vite-tokens.ts'
 export default defineConfig({
   plugins: [
     react(),
-    tailwindcss(),
     tokensPlugin(),
     {
       // The phone deck page (/d/<space>/<code>) and the deck tab (/deck-tab) are their own entry, not the main app.
@@ -18,16 +16,10 @@ export default defineConfig({
           next()
         })
       },
-      configurePreviewServer(server) {
-        server.middlewares.use((req, _res, next) => {
-          if (req.url === '/deck-tab') req.url = '/deck.html'
-          next()
-        })
-      },
       // `vite preview` serves the built files the same way, so the deck page can be measured there.
       configurePreviewServer(server) {
         server.middlewares.use((req, _res, next) => {
-          if (req.url?.startsWith('/d/')) req.url = '/deck.html'
+          if (req.url?.startsWith('/d/') || req.url === '/deck-tab') req.url = '/deck.html'
           next()
         })
       },

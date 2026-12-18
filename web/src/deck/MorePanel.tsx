@@ -1,47 +1,42 @@
-// More tab: what is not needed mid-round. Chat (with its unread count), Audio, the language, and the way out to the
-// normal app. Solo has no call: no Chat, no Audio.
+// More tab: what is not needed mid-round. Audio, the language, and the way out to the normal app. Solo has no call: no Audio.
 import { Filled, Icon } from './icons'
+import { Square } from './ui'
 import { select } from '@/lib/haptics'
 import { stayInNormalApp } from '@/lib/deck-optout'
 import { LANGS, lang, setLang, t } from '@/lib/i18n'
 
-export function MorePanel({ unread, solo, onOpen }: { unread: number; solo?: boolean; onOpen: (tab: 'chat' | 'audio') => void }) {
+const Chevron = () => <Icon name="chevr" size={20} className="chev" />
+
+export function MorePanel({ solo, onOpen }: { solo?: boolean; onOpen: () => void }) {
   return (
     <div className="scroll more">
-      <h1 className="h1">{t('More')}</h1>
-      <div className="stack">
+      <h1 className="ui-h1">{t('More')}</h1>
+      <div className="ui-stack">
         {!solo && (
-          <button type="button" className="row" onClick={() => { select(); onOpen('chat') }}>
-            <Filled name="chat" size={24} />
+          <button type="button" className="ui-row" data-size="lg" onClick={() => { select(); onOpen() }}>
+            <Square color="var(--indigo)">
+              <Filled name="audio" size={22} />
+            </Square>
             <span className="tx">
-              {t('Chat')}
-              <small>{unread > 0 ? t('{n} new', { n: unread }) : t('Message the room')}</small>
-            </span>
-            {unread > 0 && <span className="cnt2">{unread > 9 ? '9+' : unread}</span>}
-            <Icon name="chevr" size={20} />
-          </button>
-        )}
-        {!solo && (
-          <button type="button" className="row" onClick={() => { select(); onOpen('audio') }}>
-            <Filled name="audio" size={24} />
-            <span className="tx">
-              {t('Audio')}
+              <span>{t('Audio')}</span>
               <small>{t("Mic, talk mode, noise, each person's volume")}</small>
             </span>
-            <Icon name="chevr" size={20} />
+            <Chevron />
           </button>
         )}
-        <a className="row" href="/" onClick={() => stayInNormalApp()}>
-          <Icon name="phone" size={24} />
+        <a className="ui-row" data-size="lg" href="/" onClick={() => stayInNormalApp()}>
+          <Square color="var(--blue)">
+            <Icon name="phone" size={22} sw={2} />
+          </Square>
           <span className="tx">
-            {t('Use as a normal app')}
+            <span>{t('Use as a normal app')}</span>
             <small>{t('Open the full Callout on this device')}</small>
           </span>
-          <Icon name="chevr" size={20} />
+          <Chevron />
         </a>
       </div>
-      <h2 className="lbl more-lbl">{t('Language')}</h2>
-      <div className="cchips" role="group" aria-label={t('Language')}>
+      <h2 className="ui-label">{t('Language')}</h2>
+      <div className="langs" role="group" aria-label={t('Language')}>
         {LANGS.map((l) => (
           <button key={l.id} type="button" className="chip" aria-pressed={lang() === l.id} lang={l.id} onClick={() => { select(); setLang(l.id) }}>
             {l.label}

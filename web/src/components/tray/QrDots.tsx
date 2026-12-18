@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { QrModules } from '@/lib/qr'
 import { reducedMotion } from '@/lib/spring'
+import '@/ui/screens/trays.css'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
 const inFinder = (x: number, y: number, n: number) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7)
@@ -17,7 +18,7 @@ export function QrDots(props: { text: string; color: string; label: string; intr
       live = false
     }
   }, [text])
-  if (!qr) return <div className="qr" style={{ aspectRatio: '1', padding: 0 }} aria-hidden="true" />
+  if (!qr) return <div className="tr-qr" data-wait aria-hidden="true" />
   return <QrView qr={qr} {...props} />
 }
 
@@ -66,7 +67,7 @@ function QrView({ qr, color, label, intro }: { qr: QrModules; color: string; lab
   return (
     <button
       type="button"
-      className="qr"
+      className="tr-qr"
       style={{ padding: `${(400 / (n + 8)).toFixed(2)}%` }}
       aria-label={`${label}. Tap to send a ripple through it`}
       onClick={(e) => {

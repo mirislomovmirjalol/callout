@@ -1,13 +1,19 @@
 // Moments on the phone: every clip on the PC, by match. Open one to play it here; keep it or delete it; switch angles.
+import './media.css'
 import { useEffect, useMemo, useState } from 'react'
 import { closeMoment, command, moments, openMoment, opened, requestMoments } from './client'
 import { Filled, Icon } from './icons'
 import { ShareClip } from './ShareClip'
+import { Square } from './ui'
 import { select } from '@/lib/haptics'
 import { anglesOf, groupByMatch, lengthText, mapName } from '@/lib/moments-core'
 import { useStore } from '@/lib/store'
 import { lang, t } from '@/lib/i18n'
 import type { DeckClipInfo } from '@/lib/deck-protocol'
+import { IconButton } from '@/ui/kit'
+
+/** What a clip is, as the colour of its square. */
+const KIND_COLOR: Record<DeckClipInfo['kind'], string> = { death: 'var(--red)', moment: 'var(--gold)', manual: 'var(--blue)', lineup: 'var(--violet)' }
 
 const day = (at: number) => new Date(at).toLocaleDateString(lang(), { day: 'numeric', month: 'short' })
 
@@ -23,8 +29,10 @@ function Item({ id }: { id: string }) {
     <div className={`mo-item${shown ? ' open' : ''}`}>
       <div className="mo-row">
         <button type="button" className="mo-main" onClick={() => { select(); shown ? closeMoment() : openMoment(id) }}>
-          <Filled name="film" size={22} />
-          <span>
+          <Square color={KIND_COLOR[clip.kind]}>
+            <Filled name="film" size={22} />
+          </Square>
+          <span className="tx">
             <b>{clip.title}</b>
             <small>{sub}</small>
           </span>
@@ -41,10 +49,10 @@ function Item({ id }: { id: string }) {
         >
           {clip.saved ? t('Kept') : t('Keep')}
         </button>
-        <button
-          type="button"
+        <IconButton
           className="mo-del"
-          aria-label={t('Delete {title}', { title: clip.title })}
+          tone="plain"
+          label={t('Delete {title}', { title: clip.title })}
           onClick={() => {
             select()
             if (shown) closeMoment()
@@ -53,14 +61,14 @@ function Item({ id }: { id: string }) {
           }}
         >
           <Icon name="x" size={18} />
-        </button>
+        </IconButton>
       </div>
       {shown && (
         <div className="mo-play">
           {open.url ? <SoundVideo key={open.url} src={open.url} /> : <div className="mo-load">{t('Loading…')}</div>}
-          {open.url && <ShareClip url={open.url} title={clip.title} />}
+          {open.url && <ShareClip url={open.url} title={clip.title} size="md" />}
           {angles.length > 0 && (
-            <div className="cchips" role="group" aria-label={t('Angles')}>
+            <div className="chips" role="group" aria-label={t('Angles')}>
               {[{ id, owner: t('Mine') }, ...angles.map((a) => ({ id: a.id, owner: a.owner || t('Mate') }))].map((a) => (
                 <button key={a.id} type="button" className="chip" aria-pressed={open.id === a.id} onClick={() => { select(); openMoment(a.id) }}>
                   {a.owner}
@@ -83,10 +91,10 @@ function Reel({ list, onClose }: { list: DeckClipInfo[]; onClose: () => void }) 
   return (
     <div className="mo-reel" role="dialog" aria-label={t('All my deaths')}>
       <div className="mo-head">
-        <h1 className="h2">{t('Death {i} of {n}', { i: i + 1, n: list.length })}</h1>
-        <button type="button" className="cx" aria-label={t('Close')} onClick={() => { closeMoment(); onClose() }}>
-          <Icon name="x" size={20} />
-        </button>
+        <h1 className="ui-h2">{t('Death {i} of {n}', { i: i + 1, n: list.length })}</h1>
+        <IconButton label={t('Close')} onClick={() => { closeMoment(); onClose() }}>
+          <Icon name="x" size={18} sw={2.2} />
+        </IconButton>
       </div>
       {open.id === c.id && open.url ? (
         <video key={open.url} src={open.url} autoPlay muted playsInline controls onEnded={() => (i + 1 < list.length ? setI(i + 1) : (closeMoment(), onClose()))} />
@@ -95,7 +103,7 @@ function Reel({ list, onClose }: { list: DeckClipInfo[]; onClose: () => void }) 
       )}
       <div className="mo-reel-acts">
         <button type="button" className="chip" disabled={i === 0} onClick={() => { select(); setI(i - 1) }}>{t('Previous')}</button>
-        {c.round ? <span className="note">{t('Round {n}', { n: c.round })}</span> : <span />}
+        {c.round ? <span className="ui-note">{t('Round {n}', { n: c.round })}</span> : <span />}
         <button type="button" className="chip" disabled={i + 1 >= list.length} onClick={() => { select(); setI(i + 1) }}>{t('Next')}</button>
       </div>
     </div>
@@ -114,25 +122,27 @@ export function MomentsSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="mo" role="dialog" aria-label={t('Moments')}>
       <div className="mo-head">
-        <h1 className="h2">{t('Moments')}</h1>
-        <button type="button" className="cx" aria-label={t('Close')} onClick={onClose}>
-          <Icon name="x" size={20} />
-        </button>
+        <h1 className="ui-h1">{t('Moments')}</h1>
+        <IconButton label={t('Close')} onClick={onClose}>
+          <Icon name="x" size={18} sw={2.2} />
+        </IconButton>
       </div>
       <div className="mo-scroll">
-        {!loaded && <p className="note">{t('Loading…')}</p>}
-        {loaded && groups.length === 0 && lineups.length === 0 && <p className="note">{t('Nothing yet. Turn on Record on the PC and your deaths and best rounds show up here.')}</p>}
+        {!loaded && <p className="ui-note">{t('Loading…')}</p>}
+        {loaded && groups.length === 0 && lineups.length === 0 && <p className="ui-note">{t('Nothing yet. Turn on Record on the PC and your deaths and best rounds show up here.')}</p>}
         {groups.map((g) => {
           const deaths = g.items.filter((c) => c.kind === 'death').sort((a, b) => a.at - b.at)
           return (
             <section key={g.match}>
-              <h3 className="lbl">
+              <h3 className="ui-label">
                 {mapName(g.map)} · {day(g.at)}
               </h3>
               {deaths.length > 1 && (
                 <button type="button" className="big mo-all" onClick={() => { select(); closeMoment(); setReel(deaths) }}>
-                  <Filled name="film" size={22} />
-                  <span>
+                  <Square color="var(--red)">
+                    <Filled name="film" size={22} />
+                  </Square>
+                  <span className="tx">
                     {t('Play all my deaths')}
                     <small>{t('{n} deaths, one after another', { n: deaths.length })}</small>
                   </span>
@@ -148,7 +158,7 @@ export function MomentsSheet({ onClose }: { onClose: () => void }) {
         })}
         {lineups.length > 0 && (
           <section>
-            <h3 className="lbl">{t('Lineups')}</h3>
+            <h3 className="ui-label">{t('Lineups')}</h3>
             <div className="mo-list">
               {lineups.map((c) => (
                 <Item key={c.id} id={c.id} />
@@ -167,12 +177,15 @@ export function MomentsEntry({ compact }: { compact?: boolean } = {}) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className={`big${compact ? '' : ' clipbtn'}`} onClick={() => { select(); setOpen(true) }}>
-        <Filled name="film" size={24} />
-        <span>
+      <button type="button" className="big" onClick={() => { select(); setOpen(true) }}>
+        <Square color="var(--indigo)">
+          <Filled name="film" size={22} />
+        </Square>
+        <span className="tx">
           {t('Moments')}
           <small>{compact ? t('Saved clips') : t('Your clips by match, keep the best')}</small>
         </span>
+        <Icon name="chevr" size={20} className="chev" />
       </button>
       {open && <MomentsSheet onClose={() => setOpen(false)} />}
     </>

@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8120').replace(/\/$/, '');
 const WS_URL = BASE_URL.replace(/^http/, 'ws') + '/ws';
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'screenshots');
+const DIR = process.env.SHOTS_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'screenshots');
 const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? true]));
 const QUICK = args.has('quick');
 const ONLY = args.get('only') ? String(args.get('only')).split(',') : null;
@@ -513,7 +513,8 @@ async function runConfig(browserType, input, theme, plan) {
         await tour(p, `${where} invite-tray`, () => p.getByRole('button', { name: /^invite$/i }).first().click(), sh);
         await tour(p, `${where} person`, () => p.locator('.person:not([data-self])').first().click(), sh);
         if (deep) await tour(p, `${where} you`, () => p.locator('.person[data-self]').first().click(), sh);
-        await tour(p, `${where} newchannel`, () => p.getByRole('button', { name: /^new channel$/i }).first().click(), sh);
+        // The + sits in the header once a room has a second channel.
+        if (await p.getByRole('button', { name: /^new channel$/i }).count()) await tour(p, `${where} newchannel`, () => p.getByRole('button', { name: /^new channel$/i }).first().click(), sh);
         // One channel: the sub line is a button that opens Channels.
         const one = roomPages.r1;
         await tour(one, `${where} channels`, () => one.locator('.hdr .chan').first().click(), shoot ? (n) => snap(one, `tray-${n}`) : null);
@@ -521,18 +522,18 @@ async function runConfig(browserType, input, theme, plan) {
         await closeTrays(p);
         await dock(/^settings$/i)();
         if (deep && (await trayReady(p))) {
-          const rows = await p.locator('.tray.show .pane button.row').count();
+          const rows = await p.locator('.tray.show .pane button.ui-row').count();
           for (let i = 0; i < Math.min(rows, 16); i++) {
-            const row = p.locator('.tray.show .pane button.row').nth(i);
+            const row = p.locator('.tray.show .pane button.ui-row').nth(i);
             const text = ((await row.textContent().catch(() => '')) || `row${i}`).trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, '') || `row${i}`;
             await tour(p, `${where} settings-${i}-${text}`, async () => {
-              if (i > 0 || !(await p.locator('.tray.show .pane button.row').nth(i).isVisible())) {
+              if (i > 0 || !(await p.locator('.tray.show .pane button.ui-row').nth(i).isVisible())) {
                 // Back to the list first.
                 await closeTrays(p);
                 await dock(/^settings$/i)();
                 await trayReady(p);
               }
-              await p.locator('.tray.show .pane button.row').nth(i).click();
+              await p.locator('.tray.show .pane button.ui-row').nth(i).click();
             }, sh);
           }
         }
@@ -558,7 +559,7 @@ async function runConfig(browserType, input, theme, plan) {
       const value = await field().inputValue().catch(() => null);
       if (value !== 'half a message') fail(where, `draft lost on the way to 951x585: ${JSON.stringify(value)}`);
       if (await p.locator('.tray.show').count()) fail(where, 'the chat tray should have moved into the side panel');
-      if (!(await p.locator('.sidepanel').count())) fail(where, 'no side panel at 951x585');
+      if (!(await p.locator('.rm-panel').count())) fail(where, 'no side panel at 951x585');
       await check(p, `${where} 951x585`, { noTray: true });
       await field().fill('half a message, and more');
       await resize([p], [382, 580], INSETS.none);

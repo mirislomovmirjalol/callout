@@ -1,0 +1,120 @@
+/* Video on the phone: the death replay over everything, the clip on the Game tab, and Moments. Controls over a picture
+   are glass; the screen edge warning (EdgePulse) sits above all but the replay. */
+
+/* Glass over a picture: dark enough to read white on any frame. */
+/* ui-btn.glass: the kit's glass is for solid colours, too clear over a bright frame. */
+.glass, .ui-btn.glass { background: rgba(30, 30, 34, .62); color: #fff; -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); }
+
+/* ======================================================================================== death replay */
+.dr {
+  --et: max(14px, calc(var(--safe-t) + 6px));
+  --er: max(14px, calc(var(--safe-r) + 6px));
+  --eb: max(16px, calc(var(--safe-b) + 6px));
+  --el: max(14px, calc(var(--safe-l) + 6px));
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #fff;
+  touch-action: manipulation;
+  animation: dr-in 260ms var(--ease-out);
+}
+.dr.out { animation: dr-out 200ms var(--ease-in) forwards; pointer-events: none; }
+@keyframes dr-in { from { opacity: 0; transform: scale(1.03); } }
+@keyframes dr-out { to { opacity: 0; transform: scale(.98); } }
+/* Edge to edge: the picture may pass under the notch, the buttons never do. */
+.dr video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.dr-map { --m: min(100vw - var(--safe-l) - var(--safe-r) - 16px, 100dvh - var(--safe-t) - var(--safe-b) - 32px); display: grid; place-items: center; width: 100%; height: 100%; }
+.dr .dr-x { position: absolute; top: var(--et); right: var(--er); }
+.dr-share.ui-btn { position: absolute; left: 50%; bottom: calc(var(--eb) + 34px); min-width: 180px; transform: translateX(-50%); }
+.dr-share.ui-btn:active:not(:disabled) { transform: translateX(-50%) scale(.97); }
+.dr-skip { position: absolute; left: var(--el); right: var(--er); bottom: var(--eb); color: rgba(255, 255, 255, .66); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 500; text-align: center; text-shadow: 0 0 8px rgba(0, 0, 0, .8); pointer-events: none; }
+/* On its side the picture fills the height: the button keeps to the corner, off the middle of it. */
+:root[data-layout=side] .dr-share.ui-btn { left: var(--el); bottom: var(--eb); min-width: 0; transform: none; }
+:root[data-layout=side] .dr-share.ui-btn:active:not(:disabled) { transform: scale(.97); }
+.dr-load { display: inline-flex; flex-direction: column; align-items: center; gap: var(--s-4); padding: 0 24px; color: rgba(255, 255, 255, .78); font-size: var(--t-md); line-height: var(--lh-md); font-weight: 500; text-align: center; animation: ui-fade 300ms var(--ease-out) 200ms both; }
+.dr-load .ui-spin { width: 28px; height: 28px; border-width: 2.5px; }
+
+/* ======================================================================================== share */
+.share::before, .dr-x::before, .cslow::before { content: ""; position: absolute; inset: -4px; }
+
+/* ======================================================================================== the clip on the Game tab */
+.clipwrap { display: flex; flex-direction: column; gap: var(--s-2); min-height: 0; }
+.ccard { position: relative; overflow: hidden; border-radius: var(--r-lg); background: #000; color: #fff; animation: ui-rise var(--d-slow) var(--ease-out) both; }
+.ccard video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.chead { position: absolute; z-index: 1; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 8px 6px 28px 16px; background: linear-gradient(rgba(0, 0, 0, .62), transparent); pointer-events: none; }
+.chead > * { pointer-events: auto; }
+.chead > div { flex: 1; min-width: 0; pointer-events: none; }
+.ct, .cs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct { font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; }
+.cs { color: rgba(255, 255, 255, .76); font-size: var(--t-sm); line-height: 17px; }
+.chead .ui-ibtn::before { background: rgba(30, 30, 34, .62); }
+.cslow { position: absolute; right: 10px; bottom: 10px; min-width: 52px; height: 36px; padding: 0 12px; border-radius: var(--r-full); font-size: var(--t-sm); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
+.cslow:active { transform: scale(.95); }
+.cslow[aria-pressed=true] { background: #fff; color: #000; }
+
+/* ======================================================================================== Moments */
+.mo, .mo-reel { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.mo { --col: max(var(--pad-l), calc((100% - 720px) / 2)); --cor: max(var(--pad-r), calc((100% - 720px) / 2)); z-index: 70; animation: mo-in var(--d-slow) var(--ease-drawer) both; }
+@keyframes mo-in { from { opacity: 0; transform: translateY(24px); } }
+.mo-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 52px; }
+.mo-head h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo > .mo-head { padding: max(12px, var(--safe-t)) calc(var(--cor) - 4px) 8px var(--col); }
+.mo-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px var(--cor) calc(var(--safe-b) + 24px) var(--col); scrollbar-width: none; }
+.mo-scroll::-webkit-scrollbar { display: none; }
+.mo-scroll section + section { margin-top: var(--s-6); }
+.mo-scroll .ui-label { margin-bottom: var(--s-2); }
+.mo-list { display: flex; flex-direction: column; gap: var(--s-2); }
+.mo-all { margin-bottom: var(--s-2); }
+.mo-item { overflow: hidden; border-radius: var(--r-md); background: var(--tile); }
+.mo-row { display: flex; align-items: center; gap: 2px; padding-right: 6px; }
+.mo-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); min-height: 64px; padding: 8px 8px 8px 12px; color: var(--fg); text-align: left; transition: opacity var(--d-press) var(--ease-out); }
+.mo-main:active { opacity: .6; }
+.mo-main .tx { display: flex; flex-direction: column; min-width: 0; }
+.mo-main b, .mo-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-main b { font-size: var(--t-body); line-height: var(--lh-body); font-weight: 600; }
+.mo-main small { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.mo-keep { position: relative; flex: none; height: 36px; min-width: 60px; padding: 0 14px; border-radius: var(--r-full); background: var(--tile-3); color: var(--fg); font-size: var(--t-sm); font-weight: 600; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
+.mo-keep::before { content: ""; position: absolute; inset: -4px 0; }
+.mo-keep:active { transform: scale(.96); }
+.mo-keep[aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
+.mo-del.ui-ibtn { color: var(--fg-2); }
+.mo-play { display: flex; flex-direction: column; gap: var(--s-2); padding: 0 8px 8px; animation: ui-fade var(--d-base) var(--ease-out) both; }
+.mo-play video, .mo-load { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-xs); background: #000; object-fit: contain; }
+.mo-load { display: grid; place-items: center; color: rgba(255, 255, 255, .66); font-size: var(--t-md); }
+.mo-play .chip { background: var(--tile-3); }
+.mo-play .chip[aria-pressed=true] { background: var(--primary); }
+.mo-play .share { align-self: flex-start; background: var(--primary); color: var(--on-primary); }
+
+/* One match's deaths, one after another. */
+.mo-reel { z-index: 95; gap: var(--s-3); padding: max(12px, var(--safe-t)) var(--pad-r) max(16px, calc(var(--safe-b) + 4px)) var(--pad-l); animation: ui-fade var(--d-base) var(--ease-out) both; }
+.mo-reel .mo-head { margin-right: -4px; }
+.mo-reel > video, .mo-reel > .mo-load { flex: 1; min-height: 0; width: 100%; aspect-ratio: auto; object-fit: contain; background: #000; border-radius: var(--r-md); }
+.mo-reel-acts { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s-3); }
+.mo-reel-acts .chip { height: 52px; font-size: var(--t-body); }
+:root[data-layout=side] .mo-reel { gap: var(--s-2); }
+:root[data-layout=side] .mo-reel-acts .chip { height: 44px; }
+
+/* ======================================================================================== the screen edge warning. Only opacity animates. */
+.edge { --ec: var(--red); position: fixed; inset: 0 var(--safe-r) 0 var(--safe-l); z-index: 60; border-radius: max(var(--screen-r), 28px); opacity: 1; pointer-events: none; transition: opacity 300ms var(--ease-out); animation: ui-fade 260ms var(--ease-out); }
+:root[data-input=mouse] .edge { border-radius: 0; }
+.edge.out { opacity: 0; }
+.edge.molotov { --ec: #ff7a1a; }
+.edge.smoke { --ec: color-mix(in srgb, var(--fg) 88%, var(--bg)); }
+.edge.round { --ec: #ffb020; }
+.edge i { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--ec), inset 0 0 26px 6px var(--ec); will-change: opacity; }
+.edge .glow { animation: edge-pulse var(--p, 1s) cubic-bezier(.37, 0, .63, 1) infinite; }
+.edge .hard { box-shadow: inset 0 0 0 8px var(--ec), inset 0 0 60px 20px var(--ec); animation: edge-hard 600ms var(--ease-out) both; }
+@keyframes edge-pulse { 0%, 100% { opacity: .12; } 50% { opacity: .9; } }
+@keyframes edge-hard { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dr { animation: ui-fade 160ms linear; }
+  .dr.out { animation: dk-fade-out 160ms linear forwards; }
+  .ccard, .mo { animation-name: ui-fade; }
+  .edge, .edge.out { animation: none; }
+  .edge .glow { animation: none; opacity: .8; }
+  .edge .hard { animation: none; opacity: 0; }
+}

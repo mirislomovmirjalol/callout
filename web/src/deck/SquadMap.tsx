@@ -1,5 +1,6 @@
-// The squad map: Valve's radar image, everyone's round trail (faint to bright), a dot with facing, an X where someone died, a 10 s replay.
+// The squad map (styles in game.css): Valve's radar image, everyone's round trail (faint to bright), a dot with facing, an X where someone died, a 10 s replay.
 // Floors, a 180 degree turn and a 2x follow-me zoom are local to the phone.
+import { t } from '@/lib/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GamePos, SquadMember } from '@/lib/game-types'
 import { fitTransform, posAt, replayWindow, REPLAY_MS, toPx, unwrapAngle } from './game-core'
@@ -257,7 +258,7 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
 
   return (
     <div className="gm" onDoubleClick={() => setZoom(!zoom)}>
-      <svg viewBox="0 0 1024 1024" role="img" aria-label={`Squad on ${base.name}`}>
+      <svg viewBox="0 0 1024 1024" role="img" aria-label={t('Squad on {map}', { map: base.name })}>
         <g className="gm-world" style={{ transform: world }}>
           <Radar def={base} floor={shown} rot={rot} />
           <g className="gm-labels" aria-hidden="true">
@@ -277,15 +278,15 @@ export function SquadMap({ map, squad, meAlive, marks, replay }: { map: string; 
         </g>
       </svg>
       <span className="gm-name">{base.name}</span>
-      {dots.length === 0 && crosses.length === 0 && <span className="gm-wait">CS2 sends positions only while you spectate</span>}
+      {dots.length === 0 && crosses.length === 0 && <span className="gm-wait">{t('CS2 sends positions only while you spectate')}</span>}
       {!replay && <div className="gm-tools">
-        {base.lower && <button type="button" onClick={() => setFlip(!flip)} aria-label="Switch floor">{shown === 'upper' ? 'Upper' : 'Lower'}</button>}
-        <button type="button" onClick={turn} aria-pressed={rot} aria-label="Turn the map around">180°</button>
-        <button type="button" onClick={() => setZoom(!zoom)} aria-pressed={zoom} aria-label="Zoom">{zoom ? '1x' : '2x'}</button>
+        {base.lower && <button type="button" onClick={() => setFlip(!flip)} aria-label={t('Switch floor')}>{shown === 'upper' ? t('Upper') : t('Lower')}</button>}
+        <button type="button" onClick={turn} aria-pressed={rot} aria-label={t('Turn the map around')}>180°</button>
+        <button type="button" onClick={() => setZoom(!zoom)} aria-pressed={zoom} aria-label={t('Zoom')}>{zoom ? '1x' : '2x'}</button>
       </div>}
       {!replay && !meAlive && win && (
         <button type="button" className="gm-replay" onClick={() => (replaying ? (setT0(null), setRt(0)) : setT0(performance.now()))}>
-          {replaying ? `${Math.ceil((REPLAY_MS - rt) / 1000)} s` : 'Replay'}
+          {replaying ? `${Math.ceil((REPLAY_MS - rt) / 1000)} s` : t('Replay')}
         </button>
       )}
     </div>

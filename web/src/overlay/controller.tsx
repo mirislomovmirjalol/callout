@@ -36,7 +36,7 @@ export function useOverlayOpen(): boolean {
 
 const COPY_ATTR = 'data-callout-copied'
 
-/** Copies every stylesheet of the app into the PiP document so Tailwind classes and fonts work there. */
+/** Copies every stylesheet of the app into the PiP document so the app's tokens, fonts and overlay styles work there. */
 function copyStyles(target: Document) {
   target.head.querySelectorAll(`[${COPY_ATTR}]`).forEach((n) => n.remove())
   for (const sheet of Array.from(document.styleSheets)) {
@@ -80,8 +80,8 @@ async function mount(win: Window): Promise<Live> {
   const doc = win.document
   doc.title = 'Callout overlay'
   doc.documentElement.className = 'dark'
-  doc.documentElement.style.cssText = 'height:100%;background:var(--background)'
-  doc.body.style.cssText = 'margin:0;height:100%;overflow:hidden;background:var(--background)'
+  doc.documentElement.style.cssText = 'height:100%;background:var(--bg)'
+  doc.body.style.cssText = 'margin:0;height:100%;overflow:hidden;background:var(--bg)'
   copyStyles(doc)
 
   const container = doc.createElement('div')

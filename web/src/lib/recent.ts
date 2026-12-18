@@ -1,6 +1,7 @@
 import { GLYPHS, OBJECT_COLORS, roomLook, type GlyphName, type ObjectColor, type RoomLook } from './identity'
 import { accountStore } from './account'
 import { createStore, useStore } from './store'
+import { t } from './i18n'
 
 /** Spaces the user has joined on this device, newest first. */
 export interface RecentSpace {
@@ -146,13 +147,13 @@ export function useRecent(): RecentSpace[] {
 /** "just now", "5 min ago", "yesterday", "3 days ago". */
 export function timeAgo(at: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - at) / 1000))
-  if (s < 45) return 'just now'
+  if (s < 45) return t('just now')
   const m = Math.round(s / 60)
-  if (m < 60) return `${m} min ago`
+  if (m < 60) return t('{n} min ago', { n: m })
   const h = Math.round(m / 60)
-  if (h < 24) return `${h} h ago`
+  if (h < 24) return t('{n} h ago', { n: h })
   const d = Math.round(h / 24)
-  if (d === 1) return 'yesterday'
-  if (d < 14) return `${d} days ago`
+  if (d === 1) return t('yesterday')
+  if (d < 14) return t('{n} days ago', { n: d })
   return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }

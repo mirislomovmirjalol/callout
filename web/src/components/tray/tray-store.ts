@@ -44,11 +44,14 @@ export type StepName =
   | 'settings.overlay'
   | 'settings.positions'
   | 'settings.lab'
+  | 'moments.settings'
+  | 'cs2'
 
 export type StepParams = Record<string, unknown>
 
 export interface OpenOptions {
-  /** A circle or button the tray belongs to: on desktop the tray becomes a popover next to it. */
+  /** What the tray belongs to: on a desktop a small step becomes a popover pointing at it. Left out, it is the control
+      that was just pressed (or focused and activated with a key); null opens it in the middle. */
   anchor?: HTMLElement | null
 }
 

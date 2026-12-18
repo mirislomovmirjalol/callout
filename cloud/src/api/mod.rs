@@ -1,6 +1,7 @@
 //! `/api/*`: accounts. The flows are described in cloud/README.md.
 
 mod auth;
+mod codes;
 mod count;
 mod data;
 mod devices;
@@ -168,6 +169,8 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
         (Method::Get, ["data"]) => data::get(ctx).await,
         (Method::Put, ["data", key]) => data::put(ctx, key).await,
         (Method::Get, ["peek"]) => peek::peek(ctx).await,
+        (Method::Post, ["code"]) => codes::make(ctx).await,
+        (Method::Get, ["code", code]) => codes::lookup(ctx, code).await,
         (Method::Patch, ["me"]) => session::update_me(ctx).await,
         (Method::Post, ["logout"]) => session::logout(ctx).await,
         (Method::Get, ["devices"]) => devices::list(ctx).await,

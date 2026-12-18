@@ -1,18 +1,20 @@
+import '@/ui/screens/room.css'
 import { rememberMyColor, useMyColor } from '@/lib/me'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Dock } from '@/components/Dock'
-import { Icon } from '@/components/Icon'
-import { SidePanel } from '@/components/SidePanel'
-import { PlanSheet } from '@/components/tactics/PlanSheet'
+import { RoomActions } from '@/components/shell/AppBar'
 import { MicRow } from '@/components/MicRow'
 import { PersonCircle } from '@/components/PersonCircle'
 import { RoomHeader } from '@/components/RoomCard'
 import { VoiceLine } from '@/components/VoiceLine'
+import { InviteLink } from '@/components/InviteLink'
+import { Btn, IconButton } from '@/ui/kit'
+import { t } from '@/lib/i18n'
+import { tap } from '@/lib/haptics'
+import { applyPlace } from '@/lib/places'
 import { tray } from '@/components/tray/tray-store'
 import { useClubCheckDone, setClubCheckDone } from '@/hooks/use-onboarding'
 import { useHotkeys } from '@/hooks/use-hotkeys'
 import { spaceTitle } from '@/lib/identity'
-import { useSetting } from '@/lib/settings'
 import { fitPeople } from '@/lib/people-fit'
 import { useAwake } from '@/lib/awake'
 import { useLayout, type Layout } from '@/lib/layout'
@@ -70,9 +72,9 @@ const Self = memo(function Self({ ps, pos }: { ps: number; pos: Pos }) {
   const off = v.muted || v.deafened
   const sub = v.deafened ? 'Deafened' : v.muted ? 'Muted' : ''
   return (
-    <button type="button" className="person" style={place(pos)} data-p="self" data-self="1" aria-label={`You${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, 'self')}>
+    <button type="button" className="person" style={place(pos)} data-p="self" data-self="1" aria-label={`${t('You')}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, 'self')}>
       <PersonCircle name={v.name} color={color} size={ps} live={v.speaking && v.transmitting && !off} level={level} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
-      <span className="nm">You</span>
+      <span className="nm">{t('You')}</span>
       {sub && <span className="sub">{sub}</span>}
     </button>
   )
@@ -89,7 +91,7 @@ const Peer = memo(function Peer({ id, ps, pos, leaving }: { id: string; ps: numb
     },
     (a, b) => (a === null || b === null ? a === b : sameFields(a, b)),
   )
-  // Somebody who just left is drawn from what we last knew while they scale and fade away.
+  // Somebody who just left is drawn from what we last knew while they fade away.
   const last = useRef(live)
   if (live) last.current = live
   const v = live ?? (leaving ? last.current : null)
@@ -160,7 +162,7 @@ function People({ alone }: { alone: boolean }) {
             const out = new Spring(0, { ...RESIZE, eps: 0.0008 })
             out.on = (v) => {
               p.style.opacity = String(1 - v)
-              p.style.transform = `scale(${1 - 0.18 * v})`
+              p.style.transform = `scale(${1 - 0.08 * v})`
             }
             void out.to(1)
           }
@@ -174,7 +176,7 @@ function People({ alone }: { alone: boolean }) {
           const sp = new Spring(1, { ...RESIZE, eps: 0.0008 })
           sp.on = (v) => {
             p.style.opacity = String(1 - v)
-            p.style.transform = v ? `translateY(${20 * v}px) scale(${1 - 0.18 * v})` : ''
+            p.style.transform = v ? `translateY(${14 * v}px) scale(${1 - 0.08 * v})` : ''
           }
           sp.on(1)
           void sp.to(0).then(() => {
@@ -198,7 +200,7 @@ function People({ alone }: { alone: boolean }) {
   return (
     <div ref={area} className="people-area" data-scroll={fit.scroll || undefined}>
       <div className="people-in">
-        <div ref={grid} className="people" role="group" aria-label="People in this room" style={{ width: fit.width, height: fit.height, '--ps': `${fit.size}px` } as React.CSSProperties}>
+        <div ref={grid} className="people" role="group" aria-label={t('People in this room')} style={{ width: fit.width, height: fit.height, '--ps': `${fit.size}px` } as React.CSSProperties}>
           {present.map(({ item, leaving }, i) => (
             <Peer key={item.id} id={item.id} ps={fit.size} pos={pos(i)} leaving={leaving} />
           ))}
@@ -210,16 +212,21 @@ function People({ alone }: { alone: boolean }) {
   )
 }
 
-/** You are the only one here. The invite is the next thing to do. */
+/** You are the only one here. The link is the next thing to do; its QR code for a friend next to you. */
 function Alone() {
   const space = sessionStore.get().space
   const squad = sessionStore.get().squad
   return (
-    <div className="alone">
-      <p>Just you for now</p>
-      <button type="button" className="pill-btn" onClick={() => (squad ? tray.open('squadinvite', { space }) : tray.open('invite', { space, locked: sessionStore.get().locked }))}>
-        Invite friends
-      </button>
+    <div className="rm-alone">
+      <p>{t('Just you for now')}</p>
+      {squad ? (
+        <Btn inline size="md" label={t('Invite friends')} onClick={() => tray.open('squadinvite', { space })} />
+      ) : (
+        <div className="rm-alone-a">
+          <InviteLink inline space={space} />
+          <Btn inline size="md" tone="quiet" label={t('QR code')} onClick={() => tray.open('invite', { space, locked: sessionStore.get().locked })} />
+        </div>
+      )}
     </div>
   )
 }
@@ -237,21 +244,28 @@ function useAlone() {
   return none && late && !(squad && squad.role !== 'host')
 }
 
+/** Once: where are you playing? One tap sets the noise filter and the gate for it (lib/places.ts). */
 function ClubNudge() {
   const done = useClubCheckDone()
   const issue = useStore(watchStore, (s) => s.issue !== null)
   if (done || issue) return null
+  const pick = (id: string) => {
+    tap()
+    applyPlace(id)
+    setClubCheckDone()
+  }
   return (
-    <div className="nudge">
+    <div className="nudge rm-where" role="group" aria-label={t('Where are you?')}>
       <p>
-        <b>Loud room?</b> <span>A 10-second check fixes your mic.</span>
+        <b>{t('Where are you?')}</b>
       </p>
-      <button type="button" className="pill-btn" onClick={() => tray.open('doctor')}>
-        Check my mic
+      <button type="button" className="rm-fix" data-tone="quiet" onClick={() => pick('preset:quiet')}>
+        {t('At home')}
       </button>
-      <button type="button" className="x" aria-label="Dismiss" onClick={setClubCheckDone}>
-        <Icon name="x" size={18} stroke={2} />
+      <button type="button" className="rm-fix" data-tone="quiet" onClick={() => pick('preset:loud')}>
+        {t('PC club')}
       </button>
+      <IconButton icon="x" tone="plain" iconSize={18} label={t('Dismiss')} onClick={setClubCheckDone} />
     </div>
   )
 }
@@ -275,11 +289,12 @@ export function Room() {
 
   // The card you tapped travels here and becomes the header.
   useLayoutEffect(() => {
-    const t = takeTravel(sessionStore.get().space, ['home', 'invite', 'header', 'flip'])
+    const trip = takeTravel(sessionStore.get().space, ['home', 'invite', 'header', 'flip'])
     const root = view.current
-    if (!t || !root) return
+    if (!trip || !root) return
     const hdr = root.querySelector<HTMLElement>('.rcard.hdr')
-    const dock = document.querySelector<HTMLElement>('.dockwrap')
+    // The app's bar stays where it is; only the room's own controls arrive with the room.
+    const dock = root.querySelector<HTMLElement>('.ab-room')
     const people = [...root.querySelectorAll<HTMLElement>('.person')]
     if (!hdr) return
     hdr.style.visibility = 'hidden'
@@ -287,7 +302,7 @@ export function Room() {
     if (dock) dock.style.opacity = '0'
     const raf = requestAnimationFrame(() => {
       people.forEach((p) => p.querySelectorAll<HTMLElement>('.pc,.nm,.sub').forEach((n) => (n.style.opacity = '')))
-      void flyIn(t, { hdr, people: [...root.querySelectorAll<HTMLElement>('.person')], dock })
+      void flyIn(trip, { hdr, people: [...root.querySelectorAll<HTMLElement>('.person')], dock })
     })
     return () => cancelAnimationFrame(raf)
     // once, when the room first appears
@@ -327,19 +342,19 @@ export function Room() {
   const alone = useAlone()
   const lay = useLayout()
   const panelOpen = useStore(panelStore, (s) => s.open)
-  const ptt = useSetting('transmitMode') === 'ptt'
 
   useEffect(() => resetChatDraft, [])
   useAwake()
 
   return (
-    <main ref={view} className="pg-room room" data-tray-inert aria-label="Room" data-panel={lay === 'wide' && panelOpen ? 'open' : 'closed'}>
+    <main ref={view} className="pg-room room" data-tray-inert aria-label={t('Room')} data-panel={lay === 'wide' && panelOpen ? 'open' : 'closed'}>
+      <div className="ui-drag rm-titlebar" aria-hidden="true" />
       <div className="room-main">
         <div className="hdr-slot">
           <RoomHeader
             space={space}
             channels={pills.length ? pills : [{ id: 'lobby', name: 'Lobby', count: 0, active: true }]}
-            here={`${here} here`}
+            here={t('{n} here', { n: here })}
             canMove={online}
             onMove={moveToChannel}
             onChannels={() => tray.open('channels')}
@@ -350,15 +365,13 @@ export function Room() {
             <VoiceLine />
           </RoomHeader>
         </div>
-        <div className={`stage${ptt && (lay === 'compact' || lay === 'side') ? ' has-ptt' : ''}`}>
+        <div className="stage">
           <MicRow />
           <ClubNudge />
           <People alone={alone} />
         </div>
-        <Dock />
+        <RoomActions />
       </div>
-      <SidePanel />
-      <PlanSheet />
     </main>
   )
 }

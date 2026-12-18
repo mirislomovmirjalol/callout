@@ -241,3 +241,37 @@ export function edgeCue(game: DeckGameState, now: number): EdgeCue {
   }
   return NONE
 }
+
+// ---------- what my money buys ----------
+
+export interface BuyItem {
+  /** Shop name, English (guns stay as players say them; the rest goes through t() where it is shown). */
+  name: string
+  p: number
+}
+
+/**
+ * What `money` buys the way most players spend it: a gun, then armor, then a kit (CT), then grenades (smoke, flash,
+ * fire, flash). Prices are the game's. `left` is what stays in the pocket.
+ */
+export function affordable(money: number, team: GameMe['team']): { items: BuyItem[]; left: number } {
+  const ct = team === 'CT'
+  const rifle: BuyItem = ct ? { name: 'M4A1-S', p: 2900 } : { name: 'AK-47', p: 2700 }
+  const smg: BuyItem = ct ? { name: 'MP9', p: 1250 } : { name: 'MAC-10', p: 1050 }
+  const helmet: BuyItem = { name: 'Kevlar+Helmet', p: 1000 }
+  const vest: BuyItem = { name: 'Kevlar', p: 650 }
+  let left = Math.max(0, money)
+  const items: BuyItem[] = []
+  const take = (it: BuyItem) => {
+    items.push(it)
+    left -= it.p
+  }
+  if (left >= rifle.p + helmet.p) [rifle, helmet].forEach(take)
+  else if (left >= rifle.p + vest.p) [rifle, vest].forEach(take)
+  else if (left >= smg.p + vest.p) [smg, vest].forEach(take)
+  else if (left >= vest.p + 400) take(vest)
+  if (ct && items[0] === rifle && left >= 400) take({ name: 'Defuse kit', p: 400 })
+  const fire: BuyItem = ct ? { name: 'Incendiary', p: 500 } : { name: 'Molotov', p: 400 }
+  for (const n of [{ name: 'Smoke', p: 300 }, { name: 'Flash', p: 200 }, fire, { name: 'Flash', p: 200 }]) if (left >= n.p) take(n)
+  return { items, left }
+}

@@ -1,12 +1,15 @@
-import '@/design/account.css'
+import '@/ui/screens/account.css'
+import '@/ui/screens/trays.css'
 import { useState, type CSSProperties } from 'react'
-import { Glyph } from '@/components/Icon'
+import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { Btn, Row, TextField } from '@/components/tray/ui'
+import { Note } from '@/ui/kit'
 import { api, ApiError, devSignIn, markKept, personIndex, providerUrl, saveLook, useAccount } from '@/lib/account'
 import { colorVar, GLYPHS, OBJECT_COLORS, type GlyphName, type ObjectColor } from '@/lib/identity'
 import { settingsStore } from '@/lib/settings'
 import { select, success, warn } from '@/lib/haptics'
+import { t } from '@/lib/i18n'
 
 export { api, ApiError }
 
@@ -25,7 +28,7 @@ export const SAY: Record<string, string> = {
   not_member: 'You are not in that squad.',
   bad_name: 'That name was not accepted.',
 }
-export const say = (e: unknown) => (e instanceof ApiError ? (SAY[e.code] ?? 'That did not work. Try again.') : 'The server could not be reached.')
+export const say = (e: unknown) => t(e instanceof ApiError ? (SAY[e.code] ?? 'That did not work. Try again.') : 'The server could not be reached.')
 
 /** Telegram and Google (whichever the server has set up), and the dev sign-in on a dev server. Nothing at all when none is on. */
 export function SignInOptions({ next, kind, onDone, quiet }: { next: string; kind?: 'phone' | 'pc'; onDone?: () => void; quiet?: boolean }) {
@@ -49,16 +52,16 @@ export function SignInOptions({ next, kind, onDone, quiet }: { next: string; kin
     }
     setBusy(false)
   }
-  if (!any) return quiet ? null : <p className="note" style={{ margin: '0 4px' }}>Signing in is not set up on this server.</p>
+  if (!any) return quiet ? null : <Note>{t('Signing in is not set up on this server.')}</Note>
   return (
-    <div className="stack">
-      {providers.telegram && <Row icon="send" label="Continue with Telegram" onClick={() => go(providerUrl('telegram', next, kind))} />}
-      {providers.google && <Row icon="user" label="Continue with Google" onClick={() => go(providerUrl('google', next, kind))} />}
-      {providers.test && <Row icon="flask" label="Dev sign-in" disabled={busy} onClick={dev} />}
+    <div className="ui-stack">
+      {providers.telegram && <Row icon="send" tint="var(--blue)" label={t('Continue with Telegram')} onClick={() => go(providerUrl('telegram', next, kind))} />}
+      {providers.google && <Row icon="user" tint="var(--red)" label={t('Continue with Google')} onClick={() => go(providerUrl('google', next, kind))} />}
+      {providers.test && <Row icon="flask" tint="var(--graphite)" label={t('Dev sign-in')} disabled={busy} onClick={dev} />}
       {bad && (
-        <p className="note bad" role="status" style={{ margin: '4px 4px 0' }}>
+        <Note tone="bad" role="status" className="ac-gap">
           {bad}
-        </p>
+        </Note>
       )}
     </div>
   )
@@ -88,27 +91,31 @@ export function LookForm({ initial, label, onSaved }: { initial: { name: string;
     setBusy(false)
   }
   return (
-    <form className="look" onSubmit={save}>
-      <div className="ptop">
-        <PersonCircle name={name} color={personIndex(color)} glyph={glyph} size={72} />
+    <form className="tr-form" onSubmit={save}>
+      <div className="tr-person">
+        <PersonCircle name={name} color={personIndex(color)} glyph={glyph} size={88} />
       </div>
-      <TextField label="Your name" placeholder="Your name" maxLength={24} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} />
-      <div className="gpick mt" role="radiogroup" aria-label="Glyph">
+      <TextField label={t('Your name')} placeholder={t('Your name')} maxLength={24} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} />
+      <div className="tr-pick" data-kind="glyph" role="radiogroup" aria-label={t('Glyph')} style={{ '--c': colorVar(color) } as CSSProperties}>
         {GLYPHS.map((g) => (
-          <button key={g} type="button" className="gp" role="radio" aria-label={g} aria-checked={glyph === g} onClick={() => (select(), setGlyph(g))}>
-            <Glyph name={g} size={20} />
+          <button key={g} type="button" className="tr-gp" role="radio" aria-label={g} aria-checked={glyph === g} onClick={() => (select(), setGlyph(g))}>
+            <Glyph name={g} size={22} />
           </button>
         ))}
       </div>
-      <div className="cpick" role="radiogroup" aria-label="Colour">
+      <div className="tr-pick" data-kind="color" role="radiogroup" aria-label={t('Colour')}>
         {OBJECT_COLORS.map((c) => (
-          <button key={c} type="button" className="cp" data-c={c} role="radio" aria-label={c} aria-checked={color === c} style={{ '--c': colorVar(c) } as CSSProperties} onClick={() => (select(), setColor(c))} />
+          <button key={c} type="button" className="tr-cp" data-c={c} role="radio" aria-label={c} aria-checked={color === c} style={{ '--c': colorVar(c) } as CSSProperties} onClick={() => (select(), setColor(c))}>
+            <span className="tk" aria-hidden="true">
+              <Icon name="check" size={22} stroke={2.5} />
+            </span>
+          </button>
         ))}
       </div>
       {bad && (
-        <p className="note bad" role="status" style={{ margin: '0 4px 12px' }}>
+        <Note tone="bad" role="status">
           {bad}
-        </p>
+        </Note>
       )}
       <Btn label={label} type="submit" disabled={busy || !name.trim()} />
     </form>
@@ -117,9 +124,9 @@ export function LookForm({ initial, label, onSaved }: { initial: { name: string;
 
 export function Notice({ text, kind = 'note' }: { text: string; kind?: 'note' | 'bad' }) {
   return (
-    <p className={`note ${kind === 'bad' ? 'bad' : ''}`} role="status" style={{ margin: '0 4px 12px' }}>
-      {text}
-    </p>
+    <Note tone={kind === 'bad' ? 'bad' : undefined} role="status">
+      {t(text)}
+    </Note>
   )
 }
 

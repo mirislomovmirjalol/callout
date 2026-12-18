@@ -1,10 +1,10 @@
-import { Loader2, Mic, Play, Square, Trash2 } from 'lucide-react'
+import '@/ui/screens/settings.css'
 import { useEffect, useRef, useState } from 'react'
 import { LevelMeter } from '@/components/LevelMeter'
 import { Segmented } from '@/components/Segmented'
-import { Group, Note, Panel, Row, ToggleRow } from '@/components/settings-parts'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Group, meterTone, Note, Panel, Row, ToggleRow } from '@/components/settings-parts'
+import { Btn, IconButton, Info, TextField } from '@/ui/kit'
+import { t } from '@/lib/i18n'
 import { usePttBridge } from '@/hooks/use-ptt-bridge'
 import { gateLookaheadMs } from '@/lib/audio'
 import { monitorDelayMs, monitorWarning, startMonitor } from '@/lib/mictest'
@@ -38,15 +38,22 @@ import {
   type MonitorLease,
   type Variant,
 } from '@/lib/voicelab'
-import { cn } from '@/lib/utils'
 
-const ms = (value: number) => `${Math.round(value)} ms`
+function Glyph({ shape }: { shape: 'play' | 'stop' }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+      {shape === 'play' ? <path d="M3 1.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1l-7-4.4a.6.6 0 0 0-.9.5z" /> : <rect x="2" y="2" width="8" height="8" rx="1.6" />}
+    </svg>
+  )
+}
+
+const ms = (value: number) => `${Math.round(value)} ${t('ms')}`
 
 /** Latency line under a chip: what the option itself adds. The browser's own filter works inside capture, where we cannot measure it. */
 function chipLatency(kind: LabKind): string {
-  if (kind === 'browser') return 'in capture'
+  if (kind === 'browser') return t('in capture')
   const { suppressionMs } = variantLatency({ kind, filter: false, gate: false }, false)
-  return `+${Math.round(suppressionMs)} ms`
+  return t('+{n} ms', { n: Math.round(suppressionMs) })
 }
 
 function useVariant(): Variant {
@@ -76,10 +83,12 @@ export function VoiceLabSection() {
   )
 
   return (
-    <Panel title="Voice lab" description="Hear what your friends hear, and compare noise filters by ear.">
-      <HearYourself inSpace={phase !== 'lobby'} />
-      <Compare inSpace={phase !== 'lobby'} />
-    </Panel>
+    <div className="st-lab-wrap">
+      <Panel>
+        <HearYourself inSpace={phase !== 'lobby'} />
+        <Compare inSpace={phase !== 'lobby'} />
+      </Panel>
+    </div>
   )
 }
 
@@ -138,25 +147,25 @@ function HearYourself({ inSpace }: { inSpace: boolean }) {
       setState('idle')
       setError(
         err instanceof LabBusyError
-          ? 'The call is still connecting. Try again in a moment.'
-          : 'The microphone could not be opened. Check the permission and the device.',
+          ? t('The call is still connecting. Try again in a moment.')
+          : t('The microphone could not be opened. Check the permission and the device.'),
       )
     }
   }
 
   return (
-    <div className="grid gap-2.5">
-      <Group title="Live">
-        <div className="grid gap-3 px-4 py-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] text-muted-foreground" role="status">
+    <div className="st-labsec">
+      <Group title="Live" info={`${t('Hear what your friends hear, and compare noise filters by ear.')} ${state === 'monitoring' ? '' : monitorWarning(undefined)}`.trim()}>
+        <div className="st-lv" data-tone={meterTone(level)}>
+          <div className="st-cap">
+            <span role="status">
               {state === 'monitoring'
                 ? mode === 'ptt'
-                  ? 'Listening to yourself. Hold your push-to-talk key to open the gate.'
-                  : 'Listening to yourself: this is what friends hear'
-                : 'Mic level'}
+                  ? t('Hold your key to open the gate.')
+                  : t('This is what friends hear')
+                : t('Mic level')}
             </span>
-            {state === 'opening' && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+            {state === 'opening' && <span className="ui-spin" aria-hidden="true" />}
           </div>
           <LevelMeter level={level} />
         </div>
@@ -168,15 +177,12 @@ function HearYourself({ inSpace }: { inSpace: boolean }) {
               : 'Through noise suppression, voice focus and the gate you would use in a room.'
           }
         >
-          <Button variant={state === 'monitoring' ? 'default' : 'outline'} onClick={toggle} disabled={state === 'opening'}>
-            {state === 'monitoring' ? <Square /> : <Mic />}
-            {state === 'monitoring' ? 'Stop' : 'Start'}
-          </Button>
+          <Btn small tone={state === 'monitoring' ? undefined : 'quiet'} icon={state === 'monitoring' ? undefined : 'mic'} label={state === 'monitoring' ? t('Stop') : t('Start')} onClick={toggle} disabled={state === 'opening'} />
         </Row>
       </Group>
-      <Note tone={state === 'monitoring' ? 'warn' : 'muted'}>{monitorWarning(state === 'monitoring' ? delay : undefined)}</Note>
+      {state === 'monitoring' && <Note tone="warn">{t(monitorWarning(delay))}</Note>}
       {error && (
-        <p role="alert" className="px-1 text-[13px] text-destructive">
+        <p role="alert" className="st-err">
           {error}
         </p>
       )}
@@ -230,7 +236,7 @@ function Compare({ inSpace }: { inSpace: boolean }) {
       await recordClip({ onLevel: setLevel })
     } catch (err) {
       if (!(err instanceof LabError && err.code === 'aborted')) {
-        setError(err instanceof LabError ? err.message : 'The recording failed. Try again.')
+        setError(err instanceof LabError ? err.message : t('The recording failed. Try again.'))
       }
     } finally {
       window.clearInterval(timer)
@@ -266,74 +272,59 @@ function Compare({ inSpace }: { inSpace: boolean }) {
   const look = gateLookaheadMs(instantGate)
   const browserMissing = clip !== null && clip.browser === null
   const kindName = LAB_KINDS.find((k) => k.kind === variant.kind)?.label ?? ''
-  const summary = [kindName, variant.filter ? 'voice filter' : null, variant.gate ? 'gate' : null].filter(Boolean).join(' + ')
+  const summary = [t(kindName), variant.filter ? t('voice filter') : null, variant.gate ? t('gate') : null].filter(Boolean).join(' + ')
   const rendering = player.rendering
   const shown = playing ? progress : 0
 
   return (
-    <div className="grid gap-2.5">
+    <div className="st-labsec">
       <Group title="Compare">
         <Row
-          title={recording ? `Recording… ${Math.max(0, Math.ceil((RECORD_MS - elapsed) / 1000))} s left` : `Record ${RECORD_MS / 1000} s`}
+          title={recording ? t('Recording… {n} s left', { n: Math.max(0, Math.ceil((RECORD_MS - elapsed) / 1000)) }) : t('Record {n} s', { n: RECORD_MS / 1000 })}
           description={
             inSpace
               ? 'Talk normally. Your friends can hear you while you record; the call keeps running.'
               : 'Talk as you would in a game. The raw mic is captured once, before any filter.'
           }
         >
-          <Button variant={recording ? 'default' : 'outline'} onClick={record}>
-            {recording ? <Square /> : <Mic />}
-            {recording ? 'Cancel' : lab.clips.length > 0 ? 'Record again' : 'Record'}
-          </Button>
+          <Btn small tone={recording ? undefined : 'quiet'} icon={recording ? undefined : 'mic'} label={recording ? t('Cancel') : lab.clips.length > 0 ? t('Record again') : t('Record')} onClick={record} />
         </Row>
         {recording && (
-          <div className="grid gap-3 px-4 py-3.5">
+          <div className="st-lv" data-tone={meterTone(level)}>
             <LevelMeter level={level} />
           </div>
         )}
 
         {clip && (
           <>
-            <div className="grid gap-2.5 px-4 py-3.5">
+            <div className="st-clip">
               {lab.clips.length > 1 && (
                 <Segmented
-                  label="Recordings"
+                  label={t('Recordings')}
                   labelHidden
                   value={String(clip.id)}
-                  options={lab.clips.map((c) => ({ value: String(c.id), label: c.label || 'Untitled' }))}
+                  options={lab.clips.map((c) => ({ value: String(c.id), label: c.label || t('Untitled') }))}
                   onChange={(id) => selectClip(Number(id))}
                 />
               )}
-              <div className="flex items-center gap-2">
-                <Input
-                  aria-label="Recording name"
+              <div className="st-name">
+                <TextField
+                  label={t('Recording name')}
                   value={clip.label}
                   maxLength={24}
-                  placeholder="Where is this? Home, Club…"
+                  placeholder={t('Where is this? Home, Club…')}
                   onChange={(e) => renameClip(clip.id, e.target.value)}
-                  className="h-9 text-sm"
                 />
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Delete ${clip.label || 'this recording'}`}
-                  onClick={() => removeClip(clip.id)}
-                >
-                  <Trash2 />
-                </Button>
+                <Info
+                  about={t('Recording name')}
+                  text={`${t('{n} s of your raw mic', { n: clip.seconds })}${clip.echoCancellation ? t(', echo cancellation on') : t(', echo cancellation off')}. ${lab.clips.length >= MAX_CLIPS ? t('Recording again replaces the oldest.') : t('Record again somewhere else to compare places.')}`}
+                />
+                <IconButton icon="x" tone="plain" label={clip.label ? t('Delete {name}', { name: clip.label }) : t('Delete this recording')} onClick={() => removeClip(clip.id)} />
               </div>
-              <p className="text-[13px] leading-snug text-muted-foreground">
-                {`${clip.seconds} s of your raw mic${clip.echoCancellation ? ', echo cancellation on' : ', echo cancellation off'}. `}
-                {lab.clips.length >= MAX_CLIPS ? 'Recording again replaces the oldest.' : 'Record again somewhere else to compare places.'}
-              </p>
             </div>
 
-            <div className="grid gap-2 px-4 py-3.5">
-              <div
-                role="group"
-                aria-label="Play this recording through"
-                className="grid grid-cols-2 gap-0.5 rounded-control bg-muted p-0.5 sm:grid-cols-4"
-              >
+            <div className="st-clip">
+              <div role="group" aria-label={t('Play this recording through')} className="st-kinds">
                 {LAB_KINDS.map(({ kind, label }) => {
                   const selected = kind === variant.kind
                   const unavailable = kind === 'browser' && browserMissing
@@ -344,42 +335,33 @@ function Compare({ inSpace }: { inSpace: boolean }) {
                       aria-pressed={selected && active}
                       disabled={unavailable}
                       onClick={() => pickKind(kind)}
-                      className={cn(
-                        'relative grid min-w-0 cursor-pointer gap-0.5 rounded-sm px-2.5 py-2 text-left outline-none transition-[background-color,color,box-shadow] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50',
-                        selected ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                      )}
+                      className="st-kind"
+                      data-sel={selected || undefined}
                     >
-                      <span className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[13px] font-medium">{label}</span>
-                        {selected && rendering ? (
-                          <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                        ) : selected && active ? (
-                          <Square className="size-3 shrink-0 fill-current" />
-                        ) : (
-                          <Play className="size-3 shrink-0 fill-current opacity-60" />
-                        )}
+                      <span>
+                        <span>{t(label)}</span>
+                        {selected && rendering ? <span className="ui-spin" aria-hidden="true" /> : selected && active ? <Glyph shape="stop" /> : <Glyph shape="play" />}
                       </span>
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {unavailable ? 'only live' : chipLatency(kind)}
-                      </span>
+                      <small>{unavailable ? t('only live') : chipLatency(kind)}</small>
                     </button>
                   )
                 })}
               </div>
               <div
                 role="progressbar"
-                aria-label="Playback position"
+                aria-label={t('Playback position')}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(shown * 100)}
-                className="relative h-1 w-full overflow-hidden rounded-full bg-foreground/10"
+                className="st-bar"
               >
-                <div className="h-full origin-left rounded-full bg-foreground" style={{ transform: `scaleX(${shown})` }} />
+                <div style={{ transform: `scaleX(${shown})` }} />
               </div>
               {browserMissing && (
-                <p className="text-[13px] leading-snug text-muted-foreground">
-                  Your browser would not capture a second, filtered copy, and its filter cannot be replayed afterwards. Pick Browser in Noise and use Hear yourself to judge it.
-                </p>
+                <div className="st-line">
+                  <p className="ui-note" data-size="sm">{t('Browser filter cannot be replayed.')}</p>
+                  <Info about={t('Browser')} text={t('Your browser would not capture a second, filtered copy, and its filter cannot be replayed afterwards. Pick Browser in Noise and use Hear yourself to judge it.')} />
+                </div>
               )}
             </div>
           </>
@@ -387,13 +369,13 @@ function Compare({ inSpace }: { inSpace: boolean }) {
       </Group>
 
       {!clip && !recording && (
-        <Note>
-          Record once at home and once at the club, then switch between the options to hear which one holds up. The
-          recordings stay on this device, in memory only.
-        </Note>
+        <div className="st-line">
+          <Note>{t('Record at home and at the club, then compare.')}</Note>
+          <Info about={t('Compare')} text={t('Record once at home and once at the club, then switch between the options to hear which one holds up. The recordings stay on this device, in memory only.')} />
+        </div>
       )}
       {(error || player.error) && (
-        <p role="alert" className="px-1 text-[13px] text-destructive">
+        <p role="alert" className="st-err">
           {error || player.error}
         </p>
       )}
@@ -411,9 +393,7 @@ function Compare({ inSpace }: { inSpace: boolean }) {
             <ToggleRow
               id="lab-gate"
               title="+ Gate"
-              description={`Silences you between words at your threshold. ${
-                look > 0 ? `Adds ${look} ms of look-ahead.` : 'Instant gate: no added delay.'
-              }`}
+              description={`${t('Silences you between words at your threshold.')} ${look > 0 ? t('Adds {n} ms of look-ahead.', { n: look }) : t('Instant gate: no added delay.')}`}
               checked={variant.gate}
               onChange={(checked) => toggleExtra({ gate: checked })}
             />
@@ -424,19 +404,17 @@ function Compare({ inSpace }: { inSpace: boolean }) {
               title={summary}
               description={
                 variant.kind === 'browser'
-                  ? `Browser filter: no delay we can measure${variant.gate ? `, ${ms(latency.gateMs)} gate` : ''}.`
+                  ? `${t('Browser filter: no delay we can measure')}${variant.gate ? `, ${t('{n} gate', { n: ms(latency.gateMs) })}` : ''}.`
                   : latency.totalMs > 0
-                    ? `Adds ${ms(latency.totalMs)}${
+                    ? `${t('Adds {n}', { n: ms(latency.totalMs) })}${
                         latency.suppressionMs > 0 && latency.gateMs > 0
-                          ? `: ${ms(latency.suppressionMs)} noise, ${ms(latency.gateMs)} gate`
+                          ? `: ${t('{a} noise, {b} gate', { a: ms(latency.suppressionMs), b: ms(latency.gateMs) })}`
                           : ''
                       }.`
-                    : 'No added delay.'
+                    : t('No added delay.')
               }
             >
-              <Button disabled={inUse} onClick={() => (updateSettings(applyVariant(variant)), labStore.patch({ kind: null, filter: null, gate: null }))}>
-                {inUse ? 'In use' : 'Use this'}
-              </Button>
+              <Btn small tone={inUse ? 'quiet' : undefined} disabled={inUse} label={inUse ? t('In use') : t('Use this')} onClick={() => (updateSettings(applyVariant(variant)), labStore.patch({ kind: null, filter: null, gate: null }))} />
             </Row>
           </Group>
         </>

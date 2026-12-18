@@ -1,5 +1,6 @@
 import type { RoomLook } from './identity'
 import { startJoin } from './join'
+import { resumeRecording } from './clip-actions'
 import { addRecent } from './recent'
 import { navigate } from './router'
 import { settingsStore, updateSettings } from './settings'
@@ -14,6 +15,7 @@ export function enterSpace(space: string, as?: string, look?: RoomLook): boolean
   updateSettings({ nickname: name })
   addRecent(space, name, look)
   startJoin(space, name)
+  resumeRecording()
   navigate(`/r/${space}`)
   return true
 }

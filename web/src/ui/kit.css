@@ -1,0 +1,452 @@
+/* The kit: every control the screens are built from. Screens add layout, never restyle these.
+   Variants are data attributes (data-tone, data-size) so they never collide with a screen's own class names.
+   Press feedback is a scale on :active (taps) and a tint on hover (mouse only); keyboard actions skip motion. */
+
+/* ======================================================================================== buttons */
+.ui-btn {
+  --h: 52px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--h);
+  min-width: var(--h);
+  padding: 0 22px;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--t-body);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: var(--track-md);
+  white-space: nowrap;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), opacity var(--d-fast) var(--ease-out), box-shadow var(--d-fast) var(--ease-out);
+}
+.ui-btn:active:not(:disabled) { transform: scale(.97); }
+.ui-btn:disabled { opacity: .38; }
+.ui-btn[data-block] { display: flex; width: 100%; }
+.ui-btn[data-size=md] { --h: 44px; padding: 0 18px; }
+.ui-btn[data-size=sm] { --h: 36px; padding: 0 14px; font-size: var(--t-md); gap: 6px; }
+.ui-btn[data-size=xs] { --h: 30px; padding: 0 12px; font-size: var(--t-sm); gap: 5px; }
+:root[data-input=touch] .ui-btn:is([data-size=sm], [data-size=xs])::before { content: ""; position: absolute; inset: calc((var(--h) - 44px) / 2) 0; }
+.ui-btn[data-tone=quiet] { background: var(--tile); color: var(--fg); }
+.ui-btn[data-tone=ghost] { background: transparent; color: var(--fg); }
+.ui-btn[data-tone=danger] { background: var(--danger); color: #fff; }
+.ui-btn[data-tone=danger-quiet] { background: var(--tile); color: var(--danger); }
+/* On a vivid object or in its colour: --c is the object's colour. */
+.ui-btn[data-tone=color] { background: var(--c, var(--accent)); color: var(--on-color); }
+.ui-btn[data-tone=on-color] { background: #fff; color: #000; }
+.ui-btn[data-tone=glass] { background: rgba(255, 255, 255, .2); color: #fff; }
+.ui-btn svg { flex: none; }
+:root[data-input=mouse] .ui-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--bg)); }
+:root[data-input=mouse] .ui-btn[data-tone=quiet]:hover:not(:disabled),
+:root[data-input=mouse] .ui-btn[data-tone=danger-quiet]:hover:not(:disabled) { background: var(--tile-2); }
+:root[data-input=mouse] .ui-btn[data-tone=danger]:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, #000); }
+:root[data-input=mouse] .ui-btn[data-tone=ghost]:hover:not(:disabled) { background: var(--tile); }
+:root[data-input=mouse] .ui-btn[data-tone=color]:hover:not(:disabled) { background: color-mix(in srgb, var(--c, var(--accent)) 88%, #000); }
+:root[data-input=mouse] .ui-btn[data-tone=on-color]:hover:not(:disabled) { background: rgba(255, 255, 255, .9); }
+:root[data-input=mouse] .ui-btn[data-tone=glass]:hover:not(:disabled) { background: rgba(255, 255, 255, .28); }
+
+/* The morphing label (Copy link to Copied): shared letters slide, the rest fade. */
+.ui-btn .lab, .ui-morph { display: inline-flex; white-space: pre; position: relative; }
+.ui-btn .ch, .ui-morph .ch { display: inline-block; white-space: pre; }
+
+/* A text button: quiet words that act. */
+.ui-link {
+  display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); padding: 0 6px;
+  color: var(--fg-2); font-size: var(--t-md); font-weight: 500;
+  transition: color var(--d-fast) var(--ease-out), opacity var(--d-press) var(--ease-out);
+}
+.ui-link:active { opacity: .6; }
+:root[data-input=mouse] .ui-link:hover { color: var(--fg); }
+
+/* ======================================================================================== icon buttons */
+.ui-ibtn {
+  --size: 44px;
+  --face: 36px;
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  color: var(--fg);
+  transition: transform var(--d-press) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.ui-ibtn::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--size) - var(--face)) / 2);
+  border-radius: 50%;
+  background: var(--tile);
+  transition: background-color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
+}
+.ui-ibtn > * { position: relative; }
+.ui-ibtn[data-tone=plain]::before { background: transparent; }
+.ui-ibtn[data-tone=surface]::before { background: var(--sf); box-shadow: var(--shadow-float); }
+.ui-ibtn[data-tone=glass]::before { background: rgba(255, 255, 255, .2); }
+.ui-ibtn[data-tone=glass] { color: #fff; }
+.ui-ibtn[data-tone=primary]::before { background: var(--primary); }
+.ui-ibtn[data-tone=primary] { color: var(--on-primary); }
+.ui-ibtn[data-size=lg] { --size: 52px; --face: 52px; }
+.ui-ibtn[data-size=sm] { --size: 36px; --face: 30px; }
+.ui-ibtn:active:not(:disabled) { transform: scale(.94); }
+.ui-ibtn:disabled { opacity: .38; }
+:root[data-input=mouse] .ui-ibtn:hover:not(:disabled)::before { background: var(--tile-2); }
+:root[data-input=mouse] .ui-ibtn[data-tone=plain]:hover:not(:disabled)::before { background: var(--tile); }
+:root[data-input=mouse] .ui-ibtn[data-tone=glass]:hover:not(:disabled)::before { background: rgba(255, 255, 255, .28); }
+
+/* ======================================================================================== rows (Family tiles) */
+.ui-stack { display: flex; flex-direction: column; gap: var(--s-2); }
+.ui-stack[data-gap=lg] { gap: var(--s-4); }
+.ui-section { display: flex; flex-direction: column; gap: var(--s-2); }
+.ui-section + .ui-section { margin-top: var(--s-5); }
+.ui-label {
+  padding: 0 4px;
+  color: var(--fg-2);
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  letter-spacing: var(--track-sm);
+}
+.ui-note { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); letter-spacing: var(--track-sm); text-wrap: pretty; }
+.ui-note[data-size=sm] { font-size: var(--t-sm); line-height: var(--lh-sm); }
+.ui-note[data-tone=bad] { color: var(--danger); }
+.ui-note[data-tone=good] { color: var(--good); }
+
+.ui-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--tile);
+  color: var(--fg);
+  text-align: left;
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), opacity var(--d-fast) var(--ease-out);
+}
+button.ui-row:active:not(:disabled), a.ui-row:active { transform: scale(.985); background: var(--tile-2); }
+.ui-row:disabled, .ui-row[aria-disabled=true] { opacity: .4; }
+:root[data-input=mouse] button.ui-row:hover:not(:disabled), :root[data-input=mouse] a.ui-row:hover { background: var(--tile-2); }
+.ui-row > svg { flex: none; color: var(--fg-2); }
+.ui-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ui-row .tx > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A switch must say what it switches: its label wraps instead of being cut. */
+.ui-row:has(.ui-switch) .tx > :first-child { white-space: normal; text-wrap: pretty; }
+.ui-row .tx small { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 400; white-space: normal; text-wrap: pretty; }
+/* The label is never cut: it keeps its width and wraps if it must; the value (a device name) gives way first. */
+.ui-row > .lbl { flex: 1 1 auto; min-width: 0; white-space: normal; text-wrap: pretty; }
+.ui-row:has(> .val) > .lbl { flex-shrink: 0; max-width: 70%; }
+.ui-row .tx > :first-child { white-space: normal; text-wrap: pretty; }
+.ui-row .val { flex: 0 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; color: var(--fg-2); font-weight: 400; font-size: var(--t-md); text-align: right; }
+.ui-row .chev { flex: none; color: var(--fg-3); margin-right: -4px; }
+.ui-row[data-tone=danger] { color: var(--danger); }
+.ui-row[data-tone=danger] > svg { color: var(--danger); }
+.ui-row[data-size=lg] { min-height: 64px; }
+
+/* A small solid colour square with a white glyph: the colour of iOS Settings, the life of Family. */
+.ui-sq {
+  --c: var(--graphite);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--c);
+  color: var(--on-color);
+}
+.ui-sq[data-size=lg] { width: 40px; height: 40px; border-radius: 12px; }
+.ui-sq[data-size=xl] { width: 56px; height: 56px; border-radius: 17px; }
+.ui-sq svg { color: inherit !important; }
+:root.dark .ui-sq[style*="graphite"], .ui-sq[data-c=graphite] { box-shadow: var(--edge); }
+
+/* Joined rows inside one rounded card, with hairlines: for long lists on a page. */
+.ui-group { display: flex; flex-direction: column; border-radius: var(--r-md); background: var(--tile); overflow: hidden; }
+.ui-group > .ui-row { border-radius: 0; background: transparent; }
+.ui-group > .ui-row + .ui-row::before { content: ""; position: absolute; top: 0; right: 0; left: 16px; height: .5px; background: var(--line); }
+.ui-group > .ui-row:has(.ui-sq) + .ui-row::before { left: 58px; }
+:root[data-input=mouse] .ui-group > button.ui-row:hover:not(:disabled) { background: var(--tile-2); }
+.ui-group > button.ui-row:active:not(:disabled) { transform: none; background: var(--tile-2); }
+
+/* ======================================================================================== switch */
+.ui-switch {
+  --w: 51px; --h: 31px; --k: 27px; --pad: 2px;
+  position: relative;
+  flex: none;
+  width: var(--w);
+  height: var(--h);
+  border-radius: var(--r-full);
+  background: var(--tile-3);
+  transition: background-color 240ms var(--ease-out);
+}
+:root.light .ui-switch { background: #e3e3e8; }
+.ui-switch::after {
+  content: "";
+  position: absolute;
+  top: var(--pad);
+  left: var(--pad);
+  width: var(--k);
+  height: var(--k);
+  border-radius: var(--r-full);
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .15), 0 3px 1px rgba(0, 0, 0, .06);
+  transition: transform var(--spring-snap-d) var(--spring-snap), width var(--d-fast) var(--ease-out);
+}
+[aria-pressed=true] > .ui-switch, [aria-checked=true] > .ui-switch, .ui-switch[data-on] { background: var(--accent); }
+[aria-pressed=true] > .ui-switch::after, [aria-checked=true] > .ui-switch::after, .ui-switch[data-on]::after { transform: translateX(calc(var(--w) - var(--k) - var(--pad) * 2)); }
+/* The knob stretches while held, like iOS. */
+:active > .ui-switch::after { width: calc(var(--k) + 6px); }
+[aria-pressed=true]:active > .ui-switch::after, [aria-checked=true]:active > .ui-switch::after { transform: translateX(calc(var(--w) - var(--k) - 6px - var(--pad) * 2)); }
+
+/* ======================================================================================== choice ticks */
+.ui-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+  opacity: 0;
+  transform: scale(.5);
+  transition: opacity var(--d-fast) var(--ease-out), transform var(--spring-pop-d) var(--spring-pop);
+}
+[aria-checked=true] > .ui-tick, [aria-selected=true] > .ui-tick { opacity: 1; transform: none; }
+
+/* Tabs and segments (ui/Tabs.tsx) live in ui/tabs.css. */
+
+/* ======================================================================================== slider: a thick pill, its label in two layers */
+.ui-slider {
+  --c: var(--accent);
+  position: relative;
+  height: 48px;
+  border-radius: var(--r-full);
+  background: var(--tile);
+  overflow: hidden;
+  touch-action: none;
+  isolation: isolate;
+  /* The label copy inside the fill is as wide as the whole slider (100cqw), so both copies line up. */
+  container-type: inline-size;
+  transition: transform var(--d-press) var(--ease-out);
+}
+.ui-slider:active { transform: scale(.99); }
+.ui-slider[aria-disabled=true] { opacity: .4; }
+.ui-slider .s-base, .ui-slider .s-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+  font-size: var(--t-body);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ui-slider .s-base { color: var(--fg); }
+.ui-slider .s-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  background: var(--c);
+  border-radius: var(--r-full) 0 0 var(--r-full);
+  z-index: 1;
+}
+.ui-slider .s-in { width: 100cqw; right: auto; color: var(--on-color); }
+.ui-slider .pct { display: inline-flex; align-items: baseline; gap: 1px; font-variant-numeric: tabular-nums; }
+.ui-slider .pct b { font-weight: 500; }
+.ui-slider .s-detent { position: absolute; top: 12px; bottom: 12px; width: 2px; border-radius: 2px; background: var(--fg-3); z-index: 0; }
+
+/* Rolling digits. */
+.ui-roll { display: inline-flex; font-variant-numeric: tabular-nums; }
+.ui-roll .dg { display: inline-block; height: 1.2em; line-height: 1.2em; overflow: hidden; }
+.ui-roll .strip { display: flex; flex-direction: column; transition: transform var(--spring-snap-d) var(--spring-snap); }
+.ui-roll .strip i { font-style: normal; height: 1.2em; }
+
+/* ======================================================================================== fields */
+.ui-field { position: relative; display: flex; align-items: center; width: 100%; }
+.ui-field input, .ui-field textarea, input.ui-input, textarea.ui-input {
+  width: 100%;
+  min-height: 52px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--tile);
+  color: var(--fg);
+  font-size: var(--t-lg);
+  line-height: var(--lh-lg);
+  font-weight: 500;
+  letter-spacing: var(--track-md);
+  outline: none;
+  box-shadow: inset 0 0 0 0 transparent;
+  transition: box-shadow var(--d-fast) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.ui-field textarea, textarea.ui-input { resize: none; }
+.ui-field input:focus, .ui-field textarea:focus, .ui-input:focus { box-shadow: inset 0 0 0 2px var(--accent); background: var(--tile); }
+.ui-field[data-invalid] input, .ui-input[aria-invalid=true] { box-shadow: inset 0 0 0 2px var(--danger); }
+.ui-field > .ui-ibtn { position: absolute; right: 4px; }
+.ui-field[data-pill] input { border-radius: var(--r-full); padding-inline: 20px; }
+
+/* ======================================================================================== small things */
+.ui-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  box-shadow: 0 0 0 2px var(--sf);
+}
+.ui-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--live)); flex: none; }
+.ui-dot[data-pulse] { animation: ui-pulse 1.6s var(--ease-in-out) infinite; }
+@keyframes ui-pulse { 50% { opacity: .35; } }
+
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-full);
+  background: var(--tile);
+  color: var(--fg);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+button.ui-chip:active { transform: scale(.95); }
+.ui-chip[aria-pressed=true], .ui-chip[aria-checked=true], .ui-chip[data-on] { background: var(--primary); color: var(--on-primary); }
+.ui-chip[data-tone=color] { background: var(--c); color: var(--on-color); }
+:root[data-input=mouse] button.ui-chip:hover:not([aria-pressed=true]):not([data-on]) { background: var(--tile-2); }
+
+.ui-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--tile-2);
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.ui-card { border-radius: var(--r-xl); background: var(--sf); box-shadow: var(--edge); padding: var(--s-5); }
+:root.light .ui-card { box-shadow: var(--shadow-float); }
+.ui-card[data-tone=tile] { background: var(--tile); box-shadow: none; }
+.ui-card[data-tone=color] { background: var(--c); color: var(--on-color); box-shadow: none; }
+
+.ui-divider { height: .5px; background: var(--line); border: 0; margin: var(--s-2) 0; }
+
+.ui-spin {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  animation: ui-spin 720ms linear infinite;
+  flex: none;
+}
+@keyframes ui-spin { to { transform: rotate(1turn); } }
+
+.ui-skel { border-radius: var(--r-md); background: linear-gradient(90deg, var(--tile) 0%, var(--tile-2) 40%, var(--tile) 80%) 0 0 / 300% 100%; animation: ui-shimmer 1.4s linear infinite; }
+@keyframes ui-shimmer { to { background-position: -150% 0; } }
+
+/* Empty and first-use states: one glyph in a colour, one sentence, one action. */
+.ui-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s-3); padding: var(--s-8) var(--s-4); }
+.ui-empty .ui-sq { margin-bottom: var(--s-1); }
+.ui-empty h2, .ui-empty h3 { font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: var(--track-title); }
+.ui-empty p { max-width: 34ch; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: pretty; }
+
+/* Hover labels (mouse only): first one waits, the next ones come at once. */
+.ui-tip {
+  position: absolute;
+  z-index: 80;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px) scale(.96);
+  transform-origin: 50% 100%;
+  transition: opacity var(--d-fast) var(--ease-out), transform var(--d-fast) var(--ease-out);
+}
+.ui-tip .ui-kbd { background: color-mix(in srgb, var(--on-primary) 14%, transparent); color: inherit; }
+:root[data-input=mouse] :hover > .ui-tip { opacity: 1; transform: translate(-50%, 0); transition-delay: 380ms; }
+:root[data-input=mouse] :hover > .ui-tip.instant { transition-delay: 0ms; }
+:root[data-input=touch] .ui-tip { display: none; }
+
+/* The (i) next to something that needs more words, and the bubble it opens. */
+.ui-info { position: relative; flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--fg-3); vertical-align: middle; transition: color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out); }
+.ui-info::before { content: ""; position: absolute; inset: -8px; }
+.ui-info:active { transform: scale(.9); }
+.ui-info[aria-expanded=true], :root[data-input=mouse] .ui-info:hover { color: var(--fg); }
+.ui-bubble {
+  position: fixed;
+  z-index: 1000;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--sf-2);
+  color: var(--fg);
+  box-shadow: var(--shadow-pop), inset 0 0 0 .5px var(--line);
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  text-wrap: pretty;
+  opacity: 0;
+}
+.ui-bubble[data-show] { opacity: 1; animation: ui-bubble var(--d-fast) var(--ease-out); }
+@keyframes ui-bubble { from { opacity: 0; transform: scale(.94); } }
+.ui-bubble p + p { margin-top: 8px; }
+/* A switch row with an info button: the button sits left of the switch. */
+.ui-rowi { position: relative; }
+.ui-rowi > .ui-row { padding-right: 16px; }
+.ui-rowi > .ui-row > .lbl, .ui-rowi > .ui-row > .tx { padding-right: 34px; }
+.ui-rowi > .ui-info { position: absolute; right: 76px; top: 50%; margin-top: -14px; }
+.ui-rowi > .ui-info::before { inset: -8px -6px; }
+
+/* Titles. */
+.ui-h1 { font-size: var(--t-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: var(--track-h1); text-wrap: balance; }
+.ui-h2 { font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; letter-spacing: var(--track-title); text-wrap: balance; }
+.ui-h3 { font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: var(--track-title); }
+
+/* Something new arriving in a list: rises 8 px and fades in. Never from scale(0). */
+@keyframes ui-rise { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.ui-rise { animation: ui-rise 360ms var(--ease-out) both; }
+@keyframes ui-fade { from { opacity: 0; } }
+.ui-fade { animation: ui-fade 240ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-rise, .ui-bubble[data-show] { animation-name: ui-fade; }
+}

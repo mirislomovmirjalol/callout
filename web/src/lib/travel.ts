@@ -86,7 +86,6 @@ export function captureLeave(space: string) {
       c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => c.remove()
     }
     snap('.pg-room')
-    snap('.dockwrap')
   }
   pending = { space, kind: 'out', rect, node, page: null, at: Date.now() }
 }

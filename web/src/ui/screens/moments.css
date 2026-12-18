@@ -1,0 +1,227 @@
+/* Moments: the page, its tabs, the clips grid, the player, the live cards and the settings forms.
+   Built on the kit (ui/kit.css) and the frame (ui/frame.css). Prefix: mo-. Spec: design/SPEC-native.md. */
+
+/* ============================================================================================== the page */
+.mo-page {
+  overflow: hidden;
+  padding: var(--pad-t) var(--pad-r) 0 var(--pad-l);
+}
+.mo-wrap {
+  width: 100%;
+  max-width: 1240px;
+  height: 100%;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-height: 0;
+}
+.mo-bar { flex-wrap: wrap; row-gap: var(--s-2); column-gap: var(--s-3); }
+.mo-name { font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; letter-spacing: var(--track-title); white-space: nowrap; margin-right: var(--s-2); }
+:root[data-layout=side] .mo-name { font-size: var(--t-title); line-height: var(--lh-title); }
+/* The scrolling part. On phones it clears the floating tab bar; on the Duo rail the page padding clears the rail. */
+.mo-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: var(--s-1) 0 var(--page-b);
+  -webkit-overflow-scrolling: touch;
+}
+.mo-pane::-webkit-scrollbar { display: none; }
+.mo-pane { display: flex; flex-direction: column; gap: var(--s-5); }
+.mo-pane > * { flex: none; }
+.mo-setup { width: 100%; max-width: 560px; }
+/* Plans: the board fills the page down to the bar. */
+.mo-plans { gap: 0; padding-bottom: var(--page-b); }
+.mo-plans > .mo-lobby { overflow-y: auto; width: 100%; margin-block: auto; max-height: 100%; }
+.mo-row { display: flex; align-items: center; gap: 4px; }
+.mo-row > .mo-status { flex: 1; min-width: 0; }
+:root[data-input=mouse] .mo-pane { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+:root[data-input=mouse] .mo-pane::-webkit-scrollbar { display: block; width: 10px; }
+:root[data-input=mouse] .mo-pane::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+
+.mo-planhost { height: 100%; min-height: 0; }
+
+/* ============================================================================================== clips */
+.mo-recbar { max-width: 560px; margin-bottom: var(--s-5); }
+
+.mo-batch + .mo-batch { margin-top: var(--s-8); }
+.mo-batch-h { display: flex; align-items: center; gap: var(--s-3); min-height: 36px; margin-bottom: var(--s-3); }
+.mo-batch-h .ui-label { flex: 1; min-width: 0; padding: 0 2px; font-size: var(--t-md); color: var(--fg); }
+.mo-batch > .ui-note { margin: 0 2px var(--s-3); }
+
+.mo-clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--s-5) var(--s-4); }
+
+.mo-clip { position: relative; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.mo-clip-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-lg);
+  background: #000;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow: var(--edge);
+  transition: transform var(--d-base) var(--ease-out), box-shadow var(--d-base) var(--ease-out);
+}
+.mo-clip-thumb:active { transform: scale(.985); }
+.mo-clip-thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* A soft floor so the chips read on any frame. */
+.mo-clip-thumb::after { content: ""; position: absolute; inset: auto 0 0 0; height: 46%; background: linear-gradient(to top, rgba(0, 0, 0, .55), transparent); pointer-events: none; }
+.mo-clip-dur, .mo-clip-tag {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--r-full);
+  background: rgba(0, 0, 0, .5);
+  color: #fff;
+  font-size: var(--t-xs);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.mo-clip-dur { right: 10px; bottom: 10px; }
+.mo-clip-tag { left: 10px; bottom: 10px; max-width: calc(100% - 90px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; line-height: 24px; padding-block: 0; }
+.mo-clip-play {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .22);
+  color: #fff;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  opacity: 0;
+  transform: scale(.9);
+  transition: opacity var(--d-fast) var(--ease-out), transform var(--d-base) var(--ease-out);
+  pointer-events: none;
+}
+.mo-clip-play svg { margin-left: 2px; }
+:root[data-input=mouse] .mo-clip-thumb:hover .mo-clip-play, .mo-clip-thumb:focus-visible .mo-clip-play { opacity: 1; transform: none; }
+:root[data-input=mouse] .mo-clip-thumb:hover { transform: translateY(-2px); box-shadow: var(--edge), 0 14px 32px -14px rgba(0, 0, 0, .7); }
+/* On a touch screen there is no hover: a small mark says it plays. */
+:root[data-input=touch] .mo-clip-play { opacity: 1; transform: none; width: 40px; height: 40px; inset: auto auto 10px 10px; margin: 0; display: none; }
+
+/* The card that is open: raised a little, its frame still in place under the player. */
+.mo-clip[data-open] .mo-clip-thumb { transform: translateY(-3px); box-shadow: var(--edge), 0 18px 36px -14px rgba(0, 0, 0, .75); }
+
+.mo-clip-meta { min-width: 0; padding: 0 2px; }
+.mo-clip-meta b { display: block; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: var(--track-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-clip-meta small { display: block; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-clip-angles { display: flex; flex-wrap: wrap; gap: 6px; }
+.mo-clip-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.mo-clip-acts .ui-btn { flex: 1 1 auto; }
+.mo-clip-acts .ui-btn svg { fill: none; }
+.mo-clip-acts .ui-btn[aria-pressed=true] svg { fill: currentColor; }
+
+/* ============================================================================================== the player (full-bleed, dark, glass) */
+.mo-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: max(var(--s-3), var(--safe-t)) max(var(--s-4), var(--safe-r)) max(var(--s-3), var(--safe-b)) max(var(--s-4), var(--safe-l));
+  background: #000;
+  color: #fff;
+  transform-origin: var(--ox, 50%) var(--oy, 50%);
+  animation: mo-stage-in var(--d-base) var(--ease-drawer) both;
+}
+@keyframes mo-stage-in { from { opacity: 0; transform: scale(.92); } }
+.mo-stage-top, .mo-stage-foot { flex: none; display: flex; align-items: center; gap: var(--s-2); min-height: 52px; }
+.mo-stage-foot { flex-wrap: wrap; justify-content: flex-end; }
+.mo-stage-t { display: grid; flex: 1; min-width: 0; margin-right: auto; }
+.mo-stage-t b { font-size: var(--t-lg); line-height: var(--lh-lg); font-weight: 600; letter-spacing: var(--track-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-stage-t small { color: rgba(255, 255, 255, .7); font-size: var(--t-sm); line-height: var(--lh-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-stage video { flex: 1; min-height: 0; width: 100%; object-fit: contain; border-radius: var(--r-md); background: #000; }
+/* Where you died: a red tick on a thin line, and how far the clip has played. */
+.mo-track { position: relative; flex: none; height: 4px; margin: 2px 6px; border-radius: 4px; background: rgba(255, 255, 255, .22); }
+.mo-track > i { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: inherit; background: #fff; }
+.mo-track > s { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 4px; background: var(--red); box-shadow: 0 0 0 2px #000; }
+.mo-stage .ui-btn[data-tone=glass][aria-pressed=true] { background: #fff; color: #000; }
+@media (prefers-reduced-motion: reduce) { .mo-stage { animation-name: ui-fade; } }
+
+/* ============================================================================================== empty and notes */
+.mo-pane .ui-empty { padding-block: var(--s-10); }
+
+/* ============================================================================================== live cards */
+.mo-panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-3); align-items: start; }
+.mo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: var(--s-5);
+  border-radius: var(--r-xl);
+  background: var(--tile);
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+.mo-panel > .ui-label { padding: 0; }
+.mo-panel .ui-btn { align-self: flex-start; }
+.mo-panel .ui-btn[data-block] { align-self: stretch; }
+.mo-panel[data-hot] { background: var(--red); color: var(--on-color); }
+.mo-panel[data-hot] > .ui-label { color: var(--on-color-2); }
+.mo-conn .mo-status { padding: 0; }
+
+.mo-place b { display: block; font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: var(--track-title); }
+.mo-place small { color: var(--fg-2); font-size: var(--t-md); }
+.mo-result { display: flex; align-items: center; gap: var(--s-3); }
+.mo-result b { font-size: var(--t-hero); line-height: var(--lh-hero); font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.mo-result .dash { font-size: var(--t-h1); color: var(--fg-3); }
+.mo-side { padding: 3px 9px; border-radius: var(--r-xs); background: var(--c); color: var(--on-color); font-size: var(--t-xs); line-height: 16px; font-weight: 700; letter-spacing: .05em; opacity: .5; transition: opacity var(--d-base) var(--ease-out); }
+.mo-side[data-s=ct] { --c: var(--blue); }
+.mo-side[data-s=t] { --c: var(--orange); }
+.mo-side[data-mine] { opacity: 1; }
+
+.mo-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4) var(--s-2); }
+.mo-fig b { display: block; font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; letter-spacing: var(--track-title); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mo-fig small { display: block; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.mo-gear { margin: 0; }
+.mo-fuse b { display: block; font-size: 64px; line-height: 64px; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.mo-fuse small { font-size: var(--t-md); opacity: .8; }
+.mo-fuse-s { font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; }
+.mo-buttons { display: flex; flex-direction: column; gap: var(--s-2); }
+
+/* ============================================================================================== plans without a room */
+.mo-lobby { display: flex; flex-direction: column; gap: var(--s-3); max-width: 520px; margin-inline: auto; }
+.mo-lobby .ui-empty { padding-bottom: var(--s-4); }
+.mo-fail { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: 0 4px; }
+
+/* ============================================================================================== settings */
+.mo-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s-8) var(--s-8); align-items: start; max-width: 960px; }
+.mo-form { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.mo-form > .ui-label { padding: 0 4px; }
+.mo-status { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
+.mo-code { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 4px 4px 16px; border-radius: var(--r-md); background: var(--tile); }
+.mo-code code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-sm); line-height: var(--lh-sm); word-break: break-all; user-select: all; }
+.mo-steps { margin: 0 4px 4px; padding-left: 18px; }
+.mo-warn { color: var(--caution); }
+
+/* ============================================================================================== additions */
+.mo-clip { animation-delay: calc(var(--i, 0) * 35ms); }
+.mo-angle { position: relative; }
+.mo-angle::before { content: ""; position: absolute; inset: -6px -2px; }
+.mo-fine { padding: 0 4px; }
+.mo-stage-foot .mo-clip-angles { margin-right: auto; }
+.mo-stage .ui-btn[data-tone=glass][aria-pressed=true] svg { fill: currentColor; }
+.mo-stage .ui-btn[data-tone=glass][aria-pressed=true] { background: #fff; color: #000; }
+.mo-section-gap { margin-top: var(--s-4); }
+
+/* A quiet button inside a panel keeps its shape, so it lines up with the text. */
+.mo-panel .ui-btn[data-tone=ghost] { background: var(--tile-2); }

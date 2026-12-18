@@ -1,5 +1,5 @@
 // A round-long trail kept thin: a new point only when the player moved a bit or some time passed.
-import type { GamePos } from './game-types'
+import type { GamePos } from './game-types.ts'
 
 export const TRAIL_STEP = 32 // game units
 export const TRAIL_GAP_MS = 1500

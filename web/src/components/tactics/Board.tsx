@@ -1,197 +1,218 @@
-// The shared tactics board: draw on the real radar, everyone in the room sees it live. Used by the phone deck's Plan tab
-// and by the PC's Plan sheet. Strokes live in the 1024 grid of the radar, so they line up on every screen.
-import './tactics.css'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+// The radar with a plan's drawings: each role's paths (arrows), spots and where its nades land, in the role's colour.
+// One role can be in focus (bright, the others faded): "your job". With `edit`, the builder draws on one role.
+// Everything is in the 1024 grid of the radar, so it lines up on every screen. Drawings live in the plan itself.
+import '@/ui/screens/plan.css'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { mapFor } from '@/deck/maps'
-import { layerKey, ROLE_COLORS, type Role } from '@/lib/playbook-core'
-import { useStore } from '@/lib/store'
-import { requestBoard, sendAdd, sendClear, sendDel, sendLive, tac, undoMine } from '@/lib/tactics'
-import { addPoint, arrowParts, ARROW, COLORS, GRID, newId, PEN, penPath, STROKE_W, strokeAt, type Stroke } from '@/lib/tactics-core'
+import { t } from '@/lib/i18n'
+import { MAX_MARKS, ROLE_COLORS, simplify, type Mark, type Nade, type Plan, type Role } from '@/lib/playbook-core'
+import { addPoint, GRID, penPath } from '@/lib/tactics-core'
 
+export type Tool = 'path' | 'nade' | 'spot' | 'erase'
 
-type Tool = 'pen' | 'arrow' | 'erase'
-const LIVE_GAP = 70
-const ERASE_R = 16
+export interface BoardEdit {
+  role: string
+  tool: Tool
+  /** The grenade the nade tool puts down. */
+  nade: 0 | 1 | 2 | 3
+  /** A nade of the role (index) waiting for its landing spot: the next tap places it. */
+  placing: number | null
+  onChange: (plan: Plan, what: 'path' | 'spot' | 'nade' | 'place' | 'erase') => void
+}
 
-const StrokeEl = memo(function StrokeEl({ s, live, tint }: { s: Stroke; live?: boolean; tint?: string }) {
-  const color = tint ?? COLORS[s.c] ?? COLORS[0]
-  const common = { stroke: color, strokeWidth: STROKE_W, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none', opacity: live ? 0.7 : 1 }
-  if (s.k === ARROW) {
-    const a = arrowParts(s.p)
-    if (!a) return null
-    return (
-      <g {...common}>
-        <line x1={a.shaft[0]} y1={a.shaft[1]} x2={a.shaft[2]} y2={a.shaft[3]} />
-        <polygon points={a.head.join(' ')} fill={color} />
-      </g>
-    )
-  }
-  return <path d={penPath(s.p)} {...common} />
+const NADE_PATH = [
+  'M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.5-1A4.5 4.5 0 0 1 17 18z',
+  'M13 2L5 14h6l-1 8 8-12h-6z',
+  'M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z',
+  'M12 8a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 8V4h3',
+]
+const NADE_TINT = ['#d9dee6', '#ffd60a', '#ff8a3d', '#ff5a5f']
+const HIT = 30
+const W = 8
+
+const color = (r: Role) => ROLE_COLORS[r.c % ROLE_COLORS.length]
+const onFloor = (f: 1 | undefined, lower: boolean) => (f === 1) === lower
+
+/** The arrowhead at the end of a path: a triangle along its last stretch. */
+function head(p: number[]): string | null {
+  const n = p.length / 2
+  if (n < 2) return null
+  const x1 = p[n * 2 - 2], y1 = p[n * 2 - 1]
+  let i = n - 2
+  while (i > 0 && Math.hypot(x1 - p[i * 2], y1 - p[i * 2 + 1]) < 24) i--
+  const x0 = p[i * 2], y0 = p[i * 2 + 1]
+  const len = Math.hypot(x1 - x0, y1 - y0)
+  if (len < 1) return null
+  const ux = (x1 - x0) / len, uy = (y1 - y0) / len
+  const hl = 30, hw = 17
+  const bx = x1 - ux * hl, by = y1 - uy * hl
+  return [x1 + ux * 4, y1 + uy * 4, bx - uy * hw, by + ux * hw, bx + uy * hw, by - ux * hw].map((v) => v.toFixed(0)).join(' ')
+}
+
+const PathEl = memo(function PathEl({ p, c, walk, delay }: { p: number[]; c: string; walk?: boolean; delay?: number }) {
+  const h = head(p)
+  const style = walk ? ({ '--d': `${delay ?? 0}ms` } as CSSProperties) : undefined
+  return (
+    <g className={walk ? 'pl-walk' : undefined} style={style}>
+      <path d={penPath(p)} stroke="rgba(0,0,0,.55)" strokeWidth={W + 5} fill="none" strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
+      <path d={penPath(p)} stroke={c} strokeWidth={W} fill="none" strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
+      {h && <polygon className="pl-head" points={h} fill={c} stroke="rgba(0,0,0,.55)" strokeWidth={3} strokeLinejoin="round" />}
+    </g>
+  )
 })
 
-const I = {
-  pen: <path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19zM14.5 6.5l3 3" />,
-  arrow: <path d="M5 19L19 5M10 5h9v9" />,
-  erase: <path d="M8 19h11M5.5 14.5l8-9a2 2 0 0 1 2.9-.1l2.2 2.2a2 2 0 0 1 0 2.8L12 17.5a2 2 0 0 1-2.8 0l-3.6-3.6a1 1 0 0 1-.1-1.4z" />,
-  undo: <path d="M9 7L4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2" />,
-  trash: <path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" />,
+function SpotEl({ x, y, c }: { x: number; y: number; c: string }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={17} fill="rgba(0,0,0,.5)" />
+      <circle cx={x} cy={y} r={12} fill={c} stroke="#fff" strokeWidth={4} />
+    </g>
+  )
 }
-const Ic = ({ n }: { n: keyof typeof I }) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {I[n]}
-  </svg>
-)
+
+function NadeEl({ n, i, c }: { n: Nade; i: number; c: string }) {
+  if (!n.p) return null
+  const [x, y] = n.p
+  const tint = NADE_TINT[n.k] ?? NADE_TINT[0]
+  return (
+    <g>
+      <circle cx={x} cy={y} r={26} fill="rgba(10,12,16,.82)" stroke={c} strokeWidth={5} />
+      <g transform={`translate(${x - 15} ${y - 15}) scale(1.25)`} fill={n.k === 3 ? 'none' : tint} stroke={tint} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+        <path d={NADE_PATH[n.k] ?? NADE_PATH[0]} />
+      </g>
+      <circle cx={x + 20} cy={y - 20} r={12} fill={c} />
+      <text x={x + 20} y={y - 15.5} textAnchor="middle" fontSize={15} fontWeight={700} fill="#0b0d10">
+        {i + 1}
+      </text>
+    </g>
+  )
+}
+
+/** One role's drawing on one floor. */
+function RoleLayer({ role, lower, walk, order }: { role: Role; lower: boolean; walk?: boolean; order: number }) {
+  const c = color(role)
+  return (
+    <>
+      {(role.d ?? []).map((d, i) =>
+        !onFloor(d.f, lower) ? null : d.k === 0 ? <PathEl key={`d${i}`} p={d.p} c={c} walk={walk} delay={order * 900 + i * 250} /> : <SpotEl key={`d${i}`} x={d.p[0]} y={d.p[1]} c={c} />,
+      )}
+      {role.g.map((n, i) => (onFloor(n.f, lower) ? <NadeEl key={`g${i}`} n={n} i={i} c={c} /> : null))}
+    </>
+  )
+}
 
 /**
- * The radar with one role's drawing layer, or every role's at once ("all", each in its role colour, view only).
- * Drawing needs `edit` and a single role. The parent picks map, plan and role; floors are the board's own.
+ * `focus`: the role drawn bright on top, the others faded (null: all the same). `walk`: change it to play every role's
+ * paths drawing themselves, one role after another (for explaining in freeze time).
  */
-export function Board({ mapId, planId, roleId, roles, edit }: { mapId: string; planId: string; roleId: string; roles: Role[]; edit: boolean }) {
+export function Board({ mapId, plan, focus = null, edit, walk = 0, className }: { mapId: string; plan: Plan; focus?: string | null; edit?: BoardEdit; walk?: number; className?: string }) {
   const [floor, setFloor] = useState<'upper' | 'lower'>('upper')
-  const [tool, setTool] = useState<Tool>('pen')
-  const [color, setColor] = useState(2)
-  const [draft, setDraft] = useState<Stroke | null>(null)
-  const [sure, setSure] = useState(false)
+  const [draft, setDraft] = useState<number[] | null>(null)
   const svg = useRef<SVGSVGElement>(null)
-  const drag = useRef<{ s: Stroke; sent: number } | null>(null)
-  const sureTimer = useRef(0)
-
+  const drag = useRef<number[] | null>(null)
   const def = mapFor(mapId)
-  const fl = def.lower ? floor : 'upper'
-  const all = roleId === 'all'
-  const canDraw = edit && !all
-  const key = layerKey(mapId, planId, all ? '' : roleId, fl)
-  const layers = all ? roles : roles.filter((r) => r.id === roleId)
-  const keys = layers.map((r) => layerKey(mapId, planId, r.id, fl))
-  const keySig = keys.join(',')
-  const epoch = useStore(tac, (s) => s.epoch)
-  const boards = useStore(tac, (s) => s.boards)
-  const liveAll = useStore(tac, (s) => s.live)
-  const others = useMemo(() => Object.entries(liveAll).filter(([, v]) => v.key === key), [liveAll, key])
-
-  // Ask the server for the shown layers when they change and after every reconnect.
-  useEffect(() => {
-    for (const k of keySig ? keySig.split(',') : []) requestBoard(k)
-  }, [keySig, epoch])
-  useEffect(() => () => window.clearTimeout(sureTimer.current), [])
+  const lower = !!def.lower && floor === 'lower'
   useEffect(() => setFloor('upper'), [mapId])
 
   const at = (e: React.PointerEvent): [number, number] => {
     const r = svg.current!.getBoundingClientRect()
-    return [((e.clientX - r.left) / r.width) * GRID, ((e.clientY - r.top) / r.height) * GRID]
+    return [Math.max(0, Math.min(GRID, ((e.clientX - r.left) / r.width) * GRID)), Math.max(0, Math.min(GRID, ((e.clientY - r.top) / r.height) * GRID))]
+  }
+  const role = edit ? plan.r.find((r) => r.id === edit.role) : undefined
+  const put = (f: (r: Role) => Role, what: Parameters<BoardEdit['onChange']>[1]) => edit && role && edit.onChange({ ...plan, r: plan.r.map((r) => (r.id === role.id ? f(r) : r)) }, what)
+  const fl = lower ? ({ f: 1 } as const) : {}
+
+  const down = (e: React.PointerEvent) => {
+    if (!edit || !role || e.button > 0) return
+    const [x, y] = at(e)
+    const p: [number, number] = [Math.round(x), Math.round(y)]
+    if (edit.placing !== null && role.g[edit.placing]) {
+      const i = edit.placing
+      return put((r) => ({ ...r, g: r.g.map((n, j) => (j === i ? { k: n.k, t: n.t, p, ...fl } : n)) }), 'place')
+    }
+    if (edit.tool === 'spot') return put((r) => ({ ...r, d: [...(r.d ?? []), { k: 1 as const, p, ...fl }].slice(-MAX_MARKS) }), 'spot')
+    if (edit.tool === 'nade') return put((r) => (r.g.length >= 12 ? r : { ...r, g: [...r.g, { k: edit.nade, t: '', p, ...fl }] }), 'nade')
+    if (edit.tool === 'erase') return erase(x, y)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const pts: number[] = []
+    addPoint(pts, x, y)
+    drag.current = pts
+    setDraft([...pts])
   }
   const erase = (x: number, y: number) => {
-    const hit = strokeAt(tac.get().boards[key] ?? [], x, y, ERASE_R)
-    if (hit) sendDel(key, hit.id)
-  }
-  const down = (e: React.PointerEvent) => {
-    if (!canDraw || e.button > 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    const [x, y] = at(e)
-    if (tool === 'erase') {
-      drag.current = { s: { id: '', k: PEN, c: 0, p: [] }, sent: 0 }
-      erase(x, y)
-      return
-    }
-    const s: Stroke = { id: newId(), k: tool === 'arrow' ? ARROW : PEN, c: color, p: [] }
-    addPoint(s.p, x, y)
-    drag.current = { s, sent: 0 }
-    setDraft({ ...s, p: [...s.p] })
+    if (!role) return
+    let best = HIT
+    let hit: { kind: 'd' | 'g'; i: number } | null = null
+    ;(role.d ?? []).forEach((d, i) => {
+      if (!onFloor(d.f, lower)) return
+      for (let j = 0; j < d.p.length; j += 2) {
+        const dist = Math.hypot(d.p[j] - x, d.p[j + 1] - y)
+        if (dist < best) {
+          best = dist
+          hit = { kind: 'd', i }
+        }
+      }
+    })
+    role.g.forEach((n, i) => {
+      if (!n.p || !onFloor(n.f, lower)) return
+      const dist = Math.hypot(n.p[0] - x, n.p[1] - y)
+      if (dist < best) {
+        best = dist
+        hit = { kind: 'g', i }
+      }
+    })
+    const h = hit as { kind: 'd' | 'g'; i: number } | null
+    if (!h) return
+    // A nade keeps its line in the list; only its spot on the radar goes.
+    if (h.kind === 'd') put((r) => ({ ...r, d: (r.d ?? []).filter((_, j) => j !== h.i) }), 'erase')
+    else put((r) => ({ ...r, g: r.g.map((n, j) => (j === h.i ? { k: n.k, t: n.t } : n)) }), 'erase')
   }
   const move = (e: React.PointerEvent) => {
-    const d = drag.current
-    if (!d) return
+    const pts = drag.current
+    if (!pts) return
     const [x, y] = at(e)
-    if (tool === 'erase') return erase(x, y)
-    if (d.s.k === ARROW) {
-      const p = d.s.p.slice(0, 2)
-      addPoint(p, x, y)
-      d.s.p = p.length === 2 ? [p[0], p[1], Math.round(x), Math.round(y)] : p
-    } else if (!addPoint(d.s.p, x, y)) return
-    setDraft({ ...d.s, p: [...d.s.p] })
-    const now = performance.now()
-    if (now - d.sent >= LIVE_GAP && d.s.p.length >= 4) {
-      d.sent = now
-      sendLive(key, d.s)
-    }
+    if (addPoint(pts, x, y)) setDraft([...pts])
   }
   const up = () => {
-    const d = drag.current
+    const pts = drag.current
     drag.current = null
     setDraft(null)
-    if (!d || !d.s.id) return
-    const { s } = d
-    const len = s.p.length >= 4 ? Math.hypot(s.p[s.p.length - 2] - s.p[0], s.p[s.p.length - 1] - s.p[1]) : 0
-    if (s.k === ARROW && len < 12) return
-    sendAdd(key, { ...s, p: [...s.p] })
+    if (!pts || pts.length < 4) return
+    const len = Math.hypot(pts[pts.length - 2] - pts[0], pts[pts.length - 1] - pts[1])
+    if (len < 16) return
+    const mark: Mark = { k: 0, p: simplify(pts), ...fl }
+    put((r) => ({ ...r, d: [...(r.d ?? []), mark].slice(-MAX_MARKS) }), 'path')
   }
   const cancel = () => {
     drag.current = null
     setDraft(null)
   }
-  const clear = () => {
-    if (!sure) {
-      setSure(true)
-      sureTimer.current = window.setTimeout(() => setSure(false), 2500)
-      return
-    }
-    window.clearTimeout(sureTimer.current)
-    setSure(false)
-    sendClear(key)
-  }
 
-  const img = fl === 'lower' && def.lower ? def.lower.img : def.img
+  // The role in focus goes on top; walk-through order is the plan's.
+  const order = plan.r.map((r, i) => ({ r, i }))
+  const sorted = focus ? [...order.filter((x) => x.r.id !== focus), ...order.filter((x) => x.r.id === focus)] : order
+  const img = lower && def.lower ? def.lower.img : def.img
+  const placing = edit && edit.placing !== null
   return (
-    <div className="tb">
-      <div className="tb-in">
-        <div className="tb-stage">
-          <div className="tb-sq" data-tool={canDraw ? tool : 'view'}>
-            <img src={img} alt="" draggable={false} />
-            {def.lower && (
-              <div className="tb-floor" role="group" aria-label="Floor">
-                {(['upper', 'lower'] as const).map((f) => (
-                  <button key={f} type="button" aria-pressed={fl === f} onClick={() => setFloor(f)}>
-                    {f === 'upper' ? 'Upper' : 'Lower'}
-                  </button>
-                ))}
-              </div>
-            )}
-            <svg ref={svg} viewBox={`0 0 ${GRID} ${GRID}`} role="img" aria-label={`${def.name} tactics board`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
-              {layers.map((r, i) =>
-                (boards[keys[i]] ?? []).map((s) => <StrokeEl key={`${r.id}${s.id}`} s={s} tint={all ? ROLE_COLORS[r.c % ROLE_COLORS.length] : undefined} />),
-              )}
-              {others.map(([k, v]) => (
-                <StrokeEl key={k} s={v.s} live />
-              ))}
-              {draft && <StrokeEl s={draft} />}
-            </svg>
-          </div>
+    <div className={`pl-sq${className ? ` ${className}` : ''}`} data-tool={edit ? (placing ? 'nade' : edit.tool) : 'view'}>
+      <img src={img} alt="" draggable={false} />
+      {def.lower && (
+        <div className="pl-floor" role="group" aria-label={t('Floor')}>
+          {(['upper', 'lower'] as const).map((f) => (
+            <button key={f} type="button" aria-pressed={floor === f} onClick={() => setFloor(f)}>
+              {f === 'upper' ? t('Upper') : t('Lower')}
+            </button>
+          ))}
         </div>
-        {canDraw && (
-          <div className="tb-bar">
-            <div className="tb-row" role="group" aria-label="Tools">
-              {(['pen', 'arrow', 'erase'] as const).map((t) => (
-                <button key={t} type="button" className="tb-btn" aria-pressed={tool === t} aria-label={t === 'erase' ? 'Eraser' : t === 'pen' ? 'Pen' : 'Arrow'} onClick={() => setTool(t)}>
-                  <Ic n={t} />
-                </button>
-              ))}
-              <button type="button" className="tb-btn" aria-label="Undo my last stroke" onClick={() => undoMine(key)}>
-                <Ic n="undo" />
-              </button>
-              <button type="button" className={`tb-btn${sure ? ' sure' : ''}`} aria-label={sure ? 'Tap again to clear this role' : 'Clear this role'} onClick={clear}>
-                {sure ? <span>Clear?</span> : <Ic n="trash" />}
-              </button>
-            </div>
-            <div className="tb-row" role="group" aria-label="Colour">
-              {COLORS.map((c, i) => (
-                <button key={c} type="button" className="tb-btn tb-col" aria-pressed={color === i} aria-label={['White', 'Yellow', 'Red', 'Blue', 'Green'][i]} onClick={() => setColor(i)}>
-                  <span style={{ background: c }} />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      )}
+      <svg ref={svg} viewBox={`0 0 ${GRID} ${GRID}`} role="img" aria-label={t('{map} plan', { map: def.name })} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
+        {sorted.map(({ r, i }) => (
+          <g key={walk ? `${r.id}-${walk}` : r.id} className="pl-layer" data-faded={(focus && r.id !== focus) || undefined}>
+            <RoleLayer role={r} lower={lower} walk={walk > 0} order={i} />
+          </g>
+        ))}
+        {draft && role && <PathEl p={draft} c={color(role)} />}
+      </svg>
     </div>
   )
 }

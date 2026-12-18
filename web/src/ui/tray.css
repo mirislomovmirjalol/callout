@@ -1,0 +1,292 @@
+/* The one tray (components/tray/TrayHost.tsx), in the shape that suits the screen ([data-mode]):
+     sheet   touch: floating 8 px from the edges, its bottom corners concentric with the screen's on a Home Screen app
+     side    touch, a phone on its side: full height from the side edge (away from the rail and the cutout)
+     pop     mouse: a popover with an arrow, opening from the control that asked for it
+     card    mouse, nothing to point at: a small dialog in the middle
+     window  mouse, settings and account: a window like System Settings, sections on the left
+   Every next step morphs the content inside it. */
+
+.ui-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / var(--scrim-a));
+  opacity: 0;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ui-tray {
+  --tray-inset: 8px;
+  --tray-w: 480px;
+  --rt: var(--r-xl);
+  --rb: var(--r-xl);
+  --head: 64px;
+  --pane-x: 24px;
+  --pane-b: 24px;
+  /* Inside #shift, which fills the window: a popover is placed against it (TrayHost place()). */
+  position: absolute;
+  z-index: 40;
+  left: max(var(--tray-inset), calc(var(--safe-l) + min(var(--rail-l), var(--tray-inset))));
+  right: max(var(--tray-inset), calc(var(--safe-r) + min(var(--rail-r), var(--tray-inset))));
+  bottom: var(--tray-inset);
+  margin-inline: auto;
+  width: auto;
+  max-width: var(--tray-w);
+  display: none;
+  flex-direction: column;
+  border-radius: var(--rt) var(--rt) var(--rb) var(--rb);
+  background: var(--sf);
+  color: var(--fg);
+  box-shadow: var(--shadow-tray);
+  outline: none;
+  overflow: hidden;
+  will-change: transform;
+  touch-action: pan-y;
+}
+.ui-tray.show { display: flex; }
+/* The keyboard: the tray rides above it. `translate` is its own property, so it adds to the spring's transform and
+   stays on the compositor. In a browser tab the home-indicator gap is already part of the keyboard's height. */
+.ui-tray[data-mode=sheet] {
+  translate: 0 calc(var(--kb, 0px) * -1 + min(var(--kb, 0px), max(0px, var(--safe-b) - var(--tray-inset))));
+  transition: translate 260ms var(--ease-drawer);
+}
+@media (prefers-reduced-motion: reduce) { .ui-tray[data-mode=sheet] { transition: none; } }
+@media (max-width: 374px) { .ui-tray { --pane-x: 20px; } }
+/* A tablet: still a sheet, but a centred one that never stretches edge to edge. */
+:root[data-input=touch]:not([data-layout=compact]) .ui-tray[data-mode=sheet] { --tray-w: 560px; }
+
+/* Resting on the bottom edge of a Home Screen app: corners follow the display's, content clears the home indicator. */
+.ui-tray[data-mode=sheet][data-edge] {
+  --rb: max(var(--r-lg), calc(var(--screen-r) - var(--tray-inset)));
+  --pane-b: max(24px, calc(var(--safe-b) + 4px));
+}
+
+/* A phone on its side: a sheet from the side edge, full height inside the safe areas, its content scrolling under a
+   compact header. It stays clear of the Duo's rail and the camera cutout (TrayHost sideEdge()). */
+.ui-tray[data-mode=side] {
+  --head: 52px;
+  --pane-x: 20px;
+  --pane-b: max(20px, calc(var(--safe-b) + 4px));
+  --rt: var(--r-lg);
+  --rb: var(--r-lg);
+  top: max(8px, var(--safe-t));
+  bottom: calc(max(8px, var(--safe-b)) + var(--kb, 0px));
+  width: min(440px, 56vw);
+  max-width: none;
+  margin: 0;
+}
+.ui-tray[data-mode=side][data-from=right] { left: auto; right: max(8px, var(--safe-r)); }
+.ui-tray[data-mode=side][data-from=left] { right: auto; left: max(8px, var(--safe-l)); }
+.ui-tray[data-mode=side] .ui-tray-head { padding-right: 8px; }
+/* A fixed height: the stage fills it, whatever the spring says. */
+.ui-tray[data-mode=side] .ui-tray-stage { flex: 1 1 auto; min-height: 0; height: auto !important; }
+
+/* ---------------------------------------------------------------- desktop (mouse) */
+/* Nothing to point at: a small dialog centred over the room, sized to its content. */
+.ui-tray[data-mode=card] {
+  --tray-w: 440px;
+  --rt: 28px;
+  --rb: 28px;
+  top: 50%;
+  bottom: auto;
+  translate: 0 -50%;
+  transform-origin: 50% 50%;
+}
+
+/* A popover: grows out of its arrow (TrayHost place() sets the side, the arrow's offset and the origin). */
+.ui-tray[data-mode=pop] {
+  --tray-w: 360px;
+  --rt: var(--r-lg);
+  --rb: var(--r-lg);
+  --pane-x: 20px;
+  --pane-b: 20px;
+  --head: 56px;
+  width: 360px;
+  max-width: none;
+  right: auto;
+  bottom: auto;
+  top: 0;
+  left: 0;
+  margin: 0;
+  overflow: visible;
+  box-shadow: var(--shadow-pop);
+}
+/* The arrow stands outside the edge, so the clipping moves to the stage. */
+.ui-tray[data-mode=pop] .ui-tray-stage { border-radius: 0 0 var(--rb) var(--rb); }
+.ui-tray-arrow { position: absolute; z-index: 2; color: var(--sf); pointer-events: none; }
+.ui-tray[data-side=bottom] .ui-tray-arrow { top: -9px; left: calc(var(--arrow) - 10px); }
+.ui-tray[data-side=top] .ui-tray-arrow { bottom: -9px; left: calc(var(--arrow) - 10px); rotate: 180deg; }
+.ui-tray[data-side=right] .ui-tray-arrow { left: -14px; top: calc(var(--arrow) - 5px); rotate: -90deg; }
+.ui-tray[data-side=left] .ui-tray-arrow { right: -14px; top: calc(var(--arrow) - 5px); rotate: 90deg; }
+
+/* A window like System Settings: a fixed size that shrinks with the app's window, the sections down the left, the
+   page on the right under a titlebar with back and close. */
+.ui-tray[data-mode=window] {
+  --head: 56px;
+  --pane-x: 28px;
+  --pane-b: 28px;
+  --rt: 20px;
+  --rb: 20px;
+  --side: 224px;
+  inset: 0;
+  margin: auto;
+  width: min(760px, calc(100% - 48px));
+  height: min(560px, calc(100% - 48px));
+  max-width: none;
+  transform-origin: 50% 50%;
+}
+.ui-tray.show[data-mode=window] {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  grid-template-rows: var(--head) minmax(0, 1fr);
+}
+.ui-tray[data-mode=window] .ui-tray-head { grid-column: 2; grid-row: 1; padding-left: 12px; }
+.ui-tray[data-mode=window] .ui-tray-stage { grid-column: 2; grid-row: 2; min-height: 0; height: auto !important; }
+/* The page keeps a readable measure in the wide column. */
+.ui-tray[data-mode=window] .ui-tray-pane > div { max-width: 560px; margin-inline: auto; }
+.ui-tray[data-mode=window]:not([data-deep]) .ui-tray-head { padding-left: var(--pane-x); }
+
+.ui-tray-side {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 14px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--sf-2);
+  box-shadow: inset -.5px 0 0 var(--line);
+}
+.ui-tray-sec {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 10px 6px 7px;
+  border-radius: 10px;
+  color: var(--fg);
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  font-weight: 500;
+  text-align: start;
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+.ui-tray-sec span { min-width: 0; overflow-wrap: anywhere; }
+.ui-tray-sec .ui-sq { width: 24px; height: 24px; border-radius: 7px; }
+.ui-tray-sec .ui-sq svg { width: 15px; height: 15px; }
+.ui-tray-sec:hover { background: var(--tile); }
+.ui-tray-sec[aria-current=page] { background: var(--tile-2); font-weight: 600; }
+.ui-tray-sec:focus-visible { outline-offset: -2px; }
+
+/* The window's back button: only there one page down. */
+.ui-tray-back { display: none; }
+.ui-tray[data-mode=window][data-deep] .ui-tray-back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--fg-2);
+  transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.ui-tray[data-mode=window][data-deep] .ui-tray-back:hover { background: var(--tile); color: var(--fg); }
+
+/* Narrow app window: the page alone, the sidebar steps aside. */
+@media (max-width: 640px) {
+  .ui-tray.show[data-mode=window] { grid-template-columns: minmax(0, 1fr); }
+  .ui-tray[data-mode=window] .ui-tray-side { display: none; }
+  .ui-tray[data-mode=window] .ui-tray-head, .ui-tray[data-mode=window] .ui-tray-stage { grid-column: 1; }
+}
+
+/* Mouse: thin scrollbars where a list scrolls, never a drag strip. */
+:root[data-input=mouse] .ui-tray { touch-action: auto; }
+:root[data-input=mouse] .ui-tray-head { touch-action: auto; }
+:root[data-input=mouse] .ui-tray-pane { scrollbar-width: thin; scrollbar-color: var(--tile-3) transparent; }
+:root[data-input=mouse] .ui-tray-pane::-webkit-scrollbar { display: block; width: 10px; }
+:root[data-input=mouse] .ui-tray-pane::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 5px; background: var(--tile-3); background-clip: padding-box; }
+:root[data-input=mouse] .ui-tray-pane::-webkit-scrollbar-track { background: transparent; }
+
+.ui-tray-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--head);
+  padding: 0 12px 0 var(--pane-x);
+  touch-action: none;
+}
+.ui-tray-title {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  font-size: var(--t-title);
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: var(--track-title);
+  white-space: nowrap;
+}
+.ui-tray-title > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ui-tray-close {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--fg-2);
+  transition: transform var(--d-press) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.ui-tray-close::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: var(--tile);
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+.ui-tray-close svg { position: relative; }
+.ui-tray-close:active { transform: scale(.9); }
+:root[data-input=mouse] .ui-tray-close:hover { color: var(--fg); }
+:root[data-input=mouse] .ui-tray-close:hover::before { background: var(--tile-2); }
+
+.ui-tray-stage { position: relative; flex: none; overflow: hidden; }
+.ui-tray-pane {
+  --ft: 0px;
+  --fb: 0px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  padding: 2px var(--pane-x) var(--pane-b);
+  transform-origin: 50% 0;
+  /* Scroll fades: the top 16 px once scrolled, the bottom 24 px while there is more. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+}
+.ui-tray-pane::-webkit-scrollbar { display: none; }
+.ui-tray-pane.flat { padding-top: 0; }
+.ui-tray-pane[data-top] { --ft: 16px; }
+.ui-tray-pane[data-more] { --fb: 24px; }
+/* Inside a pane: the main button at the end gets air above it. */
+.ui-tray-pane > div > .ui-btn[data-block]:last-child, .ui-tray-pane .ui-tray-foot { margin-top: var(--s-5); }
+.ui-tray-pane .ui-tray-foot { display: flex; flex-direction: column; gap: var(--s-2); }
+
+/* A book-pose fold: the tray lives in the right-hand pane, like a sheet in an iPad split view. */
+@media (horizontal-viewport-segments: 2) {
+  .ui-tray[data-mode=sheet] { left: calc(env(viewport-segment-left 1 0) + var(--tray-inset)); max-width: 480px; }
+}

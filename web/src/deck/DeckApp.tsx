@@ -1,6 +1,6 @@
 // The phone page: five tabs over one connection to the PC. It carries no audio and never touches the voice path:
 // every control is a command to the PC, and everything shown is the PC's own state coming back.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useAlerts } from './alerts'
 import { AudioPanel } from './AudioPanel'
 import { ChatPanel } from './ChatPanel'
@@ -9,6 +9,7 @@ import { DeathReplay } from './DeathReplay'
 import { connect, deck, reconnectIfStale, retryNow, type GoneReason, type TimelineItem } from './client'
 import { gameOf } from './game-core'
 import { GamePanel } from './GamePanel'
+import { PlanBoard } from './PlanStrip'
 import { Filled, Glyph, Icon } from './icons'
 import { MorePanel } from './MorePanel'
 import { PlanPanel } from './PlanPanel'
@@ -16,26 +17,33 @@ import { RoomPanel } from './RoomPanel'
 import { SoundsPanel } from './SoundsPanel'
 import { colorOf } from './util'
 import { keepAwake } from './wake'
+import { useRail } from '@/lib/device'
 import { select } from '@/lib/haptics'
+import { layoutStore, useLayout } from '@/lib/layout'
 import { useStore } from '@/lib/store'
 import { plans } from '@/lib/tactics'
 import { t } from '@/lib/i18n'
+import { Btn, Tabs } from '@/ui/kit'
 
-// Five tabs fit a phone with room to tap. Chat and Audio live one step in, under More (their unread count shows on More).
+// Icons only in equal cells, so six fit a 360 px phone; hold the bar to see every name (ui/Tabs peek). Audio lives
+// under More and under the Room tab's Noise button.
 const TABS = [
   { id: 'game', label: t('Game'), icon: 'game' },
   { id: 'plan', label: t('Plan'), icon: 'plan' },
   { id: 'room', label: t('Room'), icon: 'room' },
+  { id: 'chat', label: t('Chat'), icon: 'chat' },
   { id: 'sounds', label: t('Sounds'), icon: 'sounds' },
   { id: 'more', label: t('More'), icon: 'more' },
 ] as const
 /** Solo (no call, no room): the game and More. */
 const SOLO_TABS = TABS.filter((x) => x.id === 'game' || x.id === 'more')
-type Tab = (typeof TABS)[number]['id'] | 'chat' | 'audio'
+type Tab = (typeof TABS)[number]['id'] | 'audio'
 /** Left to right, for the direction of the slide. */
-const ORDER: Tab[] = ['game', 'plan', 'room', 'sounds', 'more', 'chat', 'audio']
+const ORDER: Tab[] = ['game', 'plan', 'room', 'chat', 'sounds', 'more', 'audio']
+/** Where Audio was opened from (Room's Noise button or More): that tab stays lit and Back leads there. */
+let audioFrom: Tab = 'more'
 /** The tab that lights up in the bar. */
-const barTab = (t: Tab): Tab => (t === 'chat' || t === 'audio' ? 'more' : t)
+const barTab = (t: Tab): Tab => (t === 'audio' ? audioFrom : t)
 
 const GONE: Record<GoneReason, { title: string; text: string; retry?: string }> = {
   pc: { title: t('Your PC went away'), text: t('Callout on the PC was closed or lost its connection. Open it again and scan the new code.'), retry: t('Try again') },
@@ -51,16 +59,14 @@ function Gone({ reason }: { reason: GoneReason }) {
   const g = GONE[reason]
   return (
     <div className="gone" role="alert">
-      <div className="gi">
-        <Icon name={reason === 'pc' ? 'wifioff' : 'phone'} size={36} />
+      <div className="gt">
+        <span className="ui-sq" data-size="xl" style={{ '--c': reason === 'pc' ? 'var(--orange)' : reason === 'invalid' || reason === 'expired' ? 'var(--red)' : 'var(--blue)' } as CSSProperties}>
+          <Icon name={reason === 'pc' ? 'wifioff' : 'phone'} size={30} sw={2} />
+        </span>
+        <h1 className="ui-h2">{g.title}</h1>
+        <p className="ui-note">{g.text}</p>
       </div>
-      <h1 className="h2">{g.title}</h1>
-      <p className="note">{g.text}</p>
-      {g.retry && (
-        <button type="button" className="pbtn" onClick={retryNow}>
-          {g.retry}
-        </button>
-      )}
+      {g.retry && <Btn label={g.retry} onClick={retryNow} />}
     </div>
   )
 }
@@ -108,7 +114,7 @@ function Toasts() {
   const c = item.color !== undefined ? colorOf(item.color) : undefined
   return (
     <div className={`toast${shown.out ? ' out' : ''}`} role="status" aria-live="polite">
-      <span className={`td${item.kind === 'error' ? ' bad' : ''}`} style={c ? ({ ['--c' as string]: c } as React.CSSProperties) : undefined} aria-hidden="true">
+      <span className={`td${item.kind === 'error' ? ' bad' : ''}`} style={c ? ({ '--c': c } as CSSProperties) : undefined} aria-hidden="true">
         {item.kind === 'error' ? <Filled name="warn" size={16} /> : item.kind === 'mute' ? <Filled name={/ un(muted|deafened)$/.test(item.text) ? 'mic' : 'micoff'} size={16} /> : item.kind === 'chat' ? <Filled name="chat" size={16} /> : item.kind === 'sound' ? <Filled name="sounds" size={16} /> : item.color !== undefined ? <Glyph index={item.color} size={16} /> : <Filled name={item.kind === 'connection' ? 'plug' : 'info'} size={16} />}
       </span>
       <span>{item.text}</span>
@@ -117,15 +123,73 @@ function Toasts() {
 }
 
 /** The way back from Chat or Audio to the More list. */
-function SubHead({ title, onBack }: { title: string; onBack: () => void }) {
+function SubHead({ title, back, onBack }: { title: string; back: string; onBack: () => void }) {
   return (
     <header className="subhead">
-      <button type="button" className="back" onClick={onBack} aria-label={t('Back to More')}>
-        <Icon name="chevl" size={22} sw={2.2} />
-        {t('More')}
+      <button type="button" className="back" onClick={onBack} aria-label={t('Back to {place}', { place: back })}>
+        <Icon name="chevl" size={24} sw={2.2} />
+        {back}
       </button>
-      <h1 className="h2">{title}</h1>
+      <h1>{title}</h1>
     </header>
+  )
+}
+
+/** Where the tabs are: floating at the bottom of a phone, a vertical bar beside the content on a phone on its side and on
+ *  bigger screens, or in the iPhone Duo's control rail when the page owns it and they fit under the status glyphs. */
+type Nav = 'bar' | 'side' | 'rail'
+function useNav(): Nav {
+  const layout = useLayout()
+  const rail = useRail()
+  const tall = useStore(layoutStore, (s) => s.height >= 460)
+  return rail && tall ? 'rail' : layout === 'compact' ? 'bar' : 'side'
+}
+
+const NAV_CLASS: Record<Nav, string> = { bar: 'tabbar ui-tabbar', side: 'tabbar dk-side', rail: 'tabbar ui-rail' }
+
+function TabBar({ nav, tab, solo, unread, onPick }: { nav: Nav; tab: Tab; solo: boolean; unread: number; onPick: (tab: Tab) => void }) {
+  const host = useRef<HTMLElement>(null)
+  const rail = useRail()
+  const tabs = solo ? SOLO_TABS : TABS
+  // Each tab names the panel it opens.
+  useLayoutEffect(() => {
+    for (const x of tabs) host.current?.querySelector(`#tab-${x.id}`)?.setAttribute('aria-controls', `panel-${x.id}`)
+  }, [tabs])
+  return (
+    <nav
+      ref={host}
+      className={NAV_CLASS[nav]}
+      // Tabs ignores a tap on the tab that is already lit; from Audio, the lit tab leads back to where it was opened.
+      onClickCapture={(e) => {
+        if (barTab(tab) !== tab && (e.target as Element).closest(`#tab-${barTab(tab)}`)) {
+          select()
+          onPick(barTab(tab))
+        }
+      }}
+    >
+      <Tabs
+        variant="bar"
+        peek
+        cell={nav === 'rail' ? 52 : nav === 'side' ? 54 : 60}
+        block={nav === 'bar' && !solo}
+        orient={nav === 'bar' ? 'h' : 'v'}
+        growTo={nav === 'rail' && rail === 'right' ? 'left' : 'right'}
+        label={t('Deck')}
+        idBase="tab"
+        value={barTab(tab)}
+        onChange={onPick}
+        items={tabs.map((x) => {
+          const n = x.id === 'chat' ? unread : 0
+          return {
+            id: x.id as Tab,
+            label: x.label,
+            aria: n > 0 ? `${x.label} ${n > 9 ? '9+' : n}` : x.label,
+            badge: n > 0 ? Math.min(n, 9) : undefined,
+            icon: <Filled name={x.icon} size={24} />,
+          }
+        })}
+      />
+    </nav>
   )
 }
 
@@ -142,15 +206,16 @@ export function DeckApp() {
   const pcLost = useStore(deck, (s) => s.pcLost)
   const unread = useStore(deck, (s) => s.unread)
   const solo = useStore(deck, (s) => !!s.state?.solo)
-  const tabs = solo ? SOLO_TABS : TABS
+  // Your colour in the room is the page's accent (switches, focus, the send button).
+  const mine = useStore(deck, (s) => s.state?.channels.flatMap((c) => c.people).find((p) => p.me)?.color)
   const [tab, setTab] = useState<Tab>('room')
-  const cls = (id: Tab) => `panel${id === 'game' || id === 'plan' ? ' wide' : ''}${tab === id ? ' enter' : leaving === id ? ' leave' : ''}`
   const opened = useRef(false)
-  // The tab that is sliding out and the way the content moves (+1: the new tab is to the right).
-  const [leaving, setLeaving] = useState<Tab | null>(null)
+  // The tabs still sliding out, and the way the content moves (+1: the new tab is to the right).
+  const [leaving, setLeaving] = useState<Tab[]>([])
   const [dir, setDir] = useState(0)
   const leaveTimer = useRef(0)
   const kb = useViewport()
+  const nav = useNav()
 
   useEffect(() => {
     connect()
@@ -167,24 +232,33 @@ export function DeckApp() {
   }, [])
   useEffect(() => keepAwake(!gone), [gone])
 
-  const pick = (next: Tab) => {
+  const pick = (next: Tab, quiet = false) => {
     if (next === tab) return
-    select()
+    // The tab bar has its own tick.
+    if (!quiet) select()
     setDir(Math.sign(ORDER.indexOf(next) - ORDER.indexOf(tab)))
-    setLeaving(tab)
+    setLeaving((l) => [...l.filter((x) => x !== next && x !== tab), tab])
     window.clearTimeout(leaveTimer.current)
-    leaveTimer.current = window.setTimeout(() => setLeaving(null), 200)
+    leaveTimer.current = window.setTimeout(() => setLeaving([]), 240)
     setTab(next)
   }
 
-  // Somebody pressed "Show to team" in the playbook: look at it.
+  // Somebody pressed "Show to team": on the Game tab the board comes over it (and leaves by itself when the round
+  // starts); anywhere else the Plan tab opens.
   const shownAt = useStore(plans, (s) => s.shown?.at ?? 0)
   const seenShown = useRef(shownAt)
+  const [board, setBoard] = useState(false)
+  const closeBoard = useCallback(() => setBoard(false), [])
   useEffect(() => {
     if (shownAt === seenShown.current) return
     seenShown.current = shownAt
-    pick('plan')
+    if (tab === 'game') setBoard(true)
+    else pick('plan')
   })
+  const openAudio = (from: Tab) => {
+    audioFrom = from
+    pick('audio')
+  }
 
   // The first time fresh game data arrives, show it. After that the tab is the person's to choose.
   useEffect(() => {
@@ -198,48 +272,48 @@ export function DeckApp() {
     if (solo && tab !== 'game' && tab !== 'more') pick('game')
   })
 
-  const idx = tabs.findIndex((x) => x.id === barTab(tab))
   const banner = gone ? null : pcLost ? t('Waiting for your PC…') : link === 'reconnecting' ? t('Reconnecting…') : pcDown ? t('Your PC lost the connection') : null
 
+  // The words stay while the pill fades away.
+  const said = useRef('')
+  if (banner) said.current = banner
+
   return (
-    <div id="deck" className={kb ? 'kb' : undefined} style={{ ['--dx' as string]: `${dir * 28}px` }}>
+    <div id="deck" className={kb ? 'kb' : undefined} data-nav={nav} style={{ '--dir': dir, ...(mine !== undefined && { '--accent': colorOf(mine) }) } as CSSProperties}>
       <div className={`banner${banner ? ' show' : ''}`} role="status" aria-live="polite">
-        <Icon name="wifioff" size={16} />
-        {banner}
+        <Icon name="wifioff" size={18} sw={2} />
+        <span>{banner ?? said.current}</span>
       </div>
 
       {link === 'connecting' && !hasState && !gone && <div className="loading">{t('Connecting to your PC…')}</div>}
 
       {([
-        ['game', t('Game'), <GamePanel active={tab === 'game' || leaving === 'game'} />],
+        ['game', t('Game'), <GamePanel active={tab === 'game' || leaving.includes('game')} onPlan={() => pick('plan')} onBoard={() => setBoard(true)} />],
         ['plan', t('Plan'), <PlanPanel />],
-        ['room', t('Room'), <RoomPanel />],
+        ['room', t('Room'), <RoomPanel onAudio={() => openAudio('room')} />],
         ['sounds', t('Sounds'), <SoundsPanel />],
-        ['more', t('More'), <MorePanel unread={unread} solo={solo} onOpen={(x) => pick(x)} />],
-        ['chat', t('Chat'), <><SubHead title={t('Chat')} onBack={() => pick('more')} /><ChatPanel active={tab === 'chat'} /></>],
-        ['audio', t('Audio'), <><SubHead title={t('Audio')} onBack={() => pick('more')} /><AudioPanel /></>],
+        ['more', t('More'), <MorePanel solo={solo} onOpen={() => openAudio('more')} />],
+        ['chat', t('Chat'), <ChatPanel active={tab === 'chat'} />],
+        ['audio', t('Audio'), <><SubHead title={t('Audio')} back={audioFrom === 'room' ? t('Room') : t('More')} onBack={() => pick(audioFrom)} /><AudioPanel /></>],
       ] as Array<[Tab, string, React.ReactNode]>).map(([id, label, body]) => (
-        <section key={id} id={`panel-${id}`} className={cls(id)} hidden={tab !== id && leaving !== id} inert={tab !== id || undefined} aria-label={label}>
+        <section
+          key={id}
+          id={`panel-${id}`}
+          className={`panel${tab === id ? ' on' : ''}`}
+          style={{ '--o': Math.sign(ORDER.indexOf(id) - ORDER.indexOf(tab)) } as CSSProperties}
+          hidden={tab !== id && !leaving.includes(id)}
+          inert={tab !== id || undefined}
+          aria-label={label}
+        >
           {body}
         </section>
       ))}
 
-      <nav className="tabbar" role="tablist" aria-label="Deck" style={{ ['--i' as string]: idx, ['--n' as string]: tabs.length } as React.CSSProperties}>
-        <span className="pillbg" aria-hidden="true" />
-        {tabs.map((x) => {
-          const count = x.id === 'more' && !solo ? unread : 0
-          return (
-            <button key={x.id} type="button" role="tab" id={`tab-${x.id}`} className="tab" aria-selected={barTab(tab) === x.id} aria-controls={`panel-${x.id}`} onClick={() => pick(x.id === 'more' && (tab === 'chat' || tab === 'audio') ? 'more' : x.id)}>
-              <Filled name={x.icon} size={24} />
-              {x.label}
-              {count > 0 && <span className="cnt">{count > 9 ? '9+' : count}</span>}
-            </button>
-          )
-        })}
-      </nav>
+      <TabBar nav={nav} tab={tab} solo={solo} unread={unread} onPick={(x) => pick(x, true)} />
 
       {hasState && !gone && <EdgePulse />}
       {hasState && !gone && <Toasts />}
+      {hasState && !gone && board && tab === 'game' && <PlanBoard onClose={closeBoard} />}
       {hasState && !gone && <DeathReplay />}
       {gone && <Gone reason={gone} />}
     </div>

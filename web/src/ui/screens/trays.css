@@ -1,0 +1,145 @@
+/* Tray steps for rooms and people (components/tray/steps.tsx, QrDots) and the pieces the account steps share with them.
+   Prefix tr-. The tray (ui/tray.css) already gives a pane its padding; these only lay the content out. */
+
+/* ======================================================================================== person */
+.tr-person { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 4px 0 20px; min-width: 0; }
+.tr-person .nm {
+  margin-top: 14px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  letter-spacing: var(--track-title);
+}
+.tr-person .sub { margin-top: 2px; max-width: 100%; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); font-variant-numeric: tabular-nums; text-wrap: balance; }
+.tr-gap { margin-top: var(--s-4); }
+.tr-gap:empty { display: none; }
+.tr-warn { margin-top: var(--s-2); padding: 0 4px; color: var(--caution); }
+
+/* Connection details: each number is a colourful tile. */
+.tr-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.tr-stat {
+  --c: var(--blue);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--c);
+  color: var(--on-color);
+}
+.tr-stat:nth-child(9n + 2) { --c: var(--teal); }
+.tr-stat:nth-child(9n + 3) { --c: var(--indigo); }
+.tr-stat:nth-child(9n + 4) { --c: var(--green); }
+.tr-stat:nth-child(9n + 5) { --c: var(--violet); }
+.tr-stat:nth-child(9n + 6) { --c: var(--orange); }
+.tr-stat:nth-child(9n + 7) { --c: var(--red); }
+.tr-stat:nth-child(9n + 8) { --c: var(--pink); }
+.tr-stat:nth-child(9n + 9) { --c: var(--gold); }
+.tr-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.tr-stat span { color: var(--on-color-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 500; }
+.tr-stat b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-lg); line-height: var(--lh-lg); font-weight: 700; letter-spacing: var(--track-md); font-variant-numeric: tabular-nums; }
+
+/* ======================================================================================== QR, link */
+/* The code is always dark on white, whatever the theme: a phone camera reads it that way. */
+.tr-qr {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+  aspect-ratio: 1;
+  border-radius: var(--r-lg);
+  background: #fff;
+  box-shadow: var(--edge);
+  cursor: default;
+  transition: transform var(--d-press) var(--ease-out);
+}
+button.tr-qr:active { transform: scale(.985); }
+.tr-qr svg { display: block; width: 100%; height: 100%; }
+.tr-qr[data-wait] { display: grid; place-items: center; }
+.tr-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; margin: var(--s-4) 0 var(--s-1); color: var(--fg); font-size: var(--t-md); font-weight: 500; font-variant-numeric: tabular-nums; }
+.tr-link span { min-width: 0; overflow-wrap: anywhere; text-align: center; }
+.tr-link svg { flex: none; color: var(--fg-2); }
+.tr-center { text-align: center; }
+.tr-link + .ui-btn { margin-top: var(--s-4); }
+.tr-body > .ui-btn + .ui-btn { margin-top: var(--s-2); }
+
+/* ======================================================================================== forms */
+.tr-form { display: flex; flex-direction: column; gap: var(--s-2); }
+.tr-form > .ui-note { padding: 0 4px; }
+.tr-form > .ui-btn { margin-top: var(--s-3); }
+.tr-prev { display: flex; justify-content: center; margin-bottom: var(--s-2); }
+.tr-prev .rcard { cursor: default; }
+
+/* Glyphs and colours: big swatches. The chosen one gets a ring and a tick that spring in. */
+.tr-pick { display: grid; gap: var(--s-2); margin-top: var(--s-2); }
+.tr-pick[data-kind=glyph] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tr-pick[data-kind=color] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tr-pick + .tr-pick { margin-top: var(--s-3); }
+.tr-gp, .tr-cp {
+  --c: var(--graphite);
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 52px;
+  border-radius: var(--r-md);
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.tr-gp { background: var(--tile); color: var(--fg-2); }
+.tr-cp { background: var(--c); color: var(--on-color); }
+.tr-cp[data-c=graphite] { box-shadow: var(--edge); }
+.tr-gp:active, .tr-cp:active { transform: scale(.94); }
+:root[data-input=mouse] .tr-gp:hover { background: var(--tile-2); color: var(--fg); }
+.tr-gp[aria-checked=true] { background: var(--c); color: var(--on-color); }
+.tr-gp svg, .tr-cp svg { position: relative; }
+/* The ring: a hairline gap, then a line in the text colour. */
+.tr-gp::after, .tr-cp::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: calc(var(--r-md) + 4px);
+  border: 2px solid var(--fg);
+  opacity: 0;
+  transform: scale(.92);
+  transition: opacity var(--d-fast) var(--ease-out), transform var(--spring-pop-d) var(--spring-pop);
+  pointer-events: none;
+}
+.tr-gp[aria-checked=true]::after, .tr-cp[aria-checked=true]::after { opacity: 1; transform: none; }
+.tr-cp .tk { display: grid; place-items: center; opacity: 0; transform: scale(.4); transition: opacity var(--d-fast) var(--ease-out), transform var(--spring-pop-d) var(--spring-pop); }
+.tr-cp[aria-checked=true] .tk { opacity: 1; transform: none; }
+
+/* ======================================================================================== remove a room */
+.tr-calm { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) 0; }
+.tr-calm p { max-width: 32ch; }
+
+/* ======================================================================================== channels */
+.tr-ch .ui-row:disabled { opacity: .4; }
+.tr-ch .ui-row > .ui-sq { --c: var(--teal); }
+
+/* ======================================================================================== home screen */
+.tr-hs { display: flex; flex-direction: column; gap: var(--s-2); }
+.tr-hs-step { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg); background: var(--tile); }
+.tr-hs-top { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.tr-hs-n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: var(--t-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tr-hs-t { flex: 1; min-width: 0; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; text-wrap: balance; }
+/* What the iPhone shows, drawn inside the step: the menu row. */
+.tr-hs-menu { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); height: 52px; padding: 0 16px; border-radius: var(--r-md); background: var(--sf); color: var(--fg); font-size: var(--t-body); font-weight: 500; box-shadow: var(--edge); }
+.tr-hs-menu svg { flex: none; }
+.tr-hs-menu span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-hs .ui-note { padding: var(--s-1) 4px 0; }
+
+/* ======================================================================================== narrow */
+@media (max-width: 374px) { .tr-gp, .tr-cp { height: 46px; } }
+/* Narrow trays (a small phone, the closed Duo beside its rail): tighter gaps keep every swatch a full target. */
+@media (max-width: 400px) {
+  .tr-pick[data-kind=glyph], .tr-pick[data-kind=color] { gap: 4px; }
+  .tr-cp::before { content: ""; position: absolute; inset: -2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-gp::after, .tr-cp::after, .tr-cp .tk { transform: none; transition-property: opacity; }
+  .tr-gp:active, .tr-cp:active, button.tr-qr:active { transform: none; }
+}

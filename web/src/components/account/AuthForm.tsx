@@ -5,7 +5,10 @@ import { Btn, ToggleRow } from '@/components/tray/ui'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { ApiError, passwordLogin, passwordSignUp, useAccount } from '@/lib/account'
 import { success, warn } from '@/lib/haptics'
+import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { Info, Note } from '@/ui/kit'
+import '@/ui/screens/account.css'
 
 export type AuthMode = 'in' | 'up'
 
@@ -21,27 +24,27 @@ export function authProblem(e: unknown): Problem {
   const code = e instanceof ApiError ? e.code : ''
   switch (code) {
     case 'bad_username':
-      return { field: 'username', text: 'Use 3 to 20 letters, numbers or underscores.' }
+      return { field: 'username', text: t('Use 3 to 20 letters, numbers or underscores.') }
     case 'weak_password':
-      return { field: 'password', text: 'Use at least 8 characters.' }
+      return { field: 'password', text: t('Use at least 8 characters.') }
     case 'username_taken':
-      return { field: 'username', text: 'That name is taken. Try another one.' }
+      return { field: 'username', text: t('That name is taken. Try another one.') }
     case 'wrong_login':
-      return { field: 'password', text: 'The username or password is wrong.' }
+      return { field: 'password', text: t('The username or password is wrong.') }
     case 'slow_down':
-      return { field: 'form', text: 'Too many tries. Wait a minute and try again.' }
+      return { field: 'form', text: t('Too many tries. Wait a minute and try again.') }
   }
-  if (e instanceof ApiError) return { field: 'form', text: 'That did not work. Try again.' }
-  return { field: 'form', text: 'Could not reach the server. Check your connection and try again.' }
+  if (e instanceof ApiError) return { field: 'form', text: t('That did not work. Try again.') }
+  return { field: 'form', text: t('Could not reach the server. Check your connection and try again.') }
 }
 
 /** What can be said before the request is sent. Null: fine. */
 export function checkFields(mode: AuthMode, username: string, password: string): Problem | null {
-  if (!username) return { field: 'username', text: 'Type your username.' }
-  if (mode === 'up' && !USERNAME_RE.test(username)) return { field: 'username', text: 'Use 3 to 20 letters, numbers or underscores.' }
-  if (!password) return { field: 'password', text: 'Type your password.' }
-  if (mode === 'up' && password.length < 8) return { field: 'password', text: 'Use at least 8 characters.' }
-  if (password.length > 128) return { field: 'password', text: 'Use at most 128 characters.' }
+  if (!username) return { field: 'username', text: t('Type your username.') }
+  if (mode === 'up' && !USERNAME_RE.test(username)) return { field: 'username', text: t('Use 3 to 20 letters, numbers or underscores.') }
+  if (!password) return { field: 'password', text: t('Type your password.') }
+  if (mode === 'up' && password.length < 8) return { field: 'password', text: t('Use at least 8 characters.') }
+  if (password.length > 128) return { field: 'password', text: t('Use at most 128 characters.') }
   return null
 }
 
@@ -66,9 +69,9 @@ export function AuthField({ label, name, value, onChange, autoComplete, error, h
   const [shown, setShown] = useState(false)
   const text = error ?? hint
   return (
-    <div className="afield">
+    <div className="afield" data-pw={password || undefined}>
       <label htmlFor={id}>{label}</label>
-      <div className="field" data-invalid={error ? true : undefined}>
+      <div className="ui-field" data-invalid={error ? true : undefined}>
         <input
           id={id}
           name={name}
@@ -86,8 +89,8 @@ export function AuthField({ label, name, value, onChange, autoComplete, error, h
           aria-describedby={text ? note : undefined}
         />
         {password && (
-          <button type="button" className="eye" aria-pressed={shown} aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown((v) => !v)}>
-            {shown ? 'Hide' : 'Show'}
+          <button type="button" className="ac-eye" aria-pressed={shown} aria-label={shown ? t('Hide password') : t('Show password')} onClick={() => setShown((v) => !v)}>
+            {shown ? t('Hide') : t('Show')}
           </button>
         )}
       </div>
@@ -159,18 +162,18 @@ export function AuthForm({ mode, onMode, next, onDone, onPhone, alwaysKeep }: Pr
       {!up && mouse && onPhone && (
         <>
           <QrSignIn />
-          <div className="sep">or use a username</div>
+          <div className="ac-sep">{t('or use a username')}</div>
         </>
       )}
       {others && (
         <>
           <SignInOptions next={next} kind={mouse ? 'pc' : 'phone'} quiet onDone={onDone} />
-          <div className="sep">or use a username</div>
+          <div className="ac-sep">{t('or use a username')}</div>
         </>
       )}
-      <form onSubmit={submit} noValidate aria-label={up ? 'Create account' : 'Sign in'}>
+      <form onSubmit={submit} noValidate aria-label={up ? t('Create account') : t('Sign in')}>
         <AuthField
-          label="Username"
+          label={t('Username')}
           name="username"
           value={username}
           onChange={(v) => setUsername(v.toLowerCase())}
@@ -178,10 +181,10 @@ export function AuthForm({ mode, onMode, next, onDone, onPhone, alwaysKeep }: Pr
           maxLength={up ? 20 : 40}
           enterKeyHint="next"
           error={problem?.field === 'username' ? problem.text : undefined}
-          hint={up ? '3 to 20 letters, numbers or underscores' : undefined}
+          hint={undefined}
         />
         <AuthField
-          label="Password"
+          label={t('Password')}
           name="password"
           value={password}
           onChange={setPassword}
@@ -190,20 +193,25 @@ export function AuthForm({ mode, onMode, next, onDone, onPhone, alwaysKeep }: Pr
           enterKeyHint="go"
           password
           error={problem?.field === 'password' ? problem.text : undefined}
-          hint={up ? 'At least 8 characters' : undefined}
+          hint={undefined}
         />
-        {mouse && !alwaysKeep && <ToggleRow label="Keep me signed in" hint="Leave off at a club" on={keepChoice} onChange={setKeep} />}
+        {mouse && !alwaysKeep && <ToggleRow label={t('Keep me signed in')} hint={t('Leave off at a club')} on={keepChoice} onChange={setKeep} />}
         {problem?.field === 'form' && (
-          <p className="anote bad" role="alert" style={{ margin: '8px 4px 0' }}>
+          <p className="anote bad" role="alert">
             {problem.text}
           </p>
         )}
-        <Btn type="submit" className="go" label={busy ? (up ? 'Creating account' : 'Signing in') : up ? 'Create account' : 'Sign in'} disabled={busy} aria-busy={busy || undefined} />
+        <Btn type="submit" className="ac-submit" label={busy ? (up ? t('Creating account') : t('Signing in')) : up ? t('Create account') : t('Sign in')} disabled={busy} aria-busy={busy || undefined} />
       </form>
-      <div className="stack mt">
-        <Btn tone="quiet" label={up ? 'I have an account' : 'Create an account'} disabled={busy} onClick={() => onMode(up ? 'in' : 'up')} />
+      <div className="ui-stack ac-gap">
+        <Btn tone="quiet" label={up ? t('I have an account') : t('Create an account')} disabled={busy} onClick={() => onMode(up ? 'in' : 'up')} />
       </div>
-      {up && <p className="note" style={{ margin: '14px 4px 0' }}>No email needed. If you forget it, a phone that is signed in can set a new one.</p>}
+      {up && (
+        <div className="st-line ac-nomail">
+          <Note>{t('No email needed.')}</Note>
+          <Info about={t('No email needed.')} text={t('If you forget it, a phone that is signed in can set a new one.')} />
+        </div>
+      )}
     </div>
   )
 }

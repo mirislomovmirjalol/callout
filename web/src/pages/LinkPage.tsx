@@ -1,8 +1,9 @@
+import '@/ui/screens/home.css'
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
 import { Notice, say } from '@/components/account/account-ui'
 import { AuthForm, type AuthMode } from '@/components/account/AuthForm'
-import { Btn } from '@/components/tray/ui'
+import { Btn, Sq } from '@/components/tray/ui'
 import { api, loadAccount, refreshFriends, refreshSquads, useAccount } from '@/lib/account'
 import { colorVar, GLYPHS, OBJECT_COLORS, type GlyphName, type ObjectColor } from '@/lib/identity'
 import { enterSpace } from '@/lib/enter'
@@ -30,20 +31,26 @@ export default function LinkPage({ kind, code }: { kind: 'q' | 's' | 'f'; code: 
   else body = <FriendInvite code={code} />
 
   return (
-    <main className="view pg-link" aria-label="Callout">
-      <div className="col">
-        <div className="lcard">{body}</div>
-        <p className="foot-links" style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
-          <a
-            href="/"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate('/')
-            }}
-          >
-            Home
-          </a>
-        </p>
+    <main className="view hm-page hm-link pg-link" aria-label="Callout">
+      <div className="hm-wrap hm-narrow">
+        <div className="hm-top ui-topbar ui-drag" />
+        <div className="hm-body">
+          <div className="hm-lcard lcard hm-r" style={{ '--i': 0 } as CSSProperties}>
+            {body}
+          </div>
+          <p className="hm-link-foot">
+            <a
+              href="/"
+              className="ui-link"
+              onClick={(e) => {
+                e.preventDefault()
+                navigate('/')
+              }}
+            >
+              Home
+            </a>
+          </p>
+        </div>
       </div>
     </main>
   )
@@ -51,12 +58,12 @@ export default function LinkPage({ kind, code }: { kind: 'q' | 's' | 'f'; code: 
 
 function Done({ title, text, icon = 'check', action }: { title: string; text: string; icon?: 'check' | 'x'; action?: { label: string; go: () => void } }) {
   return (
-    <div className="sc">
-      <div className="done" style={icon === 'x' ? ({ background: 'var(--tile-p)', color: 'var(--text)' } as CSSProperties) : undefined}>
+    <div className="hm-lstack sc" data-center>
+      <div className="hm-done done" data-tone={icon === 'x' ? 'no' : undefined}>
         <Icon name={icon} size={32} stroke={2.25} />
       </div>
-      <h1>{title}</h1>
-      <p className="lead">{text}</p>
+      <h1 className="hm-lh">{title}</h1>
+      <p className="hm-lead">{text}</p>
       <Btn label={action?.label ?? 'Home'} onClick={action?.go ?? (() => navigate('/'))} />
     </div>
   )
@@ -78,12 +85,12 @@ function SignedOut({ kind, here }: { kind: 'q' | 's' | 'f'; here: string }) {
       .catch(() => setInfo(null))
   }, [kind, here])
   return (
-    <div>
-      <h1>{mode === 'up' ? 'Create an account' : WHY[kind].h}</h1>
-      <p className="lead">{mode === 'up' ? 'It takes a username and a password, then the next step opens.' : WHY[kind].t}</p>
+    <div className="hm-lstack">
+      <h1 className="hm-lh">{mode === 'up' ? 'Create an account' : WHY[kind].h}</h1>
+      <p className="hm-lead">{mode === 'up' ? 'It takes a username and a password, then the next step opens.' : WHY[kind].t}</p>
       {info && (
-        <div className="who">
-          <Icon name="monitor" />
+        <div className="hm-pc who">
+          <Sq icon="monitor" color="var(--blue)" size="lg" />
           <div className="tx">
             <b>{info.label}</b>
             <small>{info.city || 'Wants to sign in'}</small>
@@ -163,10 +170,10 @@ function Approve({ code }: { code: string }) {
   }
   const secs = Math.max(0, Math.round((info.expiresAt - now) / 1000))
   return (
-    <div>
-      <h1>Sign in on this computer?</h1>
-      <div className="who">
-        <Icon name="monitor" />
+    <div className="hm-lstack">
+      <h1 className="hm-lh">Sign in on this computer?</h1>
+      <div className="hm-pc who">
+        <Sq icon="monitor" color="var(--blue)" size="lg" />
         <div className="tx">
           <b>{info.label}</b>
           <small>
@@ -219,19 +226,17 @@ function SquadInvite({ code }: { code: string }) {
     }
   }
   return (
-    <div>
-      <h1>Join {p.name}</h1>
-      <p className="lead">
+    <div className="hm-lstack">
+      <h1 className="hm-lh">Join {p.name}</h1>
+      <p className="hm-lead">
         {p.members} {p.members === 1 ? 'member' : 'members'}. A squad is a room that stays, with its channels and chat.
       </p>
-      <div className="rcard" data-col={color} style={{ '--c': colorVar(color) } as CSSProperties}>
-        <span className="l-home">
-          <span className="g">
-            <Glyph name={glyph} size={24} />
-          </span>
-          <span className="nm">{p.name}</span>
-          <span className="st">{p.locked ? 'Locked by the host' : `${p.members} inside`}</span>
+      <div className="hm-squad" data-col={color} style={{ '--c': colorVar(color) } as CSSProperties}>
+        <span className="hm-squad-g">
+          <Glyph name={glyph} size={24} />
         </span>
+        <span className="hm-squad-nm">{p.name}</span>
+        <span className="hm-squad-st">{p.locked ? 'Locked by the host' : `${p.members} inside`}</span>
       </div>
       {bad && <Notice kind="bad" text={bad} />}
       <Btn label={p.locked ? 'Locked' : 'Join squad'} disabled={p.locked || busy} onClick={() => void join()} />
@@ -267,9 +272,9 @@ function FriendInvite({ code }: { code: string }) {
   if (who.self) return <Done title="That is your own link" text="Send it to a friend. They open it and tap Add." />
   if (state !== 'ask') return <Done title={state === 'friends' ? `You and ${who.name} are friends` : 'Request sent'} text={state === 'friends' ? 'You see each other when you are online.' : `${who.name} sees it the next time they open Callout.`} />
   return (
-    <div>
-      <h1>Add {who.name}?</h1>
-      <p className="lead">Friends see when you are online and in which squad, so they can join you in one tap.</p>
+    <div className="hm-lstack">
+      <h1 className="hm-lh">Add {who.name}?</h1>
+      <p className="hm-lead">Friends see when you are online and in which squad, so they can join you in one tap.</p>
       {bad && <Notice kind="bad" text={bad} />}
       <Btn label="Add friend" onClick={() => void add()} />
     </div>

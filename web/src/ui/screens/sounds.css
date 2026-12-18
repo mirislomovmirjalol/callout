@@ -1,0 +1,68 @@
+/* Sounds (components/Sounds.tsx), Your voice (VoiceFx.tsx) and Replay (Replay.tsx): in the tray and in the side panel.
+   Prefix rm-. Tiles on the surface, colour only in the small squares. */
+
+.rm-sounds { display: flex; flex-direction: column; gap: 16px; }
+.rm-pads { display: flex; flex-direction: column; gap: 10px; }
+.rm-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 560px) { :root:not([data-layout=wide]) .rm-tiles { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } }
+.rm-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 56px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--tile);
+  color: var(--fg);
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  font-weight: 500;
+  letter-spacing: var(--track-md);
+  text-align: left;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+.rm-tile > span:last-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-tile:active { transform: scale(.97); background: var(--tile-2); }
+:root[data-input=mouse] .rm-tile:hover { background: var(--tile-2); }
+.rm-ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.2); }
+
+/* Replay: the first and the widest. While it plays, a line runs once around its square. */
+.rm-tile[data-replay] { grid-column: 1 / -1; }
+.rm-replay-sq { position: relative; flex: none; display: grid; }
+.rm-tile[aria-disabled=true] { color: var(--fg-2); }
+.rm-tile[aria-disabled=true] .ui-sq { background: var(--tile-3); color: var(--fg-2); box-shadow: none; }
+:root.light .rm-tile[aria-disabled=true] .ui-sq { background: var(--tile-2); }
+.rm-ring { position: absolute; inset: -4px; width: 38px; height: 38px; max-width: none; pointer-events: none; }
+.rm-ring rect { fill: none; stroke: var(--fg); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: rm-ring var(--dur, 8s) linear forwards; }
+@keyframes rm-ring { to { stroke-dashoffset: 0; } }
+
+/* Your voice: one row that scrolls sideways, fading where there is more. */
+.rm-vfx-wrap { display: flex; flex-direction: column; gap: 10px; }
+.rm-vfx {
+  display: flex;
+  gap: 4px;
+  margin: 0 -4px;
+  padding: 3px 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+.rm-vfx::-webkit-scrollbar { display: none; }
+.rm-vfx[data-fade~=l] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px); mask-image: linear-gradient(90deg, transparent, #000 24px); }
+.rm-vfx[data-fade~=r] { -webkit-mask-image: linear-gradient(270deg, transparent, #000 24px); mask-image: linear-gradient(270deg, transparent, #000 24px); }
+.rm-vfx[data-fade~=l][data-fade~=r] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.rm-voice { flex: 1 0 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 0; scroll-snap-align: center; color: var(--fg); text-align: center; border-radius: var(--r-md); }
+.rm-voice-dot { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--tile); transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
+.rm-voice:active:not(:disabled) .rm-voice-dot { transform: scale(.94); }
+:root[data-input=mouse] .rm-voice:not(:disabled):not([aria-checked=true]):hover .rm-voice-dot { background: var(--tile-2); }
+.rm-voice[aria-checked=true] .rm-voice-dot { background: var(--primary); color: var(--on-primary); }
+.rm-voice:disabled { color: var(--fg-3); }
+.rm-voice-name { font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 500; }
+.rm-voice[aria-checked=true] .rm-voice-name { font-weight: 600; }
+.rm-voice-add { min-height: 16px; margin-top: -5px; color: var(--fg-2); font-size: var(--t-xs); line-height: var(--lh-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }

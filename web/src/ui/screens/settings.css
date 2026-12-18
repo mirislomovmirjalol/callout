@@ -1,0 +1,208 @@
+/* Settings: the pages that open as steps inside the tray (prefix st-). Rows, switches, sliders and buttons come from
+   the kit; this file only lays them out and styles what the kit has no part for (places, meters, the mic check,
+   positions, the voice lab, shortcuts). Content padding is the tray's: no outer margins here. */
+
+/* ======================================================================================== page and groups */
+.st-page { display: flex; flex-direction: column; gap: var(--s-4); }
+.st-page[data-gap=lg] { gap: var(--s-6); }
+.st-page > .ui-note, .st-body > .ui-note { padding: 0 4px; }
+.st-intro { padding: 0 4px; }
+.st-sec { display: flex; flex-direction: column; gap: var(--s-2); }
+/* A small label with its (i) right beside it. */
+.st-lab { display: flex; align-items: center; gap: 2px; min-height: 28px; padding: 0 4px; }
+.st-lab > .ui-label { margin: 0; }
+.st-lab > .ui-info, .st-lab > button { margin-block: -8px; }
+.st-cap > .st-lab { padding: 0; }
+.st-body { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-2); }
+.st-body > .ui-label { margin-top: var(--s-2); }
+.st-row2 { display: flex; gap: var(--s-2); }
+.st-row2 > * { flex: 1; min-width: 0; }
+
+/* A box: one rounded tile holding several lines, hairlines between. */
+.st-box { display: flex; flex-direction: column; margin: 0; border-radius: var(--r-md); background: var(--tile); overflow: hidden; }
+.st-box > * + * { border-top: .5px solid var(--line); }
+.st-box > .ui-row { border-radius: 0; background: transparent; }
+.st-box > button.ui-row:active:not(:disabled) { transform: none; background: var(--tile-2); }
+:root[data-input=mouse] .st-box > button.ui-row:hover:not(:disabled) { background: var(--tile-2); }
+.st-box > .ui-row .tx > b, .st-box > .ui-row .tx > span:first-child { font-weight: 500; font-size: var(--t-body); }
+.st-pad { padding: 14px 16px; display: flex; flex-direction: column; gap: var(--s-3); }
+.st-pad > .ui-note { margin: 0; }
+
+/* Key and value lines (the delay budget). */
+.st-kv { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); padding: 14px 16px; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
+.st-kv > span:last-child { color: var(--fg-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.st-kv[data-strong] > span:last-child { color: var(--fg); font-weight: 600; }
+
+.st-note { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); letter-spacing: var(--track-sm); text-wrap: pretty; padding: 0 4px; margin: 0; }
+.st-note[data-tone=warn] { color: var(--caution); }
+.st-note[data-tone=bad] { color: var(--danger); }
+.st-note b { font-weight: 500; color: var(--fg); white-space: nowrap; }
+
+/* A setting with a segment under its name (appearance, language). */
+.st-pick { display: flex; flex-direction: column; gap: var(--s-3); padding: 12px 16px 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
+.st-pick-h { display: flex; align-items: center; gap: 12px; min-height: 30px; }
+.st-pick .ui-tabs { --track: var(--tile-2); }
+
+/* ======================================================================================== level meters */
+.st-meter { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); }
+.st-meter > svg { flex: none; color: var(--fg-2); }
+.st-meter .lm, .st-lm .lm { flex: 1; position: relative; height: 14px; border-radius: var(--r-full); background: var(--tile-3); }
+.st-meter .lm > .clip, .st-lm .lm > .clip { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-full); }
+.st-meter .lm i, .st-lm .lm i { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: var(--r-full); background: var(--lm-c, var(--good)); transition: transform 100ms linear, background-color var(--d-base) var(--ease-out); }
+.st-meter .lm .tick, .st-lm .lm .tick { position: absolute; top: -5px; width: 3px; height: 24px; margin-left: -1.5px; border-radius: 2px; background: var(--fg); box-shadow: 0 0 0 2px var(--tile); }
+.st-meter .db { flex: none; min-width: 56px; text-align: right; color: var(--fg-2); font-size: var(--t-md); font-variant-numeric: tabular-nums; }
+.st-card { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; border-radius: var(--r-md); background: var(--tile); }
+.st-card .ui-slider { margin-top: -2px; }
+.st-card .lm { position: relative; height: 14px; border-radius: var(--r-full); background: var(--tile-3); }
+.st-card .lm > .clip { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-full); }
+.st-card .lm i { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: var(--r-full); background: var(--lm-c, var(--good)); transition: transform 100ms linear, background-color var(--d-base) var(--ease-out); }
+.st-card .lm .tick { position: absolute; top: -5px; width: 3px; height: 24px; margin-left: -1.5px; border-radius: 2px; background: var(--fg); box-shadow: 0 0 0 2px var(--tile); }
+.st-card .ui-slider { --c: var(--accent); background: var(--tile-3); }
+.st-meter[data-tone=caution], .st-card[data-tone=caution] { --lm-c: var(--caution); }
+.st-meter[data-tone=danger], .st-card[data-tone=danger] { --lm-c: var(--danger); }
+.st-cap { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 28px; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); }
+.st-cap > .ui-label { margin: 0; }
+.st-state { flex: none; color: var(--fg-3); font-size: var(--t-md); font-weight: 600; letter-spacing: var(--track-md); transition: color var(--d-fast) var(--ease-out); }
+.st-state[data-open] { color: var(--good); }
+
+/* A small label with its (i) beside it. */
+.st-lab { display: flex; align-items: center; gap: 2px; min-height: 28px; min-width: 0; }
+.st-lab > .ui-label { margin: 0; min-width: 0; }
+.st-tips { display: flex; flex-direction: column; gap: 8px; }
+.st-tips p { margin: 0; }
+.st-tips b { font-weight: 600; }
+.st-line { display: flex; align-items: center; gap: var(--s-2); }
+.st-after { margin-top: var(--s-2); }
+.st-box .ui-rowi > .ui-row { border-radius: 0; background: transparent; }
+:root[data-input=mouse] .st-box .ui-rowi > button.ui-row:hover:not(:disabled) { background: var(--tile-2); }
+
+/* The "something is wrong with your mic" row: a short line and the fix. */
+.mic-row { gap: 10px; }
+.mic-row > p { flex: 1; min-width: 0; margin: 0; font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; letter-spacing: var(--track-md); text-wrap: pretty; overflow-wrap: anywhere; }
+.mic-row .rm-fix { max-width: 50%; }
+
+/* A status: a dot in meaning colours and a sentence. */
+.st-status { display: flex; align-items: flex-start; gap: 12px; }
+.st-status > .ui-dot { margin-top: 7px; }
+.st-status p { margin: 0; }
+.st-status .st-t { font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
+.st-status .st-s { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: pretty; }
+.st-status > div { display: grid; gap: 2px; min-width: 0; }
+
+/* ======================================================================================== sound places */
+/* One row of chips that scrolls sideways. The first chip lines up with the content, the row runs to the tray's edges. */
+.st-places { display: flex; align-items: center; gap: var(--s-2); margin: 0 calc(var(--pane-x, 16px) * -1); padding: 2px var(--pane-x, 16px); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; touch-action: pan-x pan-y; }
+.st-places::-webkit-scrollbar { display: none; }
+.st-place { position: relative; flex: none; display: flex; align-items: center; height: 44px; border-radius: var(--r-full); background: var(--tile); color: var(--fg); scroll-snap-align: start; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
+.st-place:has(.st-place-main:active) { transform: scale(.97); }
+.st-place-main { display: flex; align-items: center; justify-content: center; min-width: 0; max-width: 168px; height: 100%; padding: 0 16px; border-radius: var(--r-full); }
+.st-place-main b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; letter-spacing: var(--track-md); }
+.st-place:has(.st-place-menu) .st-place-main { padding-right: 6px; }
+.st-place[data-on=true] { background: var(--accent); color: var(--on-accent); }
+.st-place-menu { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 44px; margin-right: 4px; border-radius: var(--r-full); color: var(--fg-2); transition: transform var(--d-press) var(--ease-out), color var(--d-fast) var(--ease-out); }
+.st-place[data-on=true] .st-place-menu { color: var(--on-accent); opacity: .8; }
+.st-place-menu:active { transform: scale(.94); }
+.st-place-upd { flex: none; display: inline-flex; align-items: center; height: 28px; margin-left: 2px; padding: 0 12px; border-radius: var(--r-full); background: var(--on-accent); color: var(--accent); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; transition: transform var(--d-press) var(--ease-out); animation: ui-fade 200ms var(--ease-out) both; }
+.st-place-upd:active { transform: scale(.95); }
+.st-place[data-add] { width: 44px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--fg-2); }
+.st-place[data-add] .st-place-main { width: 100%; padding: 0; }
+:root[data-input=mouse] .st-place[data-on=false]:hover, :root[data-input=mouse] .st-place[data-add]:hover { background: var(--tile-2); }
+:root[data-input=mouse] .st-place-menu:hover { color: var(--fg); }
+.st-save { display: flex; flex-direction: column; gap: var(--s-3); padding-top: 4px; }
+.st-save > .ui-label { margin: 0; }
+
+/* ======================================================================================== mic check */
+.st-dr { display: flex; flex-direction: column; gap: var(--s-4); }
+.st-step { display: flex; flex-direction: column; gap: var(--s-4); animation: ui-fade 220ms var(--ease-out) both; }
+.st-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: var(--s-2); }
+.st-steps li { counter-increment: s; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
+.st-steps li::before { content: counter(s); display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--blue); color: var(--on-color); font-size: var(--t-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-say { display: flex; flex-direction: column; gap: 4px; }
+.st-say h3 { margin: 0; display: flex; align-items: baseline; gap: 10px; font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: var(--track-title); }
+.st-say h3 .n { color: var(--fg-2); font-weight: 400; font-size: var(--t-body); font-variant-numeric: tabular-nums; }
+.st-say .st-n { color: var(--accent); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-say .ui-note { margin: 0; }
+.st-live { display: flex; flex-direction: column; gap: 16px; padding: 18px 16px; border-radius: var(--r-md); background: var(--tile); }
+.st-live .lm { position: relative; height: 16px; border-radius: var(--r-full); background: var(--tile-3); }
+.st-live .lm > .clip { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-full); }
+.st-live .lm i { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: var(--r-full); background: var(--lm-c, var(--good)); transition: transform 100ms linear, background-color var(--d-base) var(--ease-out); }
+.st-live[data-tone=caution] { --lm-c: var(--caution); }
+.st-live[data-tone=danger] { --lm-c: var(--danger); }
+.st-prog { height: 6px; border-radius: var(--r-full); background: var(--tile-3); overflow: hidden; }
+.st-prog i { display: block; width: 100%; height: 100%; border-radius: var(--r-full); background: var(--accent); transform-origin: left; transition: transform 400ms linear; }
+.st-issue { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); }
+.st-issue > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.st-issue p { margin: 0; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; text-wrap: pretty; }
+.st-issue small { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.st-ok { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
+.st-changes { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); }
+.st-changes b { color: var(--fg); font-weight: 600; }
+.st-saved { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
+.st-saved small { display: block; margin-top: 2px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 400; }
+.st-actions { display: flex; flex-direction: column; gap: var(--s-2); }
+
+/* ======================================================================================== voice positions */
+.st-pos { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--r-md); background: var(--tile); }
+.st-pos-track { position: relative; height: 72px; border-radius: var(--r-lg); background: var(--tile-3); touch-action: none; }
+.st-pos-track::before { content: ""; position: absolute; left: 50%; top: 10px; bottom: 26px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--line-2); }
+.st-pos-end { display: flex; justify-content: space-between; padding: 0 4px; color: var(--fg-2); font-size: var(--t-xs); }
+.st-pos-dot { position: absolute; top: 4px; left: calc(var(--x, .5) * (100% - var(--dot))); display: grid; place-items: center; width: var(--dot); height: var(--dot); border-radius: 50%; cursor: grab; touch-action: none; outline: none; transition: transform var(--d-press) var(--ease-out); }
+.st-pos-dot:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.st-pos-dot[data-dragging] { cursor: grabbing; transform: scale(1.12); }
+.st-pos-name { position: absolute; top: 100%; left: 50%; max-width: 72px; margin-top: 2px; transform: translateX(-50%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: var(--t-xs); line-height: var(--lh-xs); pointer-events: none; }
+.st-mt { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-4); }
+.st-mt > .ui-label { margin: 0; }
+
+/* ======================================================================================== push to talk */
+.st-port { width: 96px; flex: none; }
+.st-port .ui-field input { min-height: 40px; padding: 8px; text-align: center; font-size: var(--t-body); border-radius: var(--r-sm); background: var(--tile-2); }
+.st-keybtn { min-width: 92px; }
+
+/* ======================================================================================== shortcuts */
+.st-keys { display: flex; flex-direction: column; margin: 0; border-radius: var(--r-md); background: var(--tile); overflow: hidden; }
+.st-keys > div { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 56px; padding: 10px 16px; }
+.st-keys > div + div { border-top: .5px solid var(--line); }
+.st-keys dt { font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
+.st-keys dd { margin: 0; }
+.st-keys .st-hint { margin-top: 1px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 400; text-wrap: pretty; }
+.st-keys .st-caps { display: flex; align-items: center; gap: 4px; flex: none; }
+.st-keys .ui-kbd { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 8px; font-size: var(--t-sm); box-shadow: inset 0 -1.5px 0 var(--line-2); }
+.st-keys .st-to { color: var(--fg-3); font-size: var(--t-xs); }
+.ui-kbd.st-kbd { box-shadow: inset 0 -1.5px 0 var(--line-2); }
+
+/* ======================================================================================== voice lab */
+.st-labsec { display: flex; flex-direction: column; gap: var(--s-2); }
+.st-clip { display: flex; flex-direction: column; gap: var(--s-3); padding: 14px 16px; }
+.st-name { display: flex; align-items: center; gap: var(--s-2); }
+.st-name .ui-field { flex: 1; }
+.st-name .ui-field input { min-height: 44px; padding: 10px 14px; font-size: var(--t-body); background: var(--tile-2); border-radius: var(--r-sm); }
+.st-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+@container (min-width: 380px) { .st-kinds { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.st-kind { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--tile-2); color: var(--fg); text-align: left; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), box-shadow var(--d-fast) var(--ease-out); }
+.st-kind:active:not(:disabled) { transform: scale(.97); }
+.st-kind:disabled { opacity: .4; }
+.st-kind[data-sel] { box-shadow: inset 0 0 0 2px var(--accent); }
+.st-kind[aria-pressed=true] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.st-kind > span:first-child { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: var(--t-md); font-weight: 600; }
+.st-kind > span:first-child > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-kind > span:first-child svg { flex: none; }
+.st-kind small { color: var(--fg-2); font-size: var(--t-xs); line-height: var(--lh-xs); font-variant-numeric: tabular-nums; }
+.st-kind[aria-pressed=true] small { color: var(--on-accent); opacity: .78; }
+.st-bar { position: relative; height: 8px; border-radius: var(--r-full); background: var(--tile-3); overflow: hidden; }
+.st-bar > div { height: 100%; border-radius: var(--r-full); background: var(--accent); transform-origin: left; }
+.st-lab-wrap { container-type: inline-size; }
+.st-err { margin: 0; padding: 0 4px; color: var(--danger); font-size: var(--t-md); line-height: var(--lh-md); }
+.st-box > .st-clip + .st-clip { border-top: .5px solid var(--line); }
+.st-box .st-lv { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.st-box .st-lv .lm { position: relative; height: 14px; border-radius: var(--r-full); background: var(--tile-3); }
+.st-box .st-lv .lm > .clip { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-full); }
+.st-box .st-lv .lm i { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: var(--r-full); background: var(--lm-c, var(--good)); transition: transform 100ms linear, background-color var(--d-base) var(--ease-out); }
+.st-box .st-lv[data-tone=caution] { --lm-c: var(--caution); }
+.st-box .st-lv[data-tone=danger] { --lm-c: var(--danger); }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-step { animation-name: ui-fade; }
+  .st-prog i, .st-meter .lm i, .st-card .lm i, .st-live .lm i { transition: none; }
+}
+.st-actions-row { flex-direction: row; flex-wrap: wrap; gap: var(--s-2); }
+.st-actions-row > a.ui-btn { display: inline-flex; width: auto; }

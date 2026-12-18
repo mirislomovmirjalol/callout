@@ -1,5 +1,6 @@
 // "How I died", full screen, once, half speed: the death clip when it arrives in time, else the map replay. A tap anywhere closes it.
 // Replay by hand (solo, no CS2): `askReplay()` shows the last seconds the same way.
+import './media.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clips, command, deck } from './client'
 import { buildDeathClip, hasLive, startDeathBuffer } from './death-buffer'
@@ -150,7 +151,10 @@ export function DeathReplay() {
   if (shown.mode === 'wait' && shown.manual) {
     return (
       <div className={`dr dr-wait${view ? '' : ' out'}`} role="status" onClick={close}>
-        <span className="dr-load">{t('Getting the last seconds…')}</span>
+        <span className="dr-load">
+          <span className="ui-spin" aria-hidden="true" />
+          {t('Getting the last seconds…')}
+        </span>
       </div>
     )
   }
@@ -176,10 +180,10 @@ export function DeathReplay() {
           <SquadMap map={shown.map} squad={shown.squad} meAlive={false} replay={{ speed: 0.5, onDone: close }} />
         </div>
       )}
-      <button type="button" className="dr-x" aria-label={t('Skip')} onClick={(e) => { e.stopPropagation(); close() }}>
+      <button type="button" className="ui-btn glass dr-x" data-tone="glass" data-size="sm" aria-label={t('Skip')} onClick={(e) => { e.stopPropagation(); close() }}>
         {t('Skip')}
       </button>
-      {shown.mode === 'clip' && shown.url && <ShareClip url={shown.url} className="dr-share" title={shown.manual ? t('Replay') : t('How I died')} />}
+      {shown.mode === 'clip' && shown.url && <ShareClip url={shown.url} className="dr-share" tone="on-color" title={shown.manual ? t('Replay') : t('How I died')} />}
       <span className="dr-skip">{t('Tap anywhere to skip')}</span>
     </div>
   )

@@ -11,6 +11,10 @@ export interface Settings {
   deathReplay: boolean
   /** Clips I did not keep are deleted when the match ends. Default on. */
   autoDelete: boolean
+  /** Enter rooms muted and deafened: for people who only want the deck, the clips and the plans. Unmute brings it back. */
+  voiceOff: boolean
+  /** Record was on last time: entering a room asks for the screen again (the same tap). Cancelling turns it off. */
+  autoRecord: boolean
   theme: ThemeChoice
   nickname: string
   micId: string
@@ -66,6 +70,8 @@ const KEY = 'callout.settings.v2'
 const KEY_V1 = 'callout.settings.v1'
 
 const defaults: Settings = {
+  voiceOff: false,
+  autoRecord: false,
   theme: 'dark',
   nickname: '',
   micId: '',
@@ -110,7 +116,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   const str = (k: 'nickname' | 'micId' | 'outputId') => {
     if (typeof raw[k] === 'string') out[k] = raw[k]
   }
-  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics' | 'shareAngles' | 'deathReplay' | 'autoDelete') => {
+  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics' | 'shareAngles' | 'deathReplay' | 'autoDelete' | 'voiceOff' | 'autoRecord') => {
     if (typeof raw[k] === 'boolean') out[k] = raw[k]
   }
   const record = <V,>(k: 'volumes' | 'localMutes' | 'soundMutes' | 'priority', type: string): void => {
@@ -133,6 +139,8 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   bool('deathReplay')
   bool('autoDelete')
   bool('micAuto')
+  bool('voiceOff')
+  bool('autoRecord')
   record<number>('volumes', 'number')
   record<boolean>('localMutes', 'boolean')
   record<boolean>('soundMutes', 'boolean')

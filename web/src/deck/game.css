@@ -1,0 +1,310 @@
+/* The Game tab and the squad map. One column on a phone; two on a phone on its side and on bigger screens. Numbers are
+   read at a glance from a desk away: big, 700, tabular, in the colour of their state. */
+
+/* Two columns of slots. On a phone the columns melt away (display: contents) and every slot is ordered on its own. */
+.g { display: flex; flex-direction: column; gap: var(--s-2); }
+.g-col { display: contents; }
+.g-slot { flex: none; min-width: 0; transition: opacity var(--d-slow) var(--ease-out); }
+.g-slot:empty { display: none; }
+:root:not([data-layout=compact]) .g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; align-content: start; column-gap: var(--s-3); }
+:root:not([data-layout=compact]) .g-col { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+:root:is([data-layout=regular], [data-layout=wide]) .g-col { gap: var(--s-3); }
+/* Old data dims, but not the buttons (Moments opens from inside them). */
+.g.stale .g-slot:not([data-k=acts]) { opacity: .55; }
+
+/* The order of the cards. Freeze time (and the seconds after a round): plan and buy first. Live: map and team first. */
+.g [data-k=top] { order: 0; }
+.g[data-ph=prep] [data-k=job] { order: 1; }
+.g[data-ph=prep] [data-k=money] { order: 2; }
+.g[data-ph=prep] [data-k=plans] { order: 3; }
+.g[data-ph=prep] [data-k=lineups] { order: 4; }
+.g[data-ph=prep] [data-k=nades] { order: 5; }
+.g[data-ph=prep] [data-k=acts] { order: 6; }
+.g[data-ph=prep] [data-k=clip] { order: 7; }
+.g[data-ph=prep] [data-k=hist] { order: 8; }
+.g[data-ph=prep] [data-k=me] { order: 9; }
+.g[data-ph=prep] [data-k=map] { order: 10; }
+.g[data-ph=live] [data-k=nades] { order: 1; }
+.g[data-ph=live] [data-k=map] { order: 2; }
+.g[data-ph=live] [data-k=money] { order: 3; }
+.g[data-ph=live] [data-k=job] { order: 4; }
+.g[data-ph=live] [data-k=me] { order: 5; }
+.g[data-ph=live] [data-k=acts] { order: 6; }
+.g[data-ph=live] [data-k=clip] { order: 7; }
+.g[data-ph=live] [data-k=hist] { order: 8; }
+.g[data-ph=live] [data-k=plans] { order: 9; }
+.g[data-ph=live] [data-k=lineups] { order: 10; }
+.g [data-k=stats] { order: 11; }
+/* My role is the Your job card here; the strip keeps only the chips that show a plan to the team. */
+.g .g-plans > .g-role { display: none; }
+
+.g-card, .g-clock, .g-score, .g-bomb, .g-stats, .g-job { min-width: 0; border-radius: var(--r-lg); background: var(--tile); }
+.g-card { padding: 16px 18px; }
+.g small { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 500; }
+
+/* ======================================================================================== clock, score, bomb */
+.g-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); }
+.g-clock, .g-score { position: relative; min-height: 96px; padding: 12px 18px 14px; }
+.g-clock { --s: var(--fg); display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.g-clock[data-state=freeze] { --s: var(--ct); }
+.g-clock[data-state=ending] { --s: var(--danger); }
+.g-clock[data-state=planted] { --s: var(--caution); }
+.g-clock[data-state=over] { --s: var(--fg-2); }
+.g-clock b { color: var(--s); font-size: var(--t-hero); line-height: 44px; font-weight: 700; letter-spacing: -.045em; transition: color var(--d-base) var(--ease-out); }
+/* A word instead of the time. */
+.g-clock[data-word] b { font-size: var(--t-h2); line-height: 30px; letter-spacing: var(--track-title); overflow-wrap: anywhere; }
+.g-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; justify-items: center; align-items: center; row-gap: 2px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; }
+.g-score b { grid-row: 1; font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: -.045em; }
+.g-score b.ct { grid-column: 1; color: var(--ct); }
+.g-score b.t { grid-column: 3; color: var(--tr); }
+.g-score b:not(.mine) { opacity: .6; }
+.g-score u { grid-row: 1; grid-column: 2; color: var(--fg-3); text-decoration: none; font-size: var(--t-h2); }
+.g-score span { grid-row: 2; }
+.g-score span.ct { grid-column: 1; }
+.g-score span.t { grid-column: 3; }
+.g-live { position: absolute; top: 12px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--live); }
+
+/* Planted: the number in the warning colour. Ten seconds left: the whole card turns red. */
+.g-bomb { grid-column: 1 / -1; padding: 14px 18px; transition: background-color var(--d-base) var(--ease-out), color var(--d-base) var(--ease-out); animation: ui-rise var(--d-slow) var(--ease-out) both; }
+.g-bomb .bt { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.g-bomb b { font-size: var(--t-hero); line-height: 44px; font-weight: 700; letter-spacing: -.045em; }
+.g-bomb.planted b { color: var(--caution); }
+.g-bomb.planted .bbar { color: var(--caution); }
+.g-bomb small { font-size: var(--t-body); line-height: var(--lh-body); font-weight: 600; text-align: right; text-wrap: balance; }
+.g-bomb.urgent, .g-bomb.exploded { background: var(--red); color: var(--on-color); }
+.g-bomb.defused { background: var(--green); color: var(--on-color); }
+.g-bomb:is(.defused, .exploded) b { font-size: var(--t-h1); line-height: 40px; letter-spacing: var(--track-h1); }
+.g-bomb.urgent :is(b, small, .bbar) { color: inherit; }
+.bbar { position: relative; height: 8px; margin: 10px 0 18px; border-radius: 4px; background: color-mix(in srgb, currentColor 22%, transparent); }
+.bbar i { position: absolute; inset: 0; border-radius: 4px; background: currentColor; transform-origin: 0 50%; animation: bbar linear both; will-change: transform; }
+@keyframes bbar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.bbar u { position: absolute; top: -3px; width: 2px; height: 14px; border-radius: 1px; background: var(--fg); color: var(--fg-2); text-decoration: none; font-size: 11px; line-height: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.urgent .bbar u { background: currentColor; color: inherit; }
+.bbar u::after { content: attr(data-t); position: absolute; top: 17px; left: 50%; transform: translateX(-50%); }
+
+/* ======================================================================================== rounds and grenades */
+.g-hist { display: flex; justify-content: center; gap: 3px; padding: 2px 0; }
+.g-hist li { display: grid; place-items: center; flex: 1 1 0; min-width: 0; max-width: 28px; height: 24px; border-radius: 7px; color: #0b0b0c; opacity: .4; }
+.g-hist li.ct { background: #4fa8ff; }
+.g-hist li.t { background: #f2b91f; }
+.g-hist li.mine { opacity: 1; }
+.g-hist svg { width: 11px; height: 11px; }
+.g-nades { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-nades li { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 6px; border-radius: var(--r-full); background: var(--tile); font-size: var(--t-body); font-weight: 700; transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), opacity var(--d-fast) var(--ease-out); animation: ui-rise var(--d-slow) var(--ease-out) backwards; }
+/* Whose it is: the thrower's colour around the grenade. */
+.g-nades .ni { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--c); color: var(--on-color); }
+.g-nades .ni svg { width: 16px; height: 16px; }
+.g-nades li.flying { opacity: .6; }
+.g-nades li.warn-smoke { background: var(--primary); color: var(--on-primary); }
+.g-nades li.warn-fire { background: var(--orange); color: #0b0b0c; }
+
+/* ======================================================================================== clip, lineup, moments */
+.g-acts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); }
+.g-acts > .big { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: var(--s-3); padding: 14px 16px; }
+.g-acts .wide { grid-column: 1 / -1; }
+
+/* ======================================================================================== me */
+.g-me { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-5); row-gap: var(--s-3); align-items: center; }
+.g-me .hp { --s: var(--good); display: grid; justify-items: start; min-width: 72px; }
+.g-me .hp[data-low=mid] { --s: var(--caution); }
+.g-me .hp[data-low=low] { --s: var(--danger); }
+.g-me .hp b { font-size: var(--t-hero); line-height: 44px; font-weight: 700; letter-spacing: -.045em; }
+.g-me.dead .hp b { color: var(--danger); }
+.hpbar { width: 72px; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--tile-3); overflow: hidden; }
+:root.light .hpbar { background: var(--line-2); }
+.hpbar i { display: block; height: 100%; border-radius: 3px; background: var(--s); transform-origin: 0 50%; transition: transform var(--d-base) var(--ease-out), background-color var(--d-base) var(--ease-out); }
+.g-me .mr { display: grid; gap: var(--s-2); min-width: 0; }
+.g-me .wp { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); order: -1; min-width: 0; font-size: var(--t-lg); line-height: var(--lh-title); }
+.g-me .wp b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.g-me .wp .num { flex: none; font-size: var(--t-title); font-weight: 700; letter-spacing: var(--track-title); }
+.g-me .wp .num small { font-size: var(--t-md); letter-spacing: 0; }
+.g-me .mi, .g-me .gr { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.g-me .gr { grid-column: 1 / -1; }
+.chip2 { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: var(--r-full); background: var(--tile-3); color: var(--fg); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+.chip2 svg { margin-left: -3px; }
+.chip2.off { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--fg-2); font-weight: 500; }
+
+/* ======================================================================================== money (freeze) */
+.g-money { display: grid; gap: var(--s-3); }
+.g-money header { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; }
+.g-money header .lb { flex: 1 1 100%; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; }
+.g-money header b { flex: 1; font-size: var(--t-hero); line-height: 44px; font-weight: 700; letter-spacing: -.045em; }
+.call { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 4px 14px; border-radius: var(--r-full); font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; text-align: center; color: var(--on-color); }
+.call.eco { background: var(--red); }
+.call.force { background: var(--caution); color: #0b0b0c; }
+:root.light .call.force { color: var(--on-color); }
+.call.full { background: var(--green); }
+.g-buy { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-buy .chip2 { height: 32px; font-size: var(--t-md); }
+.g-money ul, .g-team ul { display: grid; }
+.g-money li, .g-team li { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: var(--t-md); line-height: var(--lh-md); transition: opacity var(--d-base) var(--ease-out); }
+:is(.g-money, .g-team) li.dead { opacity: .5; }
+:is(.g-money, .g-team) li .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+:is(.g-money, .g-team) li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+:is(.g-money, .g-team) li small { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-money li b { flex: none; min-width: 64px; text-align: right; font-weight: 600; }
+.g-money li.sum { min-height: 28px; color: var(--fg-2); font-size: var(--t-sm); font-weight: 600; }
+.g-money li.sum b { margin-left: auto; color: var(--fg); }
+.g-money footer { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-top: var(--s-3); box-shadow: inset 0 .5px 0 var(--line-2); color: var(--fg-2); font-size: var(--t-sm); line-height: 20px; }
+.g-money footer > span:first-child { flex: 1 1 100%; }
+.g-money footer b { color: var(--fg); font-weight: 600; }
+
+/* ======================================================================================== team (live) */
+.g-team { display: grid; gap: var(--s-2); }
+.g-team header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; }
+.g-team header b { color: var(--fg); font-size: var(--t-title); line-height: var(--lh-title); font-weight: 700; }
+.g-team li { --s: var(--good); min-height: 44px; }
+.g-team li[data-low=mid] { --s: var(--caution); }
+.g-team li[data-low=low] { --s: var(--danger); }
+.g-team .hp { flex: none; display: grid; justify-items: end; gap: 4px; min-width: 56px; }
+.g-team .hp b { color: var(--s); font-size: var(--t-title); line-height: 22px; font-weight: 700; }
+.g-team .hpbar { width: 56px; height: 4px; margin: 0; }
+
+/* ======================================================================================== your job
+   The role's colour carries it: a bar down the side, the name in it. Tap: the board. */
+.g-job {
+  position: relative; display: flex; flex-direction: column; gap: var(--s-2); width: 100%; padding: 14px 18px 14px 24px;
+  border-radius: var(--r-lg); background: var(--tile); color: var(--fg); text-align: left; overflow: hidden;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+  animation: ui-rise var(--d-slow) var(--ease-out) both;
+}
+.g-job::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--rc); }
+.g-job:active { transform: scale(.985); background: var(--tile-2); }
+:root[data-input=mouse] .g-job:hover { background: var(--tile-2); }
+.g-job > span { min-width: 0; }
+.g-job .jt { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.g-job .jt small { font-weight: 600; }
+.g-job .jp { display: inline-flex; align-items: center; gap: 6px; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.g-job .jr { display: flex; align-items: center; gap: var(--s-2); }
+.g-job .jr b { min-width: 0; color: var(--rc); font-size: var(--t-h1); line-height: var(--lh-h1); font-weight: 700; letter-spacing: var(--track-h1); overflow-wrap: anywhere; }
+.g-job .igl { flex: none; padding: 2px 8px; border-radius: var(--r-full); background: var(--rc); color: #0b0b0c; font-size: var(--t-xs); line-height: var(--lh-xs); font-weight: 700; }
+.g-job .jb { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; }
+.g-job .jb .it { min-width: 0; overflow-wrap: anywhere; }
+.g-job .tot { flex: none; font-size: var(--t-title); font-weight: 700; color: var(--good); }
+.g-job .tot small { color: var(--fg-2); font-size: var(--t-sm); }
+.g-job .tot.short { color: var(--danger); }
+.g-job .jshort { align-self: flex-end; margin-top: -6px; color: var(--danger); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; }
+.g-job .jn { display: grid; gap: 6px; }
+.g-job .jg { display: flex; align-items: center; gap: var(--s-2); min-height: 28px; font-size: var(--t-md); line-height: var(--lh-md); font-weight: 500; }
+.g-job .jg i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--tile-3); color: var(--fg-2); font-size: var(--t-xs); font-style: normal; font-weight: 700; }
+.g-job .jg .pl-ni { flex: none; }
+.g-job .jg span { min-width: 0; overflow-wrap: anywhere; }
+.g-job .jgo { display: inline-flex; align-items: center; gap: 2px; align-self: flex-end; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; }
+
+/* ======================================================================================== my match */
+.g-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 14px 8px; text-align: center; }
+.g-stats b { display: block; font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 700; letter-spacing: -.035em; }
+.g-stats small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); line-height: var(--lh-xs); }
+
+/* ======================================================================================== lineups in freeze time */
+.g-lineups { display: grid; gap: var(--s-3); animation: ui-rise var(--d-slow) var(--ease-out) both; }
+.g-lineups header { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; }
+.g-lineups .chips { margin-inline: -18px; padding-inline: 18px; }
+.g-lineups .chip { background: var(--tile-3); }
+.g-lineups .chip[aria-pressed=true] { background: var(--primary); }
+.g-lineups video { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-sm); background: #000; }
+
+/* ======================================================================================== no game yet */
+.g-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); overflow-y: auto; scrollbar-width: none; text-align: center; }
+.g-empty::-webkit-scrollbar { display: none; }
+.g-empty > * { flex: none; }
+.g-empty .ge { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); max-width: 360px; margin: auto; padding: var(--s-4) 8px; }
+.g-empty .acts { display: grid; gap: var(--s-2); width: 100%; max-width: 440px; }
+.g-empty .clipwrap { width: 100%; max-width: 440px; }
+:root[data-layout=side] .g-empty .ui-sq:not(.big *) { display: none; }
+:root[data-layout=side] .g-empty .acts { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 560px; }
+
+@media (max-width: 379px) {
+  .g-clock b, .g-bomb b { font-size: 40px; }
+  .g-clock, .g-score { padding-inline: 14px; }
+}
+:root[data-layout=side] :is(.g-clock, .g-score) { min-height: 84px; padding-block: 8px; }
+:root[data-layout=side] .g-acts > .big, :root[data-layout=side] .g-acts .wide .big { min-height: 96px; padding: 12px 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .g-nades li, .g-bomb, .g-lineups, .g-job { animation-name: ui-fade; }
+}
+
+/* ======================================================================================== squad map
+   Drawn over black (the death replay), so its greys are fixed. */
+.gm { position: relative; flex: none; width: var(--m, 100%); aspect-ratio: 1; border-radius: var(--r-lg); background: #17171a; color: #fff; overflow: hidden; touch-action: manipulation; }
+.gm svg { display: block; width: 100%; height: 100%; }
+.gm-floor { fill: #2b2b2f; stroke: #2b2b2f; stroke-linecap: round; stroke-linejoin: round; }
+.gm-floor polyline { fill: none; }
+.gm-floor .gm-grid { fill: none; stroke: rgba(255, 255, 255, .08); stroke-width: 3; }
+.gm-world { transition: transform 450ms var(--ease-drawer); }
+.gm-radar { filter: brightness(.9); }
+.gm-labels text { fill: #fff; font-size: 44px; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(0, 0, 0, .55); stroke-width: 7px; opacity: .4; pointer-events: none; }
+.gm-dot { transition: transform 340ms linear, opacity 200ms; }
+.gm-dot.still, .gm-dot.still .gm-face { transition: none; }
+.gm-dot.off, .gm-x.off { opacity: .3; }
+.gm-face { transition: transform 340ms linear; }
+.gm-face path { fill: var(--c); opacity: .55; }
+.gm-pt { fill: var(--c); stroke: #fff; stroke-width: 6px; paint-order: stroke; }
+.gm-me { fill: none; stroke: #fff; stroke-width: 7px; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .6)); }
+.gm-tag { fill: #fff; font-size: 32px; font-weight: 700; paint-order: stroke; stroke: rgba(0, 0, 0, .75); stroke-width: 8px; stroke-linejoin: round; pointer-events: none; }
+.gm-x path { stroke: var(--c); stroke-width: 11px; stroke-linecap: round; fill: none; }
+.gm-x path.gm-x-o { stroke: #000; stroke-width: 19px; opacity: .6; }
+.gm-trail, .gm-trail-o { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.gm-trail { stroke: var(--c); stroke-width: 9px; }
+.gm-trail-o { stroke: #000; stroke-width: 15px; }
+.gm-mark-bg { fill: rgba(0, 0, 0, .65); stroke: var(--c); stroke-width: 5px; }
+.gm-glyph { fill: #fff; stroke: #fff; stroke-width: 2px; stroke-linejoin: round; }
+.gm-arrow { fill: none; stroke: var(--c); stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .7)); }
+.gm-sec { fill: #fff; font-size: 30px; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(0, 0, 0, .8); stroke-width: 7px; }
+.gm-name { position: absolute; left: 16px; top: 12px; color: rgba(255, 255, 255, .7); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; pointer-events: none; }
+.gm-wait { position: absolute; left: 50%; bottom: 14px; max-width: calc(100% - 24px); padding: 7px 14px; border-radius: var(--r-lg); transform: translateX(-50%); background: rgba(0, 0, 0, .6); color: rgba(255, 255, 255, .74); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 500; text-align: center; width: max-content; pointer-events: none; }
+.gm-tools { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.gm-tools button, .gm-replay { min-width: 44px; height: 44px; padding: 0 12px; border-radius: var(--r-full); background: rgba(60, 60, 66, .82); color: #fff; font-size: var(--t-md); font-weight: 600; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
+.gm-tools button[aria-pressed=true], .gm-replay { background: #fff; color: #000; }
+.gm-tools button:active, .gm-replay:active { transform: scale(.95); }
+.gm-replay { position: absolute; right: 10px; bottom: 10px; min-width: 92px; padding: 0 18px; }
+@media (prefers-reduced-motion: reduce) { .gm-world { transition: none; } }
+
+/* ======================================================================================== plans on the Game tab
+   One tap on a chip puts the plan on every screen. Under the chips, what I do in it. */
+.g-plans { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.g-plans > header { display: flex; justify-content: space-between; gap: var(--s-3); padding: 0 4px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; }
+.g-pchips { display: flex; gap: var(--s-2); margin: 0 calc(var(--s-1) * -1); padding: 0 var(--s-1); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+.g-pchips::-webkit-scrollbar { display: none; }
+.g-pchip {
+  flex: none; display: inline-flex; align-items: center; gap: var(--s-2); height: 52px; padding: 0 12px 0 18px;
+  border-radius: var(--r-full); background: var(--tile); color: var(--fg); font-size: var(--t-body); font-weight: 600; white-space: nowrap;
+  scroll-snap-align: start; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.g-pchip:active { transform: scale(.96); }
+.g-pchip[aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
+:root[data-input=mouse] .g-pchip:hover:not([aria-pressed=true]) { background: var(--tile-2); }
+.g-noplans { align-self: flex-start; }
+
+.g-role { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px 16px; border-radius: var(--r-md); background: var(--tile); color: var(--fg); text-align: left; transition: transform var(--d-press) var(--ease-out); animation: ui-rise var(--d-slow) var(--ease-out) both; }
+button.g-role:active { transform: scale(.985); }
+.g-role-h { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--t-body); }
+.g-role-h i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--rc); }
+.g-role-h b { font-weight: 600; }
+.g-role-h .num { margin-left: auto; color: var(--fg-2); font-size: var(--t-sm); font-weight: 600; }
+.g-role-n { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.g-role-n > span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The shown plan over the Game tab: it rises in, a tap anywhere sends it away, the round starting does too. */
+.g-board {
+  position: absolute; inset: 0; z-index: 35; display: flex; flex-direction: column; gap: var(--s-3);
+  padding: max(12px, var(--safe-t)) max(16px, var(--safe-r)) calc(var(--dk-b, 16px) + max(0px, var(--safe-b))) max(16px, var(--safe-l));
+  background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  outline: none; animation: g-board-in 240ms var(--ease-out) both;
+}
+.g-board.out { animation: g-board-out 160ms var(--ease-in) both; pointer-events: none; }
+@keyframes g-board-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes g-board-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+.g-board > header { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; }
+.g-board > header h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.g-board-sq { flex: 1; min-height: 0; display: grid; place-items: center; }
+.g-board-sq > * { width: min(100%, calc(100dvh - 260px)); max-width: 640px; aspect-ratio: 1; }
+:root[data-layout=side] .g-board { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--s-4); }
+:root[data-layout=side] .g-board-sq { grid-row: 1 / span 2; }
+:root[data-layout=side] .g-board-sq > * { width: calc(100dvh - 40px); }
+@media (prefers-reduced-motion: reduce) { .g-board, .g-board.out { animation-name: ui-fade; } .g-board.out { animation-direction: reverse; } }
+.g-empty > .g-plans, .g-empty > .g-noplans { align-self: stretch; text-align: left; }
+
+/* A phone on its side: the map fits the height, so it is seen whole without scrolling. */
+:root[data-layout=side] .g [data-k=map] { --m: min(100%, calc(100dvh - var(--dk-t, 10px) - var(--dk-b, 10px) - 16px)); display: grid; justify-items: center; }

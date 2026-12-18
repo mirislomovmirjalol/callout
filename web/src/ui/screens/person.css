@@ -1,0 +1,56 @@
+/* A person (components/PersonCircle.tsx): a solid circle in their colour with a white glyph. Used everywhere, so it
+   leans on nothing but the tokens. `.pc` is part of the DOM contract; `thin` is the small form (overlay, lists). */
+
+.pc {
+  --rw: 2.5px;
+  --gap: 3px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  color: var(--on-color);
+  vertical-align: top;
+}
+.pc.thin { --rw: 2px; --gap: 2px; }
+.pc .disc {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--c);
+}
+/* Graphite sits close to black: a hairline keeps its edge, and its ring is a lighter grey. */
+.pc.graphite { --ring: #8e8e93; }
+.pc.graphite .disc { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+
+/* Speaking: the ring is there at once and leaves softly. The gap breathes with the voice (--gap, set per frame). */
+.pc .rng {
+  position: absolute;
+  inset: calc(-1 * (var(--gap) + var(--rw)));
+  box-sizing: border-box;
+  border: var(--rw) solid var(--ring, var(--c));
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 380ms var(--ease-out);
+}
+.pc.on .rng { opacity: 1; transition-duration: 0ms; }
+
+/* Muted, deafened: a small badge sitting on the circle's edge, cut out of it by a ring of the ground behind. */
+.pc .badge {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--tile-2);
+  color: var(--fg);
+  box-shadow: 0 0 0 3px var(--pc-ground, var(--bg));
+  animation: pc-badge var(--d-fast) var(--ease-out);
+}
+:root.light .pc .badge { background: var(--fg); color: var(--bg); }
+@keyframes pc-badge { from { opacity: 0; transform: scale(.8); } }
+:root[data-kb] .pc .badge { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pc .badge { animation: none; } }

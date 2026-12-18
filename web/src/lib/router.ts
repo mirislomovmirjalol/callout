@@ -8,12 +8,12 @@ export type Route =
   | { page: 'home' }
   | { page: 'download' }
   | { page: 'room'; space: string }
-  /** The game side, its own service: `/moments` (clips), `/moments/live`, `/moments/plans`, `/moments/settings`. */
+  /** The game side: `/moments` (record, the live match, clips) and `/moments/plans`. Old `/live` and `/settings` links open the first. */
   | { page: 'moments'; tab: MomentsTab }
   /** `/q/<code>` the phone approves a PC, `/s/<code>` a squad invite, `/f/<code>` a friend invite. */
   | { page: 'link'; kind: 'q' | 's' | 'f'; code: string }
 
-export const MOMENTS_TABS = ['clips', 'live', 'plans', 'settings'] as const
+export const MOMENTS_TABS = ['clips', 'plans'] as const
 export type MomentsTab = (typeof MOMENTS_TABS)[number]
 export const momentsPath = (tab: MomentsTab) => (tab === 'clips' ? '/moments' : `/moments/${tab}`)
 

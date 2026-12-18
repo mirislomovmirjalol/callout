@@ -9,10 +9,21 @@
 export const keyboardInset = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0
 export const visibleHeight = () => window.visualViewport?.height ?? window.innerHeight
 
+/** A text field has the focus on a touch screen: <html data-typing>, so bars that would sit on the keyboard step aside. */
+function trackTyping(root: HTMLElement) {
+  const isField = (a: Element | null) =>
+    a instanceof HTMLElement &&
+    (a.isContentEditable || a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && !/^(button|checkbox|radio|range|submit|reset|file|color|image)$/.test(a.type)))
+  const sync = () => root.toggleAttribute('data-typing', root.dataset.input === 'touch' && isField(document.activeElement))
+  document.addEventListener('focusin', sync)
+  document.addEventListener('focusout', () => window.setTimeout(sync, 0))
+}
+
 export function installKeyboard(): void {
+  const root = document.documentElement
+  trackTyping(root)
   const vv = window.visualViewport
   if (!vv) return
-  const root = document.documentElement
   let raf = 0
   const apply = () => {
     raf = 0

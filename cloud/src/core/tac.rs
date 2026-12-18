@@ -5,6 +5,7 @@
 //! `del{m,id}`, `clear{m}`, `get{m}` (the sender gets `board{m,strokes}` back).
 //! A stroke is `{id, k: 0 pen | 1 arrow, c: 0..=4 colour, p: [x,y,x,y,...]}` in the 1024 grid of the radar.
 //! The server relays to everyone but the sender, with `from` set.
+//! The playbook part (`plan_*`, see apply_shown) keeps the one plan on everyone's screen; plans themselves belong to people.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,28 +59,50 @@ pub fn valid_board_key(m: &str) -> bool {
     !m.is_empty() && m.len() <= 48 && m.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b':')
 }
 
-// ---- playbook: named plans per map, each with roles (nades, buys), see apply_plan ----
+// ---- playbook. Plans belong to a person (their device and account, not the room). The room keeps only the plan on
+// screen now: `plan_show` sends the whole plan, the server keeps it (checked, size-capped) and relays it, so late
+// joiners, phones and overlays see it too. Old rooms may still hold plans per map (`plans:<map>`): `plan_list` reads
+// them so people can copy them into their own playbook.
 
 pub const MAX_PLANS: usize = 20;
 pub const MAX_ROLES: usize = 6;
 pub const MAX_MAPS: usize = 24;
+/// Drawing marks per role, and points per mark.
+pub const MAX_MARKS: usize = 10;
+pub const MAX_MARK_POINTS: usize = 48;
+/// The shown plan as JSON, drawings included.
+pub const MAX_SHOWN_BYTES: usize = 16 * 1024;
+/// People who picked a role in the shown plan.
+pub const MAX_PICKS: usize = 16;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Who {
     pub id: String,
     pub n: String,
 }
-/// k: 0 smoke, 1 flash, 2 molotov, 3 HE. t: "Smoke Window from T ramp".
+/// k: 0 smoke, 1 flash, 2 molotov, 3 HE. t: "Smoke Window from T ramp". p: where it lands (1024 grid), f: 1 lower floor.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Nade {
     pub k: u8,
     pub t: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p: Option<[i16; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub f: Option<u8>,
 }
 /// One thing to buy: its name and price.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Buy {
     pub t: String,
     pub p: u32,
+}
+/// A role's drawing: k 0 a path (an arrow along the points), 1 a spot (one point). f: 1 lower floor.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Mark {
+    pub k: u8,
+    pub p: Vec<i16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub f: Option<u8>,
 }
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Role {
@@ -96,6 +119,8 @@ pub struct Role {
     pub g: Vec<Nade>,
     #[serde(default)]
     pub b: Vec<Buy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub d: Vec<Mark>,
 }
 /// s: 0 T side, 1 CT side.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -113,6 +138,12 @@ fn short_id(id: &str, max: usize) -> bool {
 }
 fn cut(s: &str, max: usize) -> String {
     s.trim().chars().take(max).collect()
+}
+fn grid(n: i16) -> i16 {
+    n.clamp(0, GRID as i16)
+}
+fn floor(f: Option<u8>) -> Option<u8> {
+    (f == Some(1)).then_some(1)
 }
 
 /// A plan from a client's JSON with every size and id checked (None if it is not a plan at all).
@@ -135,6 +166,7 @@ pub fn parse_plan(v: &Value) -> Option<Plan> {
         r.w.truncate(4);
         r.g.truncate(12);
         r.b.truncate(10);
+        r.d.truncate(MAX_MARKS);
         for w in &mut r.w {
             w.id = cut(&w.id, 48);
             w.n = cut(&w.n, 24);
@@ -142,87 +174,125 @@ pub fn parse_plan(v: &Value) -> Option<Plan> {
         for g in &mut r.g {
             g.k = g.k.min(3);
             g.t = cut(&g.t, 80);
+            g.p = g.p.map(|[x, y]| [grid(x), grid(y)]);
+            g.f = floor(g.f);
         }
         for b in &mut r.b {
             b.t = cut(&b.t, 24);
             b.p = b.p.min(20_000);
         }
+        for d in &mut r.d {
+            if d.k > 1 || d.p.len() < 2 || d.p.len() % 2 != 0 {
+                return None;
+            }
+            d.p.truncate(if d.k == 1 { 2 } else { MAX_MARK_POINTS * 2 });
+            d.p.iter_mut().for_each(|n| *n = grid(*n));
+            d.f = floor(d.f);
+        }
     }
     Some(p)
 }
 
-/// Every board key a plan's roles can have (both floors).
-pub fn role_boards(m: &str, plan: &Plan) -> Vec<String> {
-    plan.r.iter().flat_map(|r| ["u", "l"].map(|f| format!("{m}:{}:{}:{f}", plan.id, r.id))).collect()
+/// The plan on everyone's screen: who showed it, when (server ms), and who took which role (member id -> role id).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    pub m: String,
+    pub plan: Plan,
+    pub by: String,
+    pub at: u64,
+    #[serde(default)]
+    pub picks: BTreeMap<String, String>,
 }
 
-pub struct PlanOutcome {
-    /// What to send to everyone else (or to the sender only when `reply`).
+pub struct ShownOutcome {
+    /// What to send: to everyone else, or to the sender only when `reply`.
     pub text: Option<String>,
     pub reply: bool,
-    /// The plans of the map changed: store them.
+    /// The shown plan changed: store it (or delete it when it is gone).
     pub changed: bool,
-    /// Boards whose strokes must go (a deleted plan or role).
-    pub drop_boards: Vec<String>,
 }
 
-/// `plan_add`/`plan_update{m,plan}` (same: put the plan in, replacing its id), `plan_del{m,id}`, `plan_list{m}`
-/// (the sender gets `plans{m,plans}`), `plan_show{m,id}` (relayed only: everyone switches to it now).
-pub fn apply_plan(board: &mut Board, op: &str, msg: &Value, from: &str) -> PlanOutcome {
-    let none = PlanOutcome { text: None, reply: false, changed: false, drop_boards: vec![] };
-    let Some(m) = msg.get("m").and_then(|m| m.as_str()).filter(|m| valid_key(m)) else { return none };
-    if !board.plans.contains_key(m) && board.plans.len() >= MAX_MAPS {
-        return none;
-    }
-    let relay = |extra: Value| {
-        let mut v = serde_json::json!({ "t": "tac", "op": op, "m": m, "from": from });
+/// `plan_show{m,plan,quiet?}` puts a whole plan on everyone's screen (`quiet` with the same plan id: its author edited
+/// it, keep the picks and do not pop it up again). `plan_get` (the sender gets `plan_shown{m,plan,picks,by,ago}`, or
+/// a bare `plan_shown` when nothing is shown). `plan_take{id}`: `who` plays that role from now on (empty id: none).
+/// `plan_hide`: off everyone's screen.
+pub fn apply_shown(board: &mut Board, op: &str, msg: &Value, from: &str, who: &str, now: u64) -> ShownOutcome {
+    let none = ShownOutcome { text: None, reply: false, changed: false };
+    let base = |extra: Value| {
+        let mut v = serde_json::json!({ "t": "tac", "op": op, "from": from });
         v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         Some(v.to_string())
     };
-    let list = board.plans.entry(m.to_string()).or_default();
-    let id = msg.get("id").and_then(|i| i.as_str()).unwrap_or("");
-    let out = match op {
-        "plan_add" | "plan_update" => {
+    match op {
+        "plan_show" => {
+            let Some(m) = msg.get("m").and_then(|m| m.as_str()).filter(|m| valid_key(m)) else { return none };
             let Some(plan) = msg.get("plan").and_then(parse_plan) else { return none };
-            let old = list.iter().position(|x| x.id == plan.id);
-            if old.is_none() && list.len() >= MAX_PLANS {
+            if serde_json::to_string(&plan).map_or(usize::MAX, |s| s.len()) > MAX_SHOWN_BYTES {
                 return none;
             }
-            let mut drop_boards = vec![];
-            match old {
-                Some(i) => {
-                    // Boards of roles that are gone.
-                    let keep: std::collections::HashSet<_> = role_boards(m, &plan).into_iter().collect();
-                    drop_boards = role_boards(m, &list[i]).into_iter().filter(|k| !keep.contains(k)).collect();
-                    list[i] = plan.clone();
+            let quiet = msg.get("quiet").and_then(|q| q.as_bool()).unwrap_or(false);
+            let keep = quiet && board.shown.as_ref().is_some_and(|s| s.plan.id == plan.id && s.m == m);
+            let (picks, at, by) = match (&board.shown, keep) {
+                (Some(s), true) => {
+                    let roles: std::collections::HashSet<_> = plan.r.iter().map(|r| r.id.as_str()).collect();
+                    (s.picks.iter().filter(|(_, r)| roles.contains(r.as_str())).map(|(a, b)| (a.clone(), b.clone())).collect(), s.at, s.by.clone())
                 }
-                None => list.push(plan.clone()),
-            }
-            PlanOutcome { text: relay(serde_json::json!({ "plan": plan })), reply: false, changed: true, drop_boards }
+                _ => (BTreeMap::new(), now, who.to_string()),
+            };
+            let text = base(serde_json::json!({ "m": m, "plan": plan, "by": by, "quiet": keep }));
+            board.shown = Some(Shown { m: m.to_string(), plan, by, at, picks });
+            ShownOutcome { text, reply: false, changed: true }
         }
-        "plan_del" => match list.iter().position(|x| x.id == id) {
-            Some(i) => {
-                let gone = list.remove(i);
-                PlanOutcome { text: relay(serde_json::json!({ "id": id })), reply: false, changed: true, drop_boards: role_boards(m, &gone) }
+        "plan_get" => {
+            let text = match &board.shown {
+                Some(s) => serde_json::json!({ "t": "tac", "op": "plan_shown", "m": s.m, "plan": s.plan, "picks": s.picks, "by": s.by, "ago": now.saturating_sub(s.at) }),
+                None => serde_json::json!({ "t": "tac", "op": "plan_shown" }),
+            };
+            ShownOutcome { text: Some(text.to_string()), reply: true, changed: false }
+        }
+        "plan_take" => {
+            let Some(s) = board.shown.as_mut() else { return none };
+            let id = msg.get("id").and_then(|i| i.as_str()).unwrap_or("");
+            if who.is_empty() || who.len() > 48 {
+                return none;
             }
+            if id.is_empty() {
+                if s.picks.remove(who).is_none() {
+                    return none;
+                }
+            } else {
+                if !s.plan.r.iter().any(|r| r.id == id) || (!s.picks.contains_key(who) && s.picks.len() >= MAX_PICKS) {
+                    return none;
+                }
+                s.picks.insert(who.to_string(), id.to_string());
+            }
+            ShownOutcome { text: base(serde_json::json!({ "who": who, "id": id })), reply: false, changed: true }
+        }
+        "plan_hide" => match board.shown.take() {
+            Some(_) => ShownOutcome { text: base(serde_json::json!({})), reply: false, changed: true },
             None => none,
         },
-        "plan_list" => PlanOutcome { text: Some(serde_json::json!({ "t": "tac", "op": "plans", "m": m, "plans": list }).to_string()), reply: true, changed: false, drop_boards: vec![] },
-        "plan_show" if list.iter().any(|x| x.id == id) => PlanOutcome { text: relay(serde_json::json!({ "id": id })), reply: false, changed: false, drop_boards: vec![] },
         _ => none,
-    };
-    if board.plans.get(m).is_some_and(|l| l.is_empty()) && !out.changed {
-        board.plans.remove(m);
     }
-    out
+}
+
+/// `plan_list{m}`: the sender gets `plans{m,plans}`, the plans an older version kept in this room for that map.
+/// Nothing else changes them any more.
+pub fn list_msg(board: &Board, m: &str) -> String {
+    serde_json::json!({ "t": "tac", "op": "plans", "m": m, "plans": board.plans.get(m).cloned().unwrap_or_default() }).to_string()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Board {
     pub boards: BTreeMap<String, Vec<Stroke>>,
-    /// The playbook: plans per map id, read from storage (`plans:<map>`) when first asked for. Never serialized as a whole.
+    /// Old room plans per map id, read from storage (`plans:<map>`) when first asked for. Never serialized as a whole.
     #[serde(skip)]
     pub plans: BTreeMap<String, Vec<Plan>>,
+    /// The plan on everyone's screen (storage `shown`), once read.
+    #[serde(skip)]
+    pub shown: Option<Shown>,
+    #[serde(skip)]
+    pub shown_loaded: bool,
 }
 
 impl Board {
@@ -327,27 +397,71 @@ mod tests {
     }
 
     #[test]
-    fn plans_add_update_show_del() {
+    fn shown_plan_show_take_hide() {
         let mut b = Board::default();
+        let r = |id: &str| json!({"id":id,"n":"Entry","g":[{"k":9,"t":"Smoke Window","p":[2000,-4],"f":3}],"b":[{"t":"AK-47","p":2700}],"d":[{"k":0,"p":[1,2,3,4]},{"k":1,"p":[5,6,7,8]}]});
         let plan = |roles: Value| json!({"id":"p1","n":"A execute","s":0,"r":roles});
-        let r = |id: &str| json!({"id":id,"n":"Entry","g":[{"k":9,"t":"Smoke Window"}],"b":[{"t":"AK-47","p":2700}]});
-        let add = json!({"m":"de_mirage","plan":plan(json!([r("r1"), r("r2")]))});
-        let o = apply_plan(&mut b, "plan_add", &add, "me");
-        assert!(o.changed && o.text.unwrap().contains("\"from\":\"me\""));
-        assert_eq!(b.plans["de_mirage"][0].r[0].g[0].k, 3);
-        // Too many roles or a bad id is refused.
-        let many = json!({"m":"de_mirage","plan":plan(json!((0..7).map(|i| r(&format!("r{i}"))).collect::<Vec<_>>()))});
-        assert!(!apply_plan(&mut b, "plan_update", &many, "me").changed);
-        assert!(!apply_plan(&mut b, "plan_add", &json!({"m":"de_mirage","plan":{"id":"BAD","n":"x"}}), "me").changed);
-        // Dropping a role drops its boards.
-        let upd = json!({"m":"de_mirage","plan":plan(json!([r("r1")]))});
-        let o = apply_plan(&mut b, "plan_update", &upd, "me");
-        assert_eq!(o.drop_boards, vec!["de_mirage:p1:r2:u", "de_mirage:p1:r2:l"]);
-        // Show is relayed, listing replies to the sender, delete removes.
-        assert!(apply_plan(&mut b, "plan_show", &json!({"m":"de_mirage","id":"p1"}), "me").text.is_some());
-        assert!(apply_plan(&mut b, "plan_show", &json!({"m":"de_mirage","id":"nope"}), "me").text.is_none());
-        assert!(apply_plan(&mut b, "plan_list", &json!({"m":"de_mirage"}), "me").reply);
-        assert!(apply_plan(&mut b, "plan_del", &json!({"m":"de_mirage","id":"p1"}), "me").changed);
-        assert!(b.plans.get("de_mirage").is_none_or(|l| l.is_empty()));
+        let show = json!({"m":"de_mirage","plan":plan(json!([r("r1"), r("r2")]))});
+        let o = apply_shown(&mut b, "plan_show", &show, "me", "me", 1000);
+        assert!(o.changed && !o.reply && o.text.unwrap().contains("\"from\":\"me\""));
+        let s = b.shown.as_ref().unwrap();
+        assert_eq!(s.plan.r[0].g[0].k, 3);
+        assert_eq!(s.plan.r[0].g[0].p, Some([1024, 0]));
+        assert_eq!(s.plan.r[0].g[0].f, None);
+        assert_eq!(s.plan.r[0].d[1].p, vec![5, 6], "a spot keeps one point");
+        // Take a role, a phone's owner too; a role that is not in the plan is refused.
+        assert!(apply_shown(&mut b, "plan_take", &json!({"id":"r2"}), "me", "me", 1100).changed);
+        assert!(apply_shown(&mut b, "plan_take", &json!({"id":"r1"}), "phone1", "pc2", 1100).text.unwrap().contains("\"who\":\"pc2\""));
+        assert!(!apply_shown(&mut b, "plan_take", &json!({"id":"nope"}), "me", "me", 1100).changed);
+        assert_eq!(b.shown.as_ref().unwrap().picks.len(), 2);
+        // A quiet update of the same plan keeps picks of roles that are still there and the time.
+        let upd = json!({"m":"de_mirage","quiet":true,"plan":plan(json!([r("r1")]))});
+        let o = apply_shown(&mut b, "plan_show", &upd, "me", "me", 5000);
+        assert!(o.text.unwrap().contains("\"quiet\":true"));
+        let s = b.shown.as_ref().unwrap();
+        assert_eq!((s.at, s.picks.len()), (1000, 1));
+        // Showing it again (not quiet) starts over.
+        apply_shown(&mut b, "plan_show", &show, "pc2", "pc2", 6000);
+        assert!(b.shown.as_ref().unwrap().picks.is_empty());
+        // Late joiners ask.
+        let o = apply_shown(&mut b, "plan_get", &json!({}), "x", "x", 7000);
+        let v: Value = serde_json::from_str(&o.text.unwrap()).unwrap();
+        assert!(o.reply);
+        assert_eq!((v["op"].as_str(), v["ago"].as_u64(), v["by"].as_str()), (Some("plan_shown"), Some(1000), Some("pc2")));
+        // Hide.
+        assert!(apply_shown(&mut b, "plan_hide", &json!({}), "me", "me", 8000).changed);
+        assert!(!apply_shown(&mut b, "plan_hide", &json!({}), "me", "me", 8000).changed);
+        assert!(!apply_shown(&mut b, "plan_take", &json!({"id":"r1"}), "me", "me", 8000).changed);
+        let v: Value = serde_json::from_str(&apply_shown(&mut b, "plan_get", &json!({}), "x", "x", 9000).text.unwrap()).unwrap();
+        assert!(v["plan"].is_null() && v["op"] == "plan_shown");
+    }
+
+    #[test]
+    fn shown_plan_refuses_bad_input() {
+        let mut b = Board::default();
+        let role = |id: &str, d: Value| json!({"id":id,"n":"Entry","d":d});
+        let bad = [
+            json!({"m":"Bad Map","plan":{"id":"p1","n":"x","r":[]}}),
+            json!({"m":"de_nuke","plan":{"id":"BAD","n":"x"}}),
+            json!({"m":"de_nuke","plan":{"id":"p1","n":"x","s":2}}),
+            json!({"m":"de_nuke","plan":{"id":"p1","n":"x","r":[role("r1", json!([])), role("r1", json!([]))]}}),
+            json!({"m":"de_nuke","plan":{"id":"p1","n":"x","r":[role("r1", json!([{"k":5,"p":[1,2]}]))]}}),
+            json!({"m":"de_nuke","plan":{"id":"p1","n":"x","r":[role("r1", json!([{"k":0,"p":[1,2,3]}]))]}}),
+            json!({"m":"de_nuke","plan":{"id":"p1","n":"x","r":(0..7).map(|i| role(&format!("r{i}"), json!([]))).collect::<Vec<_>>()}}),
+            json!({"m":"de_nuke"}),
+        ];
+        for m in &bad {
+            assert!(!apply_shown(&mut b, "plan_show", m, "me", "me", 1).changed, "{m}");
+        }
+        // Too big: long nade texts on every role still fit, but many long paths do not.
+        let pts: Vec<i64> = (0..MAX_MARK_POINTS as i64 * 2).map(|i| 1000 - i).collect();
+        let marks: Vec<Value> = (0..MAX_MARKS).map(|_| json!({"k":0,"p":pts})).collect();
+        let roles: Vec<Value> = (0..MAX_ROLES).map(|i| json!({"id":format!("r{i}"),"n":"Entry","d":marks})).collect();
+        assert!(!apply_shown(&mut b, "plan_show", &json!({"m":"de_nuke","plan":{"id":"p1","n":"x","r":roles}}), "me", "me", 1).changed);
+        assert!(b.shown.is_none());
+        // Old room plans can still be listed.
+        b.plans.insert("de_nuke".into(), vec![Plan { id: "p9".into(), n: "Old".into(), ..Default::default() }]);
+        assert!(list_msg(&b, "de_nuke").contains("\"p9\""));
+        assert!(list_msg(&b, "de_dust2").contains("\"plans\":[]"));
     }
 }

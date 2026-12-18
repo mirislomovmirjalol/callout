@@ -1,0 +1,183 @@
+/* The room (pages/Room.tsx, SidePanel.tsx, MicRow.tsx). Prefix rm-. The old names that stay
+   (.room, .room-main, .stage, .people-area, .person, .nudge) are read by logic and by the screen tests.
+
+   The controls are the app's bar (components/shell/AppBar.tsx, ui/screens/shell.css). On phones and narrow windows the
+   room's own controls (RoomActions) are its last row. The chat and sounds panel of wide windows belongs to the app. */
+
+/* ======================================================================================== the frame */
+.room {
+  --rm-gap: 16px;
+  --rm-hh: 136px;
+  --rm-hmax: none;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--rm-gap);
+  overflow: hidden;
+  padding: max(var(--rm-gap), var(--safe-t), calc(var(--titlebar-h) + 8px)) var(--pad-r) var(--page-b) var(--pad-l);
+  color: var(--fg);
+}
+:root[data-layout=regular] .room { --rm-gap: 20px; --rm-hh: 148px; --rm-hmax: 680px; }
+:root[data-layout=wide] .room { --rm-gap: 24px; --rm-hh: 148px; --rm-hmax: 760px; }
+:root[data-layout=side] .room { --rm-gap: 12px; }
+@media (max-height: 699px) {
+  .room { --rm-gap: 12px; }
+  :root[data-layout=regular] .room, :root[data-layout=wide] .room { --rm-gap: 16px; }
+  .room, :root[data-layout=regular] .room, :root[data-layout=wide] .room { --rm-hh: 96px; }
+}
+/* The strip an installed desktop app leaves for our title bar drags the window. */
+.rm-titlebar { position: absolute; top: 0; left: 0; right: 0; height: var(--titlebar-h); }
+
+.room-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--rm-gap);
+  min-width: 0;
+  min-height: 0;
+}
+.hdr-slot { box-sizing: border-box; width: 100%; max-width: var(--rm-hmax); height: var(--rm-hh); min-width: 0; margin-inline: auto; }
+:root[data-layout=side] .room-main { grid-template-columns: clamp(160px, 32%, 248px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+:root[data-layout=side] .hdr-slot { grid-row: 1 / -1; height: 100%; max-width: none; }
+
+/* Laptop pose: people above the fold, the controls below it. */
+@media (vertical-viewport-segments: 2) {
+  :root:not([data-rail]):not([data-layout=side]) .room-main { grid-template-rows: auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1, 50dvh) - var(--page-b)); }
+}
+
+/* ======================================================================================== people */
+.stage { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.people-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.people-area::-webkit-scrollbar { display: none; }
+/* More people than fit at the smallest size: they fade out at the edges they scroll under. */
+.people-area[data-scroll] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 20px), transparent); }
+.people-in { display: flex; flex-direction: column; align-items: center; margin: auto; }
+.people { position: relative; flex: none; }
+
+.person {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: var(--r-md);
+  color: var(--fg);
+  text-align: center;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.person::after { content: ""; position: absolute; inset: -8px -8px 0; }
+/* `scale`, not `transform`: the travel and the glide write transforms on these elements frame by frame. */
+.person .pc { transition: scale var(--d-fast) var(--ease-out); }
+.person:active .pc { scale: .95; transition-duration: var(--d-press); }
+:root[data-input=mouse] .person:hover:not(:active) .pc { scale: 1.03; }
+.person.leaving { pointer-events: none; }
+.person .nm, .person .sub { max-width: calc(100% + 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 52 px under the circle in all: lib/people-fit LABEL. */
+.person .nm { margin-top: 12px; font-size: var(--t-body); line-height: 20px; font-weight: 500; letter-spacing: var(--track-md); }
+.person .sub { margin-top: 2px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+:root[data-layout=regular] .person .nm, :root[data-layout=wide] .person .nm { font-size: var(--t-lg); }
+
+/* Nobody else yet: one line and the next thing to do (116 px in all, ALONE_H in Room.tsx). */
+.rm-alone { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 20px; animation: ui-rise 360ms var(--ease-out) both; }
+.rm-alone-a { display: flex; gap: 8px; }
+.rm-alone p { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-align: center; }
+
+/* ======================================================================================== one quiet row above the people */
+.nudge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  min-height: 60px;
+  margin-inline: auto;
+  padding: 8px 6px 8px 14px;
+  border-radius: var(--r-lg);
+  background: var(--tile);
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  animation: ui-rise 360ms var(--ease-out) both;
+}
+.nudge p { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-wrap: pretty; }
+.nudge p b { font-weight: 600; letter-spacing: var(--track-md); overflow-wrap: anywhere; }
+.nudge p span { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.rm-fix {
+  flex: 0 1 auto;
+  min-height: 44px;
+  max-width: 46%;
+  padding: 6px 16px;
+  border-radius: 22px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--t-md);
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: var(--track-md);
+  text-align: center;
+  text-wrap: balance;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+}
+.rm-fix[data-tone=quiet] { background: var(--tile-3); color: var(--fg); max-width: none; flex: none; white-space: nowrap; }
+:root[data-input=mouse] .rm-fix[data-tone=quiet]:hover { background: var(--primary); color: var(--on-primary); }
+.rm-where { max-width: 480px; gap: 8px; flex-wrap: wrap; }
+.rm-where p { flex: 1 0 auto; white-space: nowrap; }
+.rm-fix:active { transform: scale(.97); }
+:root[data-input=mouse] .rm-fix:hover { background: color-mix(in srgb, var(--primary) 88%, var(--bg)); }
+.nudge .ui-ibtn { margin-left: -8px; color: var(--fg-2); }
+/* Short on room: the second sentence goes, the button stays. */
+:root[data-layout=compact] .nudge p span, :root[data-layout=side] .nudge p span { display: none; }
+:root[data-layout=compact] .nudge .ui-sq, :root[data-layout=side] .nudge .ui-sq { display: none; }
+:root[data-layout=side] .nudge { font-size: var(--t-sm); line-height: var(--lh-sm); padding-block: 4px; min-height: 52px; }
+
+/* ======================================================================================== the side panel (wide) */
+.rm-panel {
+  position: absolute;
+  z-index: 25;
+  top: max(16px, var(--safe-t), calc(var(--titlebar-h) + 8px));
+  right: var(--pad-r0);
+  bottom: max(16px, var(--safe-b));
+  width: var(--panel-w);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--sf);
+  box-shadow: var(--edge);
+  animation: rm-panel-in 360ms var(--ease-drawer) both;
+}
+:root.light .rm-panel { box-shadow: var(--shadow-float); }
+@keyframes rm-panel-in { from { opacity: 0; transform: translateX(32px); } }
+/* iPad and the open Duo: the keyboard lies over the page on iOS, so the panel ends above it. */
+:root[data-typing] .rm-panel { bottom: max(16px, var(--safe-b), calc(var(--kb) + 8px)); }
+.rm-panel[data-leaving] { pointer-events: none; animation: rm-panel-out 180ms var(--ease-in) both; }
+@keyframes rm-panel-out { to { opacity: 0; transform: translateX(24px); } }
+:root[data-kb] .rm-panel { animation-duration: 1ms; }
+.rm-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 10px 10px 14px; }
+.rm-panel-switch { flex: 0 1 240px; min-width: 0; }
+:root[data-input=touch] .rm-panel-switch .ui-tabs-list .ui-tab::before { content: ""; position: absolute; inset: -5px 0; }
+.rm-panel-body { flex: 1; display: flex; flex-direction: column; min-height: 0; animation: ui-fade 200ms var(--ease-out); }
+.rm-panel-scroll { flex: 1; min-height: 0; padding: 6px 16px 20px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.rm-panel-scroll::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-alone, .nudge { animation-name: ui-fade; }
+  .rm-panel { animation-name: ui-fade; }
+  .person:active .pc, :root[data-input=mouse] .person:hover:not(:active) .pc { scale: none; }
+}

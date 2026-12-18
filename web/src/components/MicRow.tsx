@@ -1,12 +1,13 @@
+import '@/ui/screens/settings.css'
 import { useEffect } from 'react'
-import { Icon } from '@/components/Icon'
+import { IconButton, Info, Sq } from '@/ui/kit'
 import { applyWatchFix, dismissWatch, startMicWatch, watchStore } from '@/lib/mic-watch'
+import { t } from '@/lib/i18n'
 import { useStore } from '@/lib/store'
-import './features.css'
 
 /**
- * The mic doctor's quiet row: at most one thing that is wrong with your mic, in plain words, with a one-click fix.
- * It also runs the watch while the room is open. Shows nothing when all is well.
+ * The mic doctor's quiet row: at most one thing that is wrong with your mic, in a few words, with a one-click fix.
+ * The reason waits behind the (i). It also runs the watch while the room is open. Shows nothing when all is well.
  */
 export function MicRow() {
   useEffect(() => startMicWatch(), [])
@@ -14,17 +15,15 @@ export function MicRow() {
   if (!issue) return null
   return (
     <div className="nudge mic-row" role="status" aria-live="polite" data-watch={issue.kind}>
-      <p>
-        <b>{issue.title}</b> <span>{issue.detail}</span>
-      </p>
+      <Sq icon="mic" color="var(--orange)" size="lg" />
+      <p>{t(issue.title)}</p>
+      <Info text={t(issue.detail)} about={t(issue.title)} />
       {issue.fixLabel && (
-        <button type="button" className="pill-btn" onClick={applyWatchFix}>
-          {issue.fixLabel}
+        <button type="button" className="rm-fix" onClick={applyWatchFix}>
+          {t(issue.fixLabel)}
         </button>
       )}
-      <button type="button" className="x" aria-label="Not now" onClick={dismissWatch}>
-        <Icon name="x" size={18} stroke={2} />
-      </button>
+      <IconButton icon="x" tone="plain" iconSize={18} label={t('Not now')} onClick={dismissWatch} />
     </div>
   )
 }

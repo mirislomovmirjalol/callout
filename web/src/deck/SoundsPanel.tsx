@@ -18,27 +18,22 @@ const ICON: Record<string, IconName> = {
   boing: 'spring',
 }
 
-function Tile({ id, label, i, tone }: { id: string; label: string; i: number; tone: ObjectColor }) {
-  const ref = useRef<HTMLButtonElement>(null)
-  const color = colorVar(tone)
-  const play = (e: React.MouseEvent) => {
+function Tile({ id, label, tone }: { id: string; label: string; tone: ObjectColor }) {
+  const ring = useRef<HTMLSpanElement>(null)
+  const play = () => {
     tick()
     command({ action: 'sound', args: { sound: id } })
-    const el = ref.current
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const r = el.getBoundingClientRect()
-    const dot = document.createElement('span')
-    dot.className = 'ripple'
-    dot.style.cssText = `left:${e.clientX - r.left}px;top:${e.clientY - r.top}px;width:${r.width * 2.2}px;height:${r.width * 2.2}px;--rc:${color}`
-    el.appendChild(dot)
-    dot.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 0.3 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.23,1,.32,1)' }).onfinish = () => dot.remove()
+    // A ring leaves the pad, once per press: it went out.
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    ring.current?.animate([{ transform: 'scale(1)', opacity: 0.9 }, { transform: still ? 'scale(1)' : 'scale(1.06)', opacity: 0 }], { duration: 420, easing: 'cubic-bezier(.23,1,.32,1)' })
   }
   return (
-    <button ref={ref} type="button" className="stile" style={{ ['--i' as string]: i } as CSSProperties} onClick={play}>
-      <span className="sdot" style={{ background: color, ['--obj' as string]: color } as CSSProperties}>
-        <Filled name={ICON[id] ?? 'sounds'} size={24} />
+    <button type="button" className="stile" data-col={tone} style={{ '--c': colorVar(tone) } as CSSProperties} onClick={play}>
+      <span className="sdot">
+        <Filled name={ICON[id] ?? 'sounds'} size={30} />
       </span>
-      {label}
+      <span>{label}</span>
+      <span ref={ring} className="sring" aria-hidden="true" />
     </button>
   )
 }
@@ -51,8 +46,8 @@ export function SoundsPanel() {
     <>
       <div className="scroll">
         <div className="tiles">
-          {sounds.map((s, i) => (
-            <Tile key={s.id} id={s.id} label={s.label} i={i} tone={s.color} />
+          {sounds.map((s) => (
+            <Tile key={s.id} id={s.id} label={s.label} tone={s.color} />
           ))}
         </div>
       </div>

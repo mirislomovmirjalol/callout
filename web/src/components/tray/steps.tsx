@@ -7,16 +7,18 @@ import { HeaderPreview } from '@/components/RoomPreview'
 import { ACCOUNT_STEPS } from '@/components/tray/account-defs'
 import { SETTINGS_STEPS, warmSettings } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
+import { InviteLink, RoomCode, readJoinInput, roomLink, useCodeJoin } from '@/components/InviteLink'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, type StepName } from '@/components/tray/tray-store'
-import { Btn, PillSlider, Row, TextField, ToggleRow } from '@/components/tray/ui'
+import { Btn, PillSlider, Row, Sq, TextField, ToggleRow } from '@/components/tray/ui'
+import '@/ui/screens/trays.css'
 import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type RoomLook } from '@/lib/identity'
 import { roomEnd, slugify } from '@/lib/slug'
 import { freeRoomColor, removeRecent, useRoomLook } from '@/lib/recent'
 import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/limits'
 import { api, refreshSquads, useAccount } from '@/lib/account'
 import { enterSpace } from '@/lib/enter'
-import { finalizeSpace, SPACE_RE } from '@/lib/router'
+import { navigate } from '@/lib/router'
 import { captureCard } from '@/lib/travel'
 import { createChannel, kickFromRoom, moveToChannel, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { setVolume, useSetting } from '@/lib/settings'
@@ -25,6 +27,7 @@ import { reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
 import { sameFields, useSelect } from '@/lib/ui-store'
 import { colorVar } from '@/lib/identity'
+import { t } from '@/lib/i18n'
 
 const PersonPosition = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PersonPosition })))
 
@@ -47,9 +50,9 @@ function usePeerStats(id: string): PeerStats | null {
 }
 
 function route(peer: PeerStats): string {
-  if (peer.connectionState === 'connected' && peer.type) return ROUTE_LABEL[peer.type]
-  if (peer.connectionState === 'disconnected' || peer.connectionState === 'failed') return 'Reconnecting'
-  return 'Connecting'
+  if (peer.connectionState === 'connected' && peer.type) return t(ROUTE_LABEL[peer.type])
+  if (peer.connectionState === 'disconnected' || peer.connectionState === 'failed') return t('Reconnecting')
+  return t('Connecting')
 }
 
 function PersonBody({ id }: { id: string }) {
@@ -81,30 +84,30 @@ function PersonBody({ id }: { id: string }) {
   if (gone) return null
 
   let sub: string
-  if (self) sub = me.ping === null ? 'That is you' : `That is you, ${me.ping} ms to the server`
+  if (self) sub = me.ping === null ? t('That is you') : t('That is you, {n} ms to the server', { n: me.ping })
   else if (peer) {
     const label = route(peer)
     sub = peer.delayMs === null ? label : `${label}, ${Math.round(peer.delayMs)} ms`
-    if (peer.delayMs !== null && peer.delayMs >= 150) sub = `Weak connection, ${Math.round(peer.delayMs)} ms`
-    if (peer.host) sub = `Host, ${sub}`
+    if (peer.delayMs !== null && peer.delayMs >= 150) sub = t('Weak connection, {n} ms', { n: Math.round(peer.delayMs) })
+    if (peer.host) sub = `${t('Host')}, ${sub}`
   } else sub = ''
 
   return (
     <div>
-      <div className="ptop">
-        <PersonCircle name={name} color={color} size={72} />
-        <div className="nm">{self ? `${name} (you)` : name}</div>
-        <div className="sub num">{sub}</div>
+      <div className="tr-person">
+        <PersonCircle name={name} color={color} size={88} />
+        <div className="nm">{self ? t('{name} (you)', { name }) : name}</div>
+        <div className="sub">{sub}</div>
       </div>
       {self ? (
-        <div className="stack">
-          <ToggleRow icon="moon" label="Away" hint="Friends see you as away" on={me.away} onChange={setAway} />
-          <Row icon="mic" label="Microphone" onClick={() => tray.go('settings.mic')} />
+        <div className="ui-stack">
+          <ToggleRow icon="moon" tint="var(--indigo)" label={t('Away')} hint={t('Friends see you as away')} on={me.away} onChange={setAway} />
+          <Row icon="mic" tint="var(--red)" label={t('Microphone')} onClick={() => tray.go('settings.mic')} />
         </div>
       ) : (
         <>
           <PillSlider
-            label="Volume"
+            label={t('Volume')}
             value={volume}
             min={0}
             max={200}
@@ -112,16 +115,18 @@ function PersonBody({ id }: { id: string }) {
             detent={100}
             onChange={(v) => setVolume(name, v)}
           />
-          {volume > 100 && <p className="note warn" role="status" style={{ marginTop: 8 }}>Boost adds delay. Ask them to raise their mic level instead.</p>}
-          <div className="stack mt">
-            <ToggleRow icon="volumeoff" label="Mute for me" on={localMuted} onChange={() => toggleLocalMute(name)} />
-            <ToggleRow icon="sound" label="Mute their sounds" on={soundMuted} onChange={() => toggleSoundMute(name)} />
-            <ToggleRow icon="star" label="Priority" hint="Everyone else gets quieter while they talk" on={priority} onChange={(v) => setPriority(name, v)} />
-            <Row icon="wave" label="Connection details" onClick={() => tray.go('peerstats', { id })} />
+          {volume > 100 && <p className="ui-note tr-warn" data-size="sm" role="status">{t('Boost adds delay. Ask them to raise their mic level instead.')}</p>}
+          <div className="ui-stack tr-gap">
+            <ToggleRow icon="volumeoff" tint="var(--graphite)" label={t('Mute for me')} on={localMuted} onChange={() => toggleLocalMute(name)} />
+            <ToggleRow icon="sound" tint="var(--orange)" label={t('Mute their sounds')} on={soundMuted} onChange={() => toggleSoundMute(name)} />
+            <ToggleRow icon="star" tint="var(--gold)" label={t('Priority')} hint={t('Everyone else gets quieter while they talk')} on={priority} onChange={(v) => setPriority(name, v)} />
+            <Row icon="wave" tint="var(--teal)" label={t('Connection details')} onClick={() => tray.go('peerstats', { id })} />
             {iAmHost && peer?.uid && !peer.host && (
               <Row
                 icon="leave"
-                label="Remove from squad"
+                tint="var(--red)"
+                tone="danger"
+                label={t('Remove from squad')}
                 chevron={false}
                 onClick={() => {
                   kickFromRoom(id)
@@ -130,21 +135,23 @@ function PersonBody({ id }: { id: string }) {
               />
             )}
           </div>
-          <Suspense fallback={null}>
-            <PersonPosition id={id} />
-          </Suspense>
+          <div className="tr-gap">
+            <Suspense fallback={null}>
+              <PersonPosition id={id} />
+            </Suspense>
+          </div>
         </>
       )}
     </div>
   )
 }
 
-const ms = (v: number | null) => (v === null ? 'Not measured' : `${Math.round(v)} ms`)
+const ms = (v: number | null) => (v === null ? t('Not measured') : `${Math.round(v)} ms`)
 
 function PeerStatsBody({ id }: { id: string }) {
   const peer = usePeerStats(id)
   if (!peer) return null
-  const output = peer.outputMs === null ? 'Not measured' : peer.playout === 'native' ? `About ${Math.round(peer.outputMs)} ms` : `${Math.round(peer.outputMs)} ms`
+  const output = peer.outputMs === null ? t('Not measured') : peer.playout === 'native' ? t('About {n} ms', { n: Math.round(peer.outputMs) }) : `${Math.round(peer.outputMs)} ms`
   const items: Array<[string, string]> = [
     ['Delay', ms(peer.delayMs)],
     ['Route', route(peer)],
@@ -154,13 +161,13 @@ function PeerStatsBody({ id }: { id: string }) {
     ['Buffer', ms(peer.jitterBufferMs)],
     ['Lost', String(peer.packetsLost)],
     ['Frame', ms(peer.frameMs)],
-    ['Bitrate', peer.bitrateKbps === null ? 'Not measured' : `${Math.round(peer.bitrateKbps)} kbps`],
+    ['Bitrate', peer.bitrateKbps === null ? t('Not measured') : `${Math.round(peer.bitrateKbps)} kbps`],
   ]
   return (
-    <div className="stats">
+    <div className="tr-stats">
       {items.map(([k, v]) => (
-        <div key={k} className="stat">
-          <span>{k}</span>
+        <div key={k} className="tr-stat">
+          <span>{t(k)}</span>
           <b>{v}</b>
         </div>
       ))}
@@ -171,40 +178,21 @@ function PeerStatsBody({ id }: { id: string }) {
 /* ------------------------------------------------------------------ invite */
 
 function InviteBody({ space, locked }: { space: string; locked?: boolean }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef(0)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const link = `${location.origin}/r/${space}`
+  const link = roomLink(space)
   const look = useRoomLook(space)
   const color = look.color === 'graphite' ? 'violet' : look.color === 'gold' ? 'graphite' : look.color
-  const canShare = typeof navigator.share === 'function'
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-      window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      setCopied(false)
-    }
-  }
   return (
-    <div>
-      <QrDots text={link} color={colorVar(color)} label={`QR code for ${link}`} intro />
-      <div className="linkrow num">
+    <div className="tr-body">
+      <RoomCode space={space} />
+      <QrDots text={link} color={colorVar(color)} label={t('QR code for {link}', { link })} intro />
+      <div className="tr-link">
         <Icon name="link" size={18} />
         <span>{link.replace(/^https?:\/\//, '')}</span>
       </div>
-      {locked && <p className="note" style={{ margin: '-8px 4px 14px', textAlign: 'center' }}>It has a password, so send that separately.</p>}
-      <Btn label={copied ? 'Copied' : 'Copy link'} onClick={copy} aria-live="polite" />
-      {canShare && (
-        <Btn
-          label="Share"
-          tone="quiet"
-          className="mt8"
-          onClick={() => navigator.share({ title: 'Callout', text: `Join ${spaceTitle(space)} on Callout`, url: link }).catch(() => undefined)}
-        />
-      )}
+      {locked && <p className="ui-note tr-center" style={{ marginBottom: 'var(--s-3)' }}>{t('It has a password: send that separately.')}</p>}
+      <div style={{ marginTop: 'var(--s-4)' }}>
+        <InviteLink space={space} />
+      </div>
     </div>
   )
 }
@@ -214,9 +202,7 @@ function InviteBody({ space, locked }: { space: string; locked?: boolean }) {
 /** Asks for a name only when there is none yet, so creating and joining stay one step. */
 function NameField({ value, onChange, invalid }: { value: string; onChange: (v: string) => void; invalid: boolean }) {
   return (
-    <div className="mt8">
-      <TextField label="Your name" placeholder="Your name" maxLength={24} autoComplete="nickname" invalid={invalid} value={value} onChange={(e) => onChange(e.target.value)} />
-    </div>
+    <TextField label={t('Your name')} placeholder={t('Your name')} maxLength={24} autoComplete="nickname" invalid={invalid} value={value} onChange={(e) => onChange(e.target.value)} />
   )
 }
 
@@ -229,7 +215,7 @@ function NewRoomBody() {
   const hasNick = nick.trim() !== ''
   const owner = (hasNick ? nick : name).trim()
   const [typed, setTyped] = useState<string | null>(null)
-  const title = typed ?? (owner ? `${owner}'s room` : 'My room')
+  const title = typed ?? (owner ? t("{name}'s room", { name: owner }) : t('My room'))
   // The random end is picked once, so the id does not change while you type.
   const end = useRef('')
   if (!end.current) end.current = roomEnd()
@@ -265,68 +251,88 @@ function NewRoomBody() {
     else setBusy(false)
   }
   return (
-    <form onSubmit={(e) => void create(e)}>
-      <div className="prev" ref={prev}>
+    <form className="tr-form" onSubmit={(e) => void create(e)}>
+      <div className="tr-prev" ref={prev}>
         <HeaderPreview space={space} look={look} />
       </div>
-      <TextField label="Room name" placeholder="Room name" maxLength={24} autoComplete="off" enterKeyHint="go" value={title} onChange={(e) => setTyped(e.target.value)} />
+      <TextField label={t('Room name')} placeholder={t('Room name')} maxLength={24} autoComplete="off" enterKeyHint="go" value={title} onChange={(e) => setTyped(e.target.value)} />
       {!hasNick && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
-      <div className="gpick mt" role="radiogroup" aria-label="Glyph">
+      <div className="tr-pick" data-kind="glyph" role="radiogroup" aria-label={t('Glyph')} style={{ '--c': colorVar(look.color) } as React.CSSProperties}>
         {GLYPHS.map((g) => (
-          <button key={g} type="button" className="gp" role="radio" aria-label={g} aria-checked={look.glyph === g} onClick={() => setLook({ ...look, glyph: g })}>
-            <Glyph name={g} size={20} />
+          <button key={g} type="button" className="tr-gp" role="radio" aria-label={g} aria-checked={look.glyph === g} onClick={() => setLook({ ...look, glyph: g })}>
+            <Glyph name={g} size={22} />
           </button>
         ))}
       </div>
-      <div className="cpick" role="radiogroup" aria-label="Colour">
+      <div className="tr-pick" data-kind="color" role="radiogroup" aria-label={t('Colour')}>
         {OBJECT_COLORS.map((c) => (
-          <button key={c} type="button" className="cp" data-c={c} role="radio" aria-label={c} aria-checked={look.color === c} style={{ '--c': colorVar(c) } as React.CSSProperties} onClick={() => setLook({ ...look, color: c })} />
+          <button key={c} type="button" className="tr-cp" data-c={c} role="radio" aria-label={c} aria-checked={look.color === c} style={{ '--c': colorVar(c) } as React.CSSProperties} onClick={() => setLook({ ...look, color: c })}>
+            <span className="tk" aria-hidden="true">
+              <Icon name="check" size={22} stroke={2.5} />
+            </span>
+          </button>
         ))}
       </div>
-      {user && (
-        <div className="stack" style={{ marginBottom: 14 }}>
-          <ToggleRow icon="lock" label="Members only" hint="Only people you invite. Keeps its chat." on={squad} onChange={setSquad} />
-        </div>
-      )}
-      {bad && <p className="note bad" role="status" style={{ margin: '0 4px 12px' }}>{bad}</p>}
-      <Btn label={busy ? 'Creating' : 'Create'} type="submit" disabled={busy || !title.trim()} />
+      {user && <ToggleRow icon="lock" tint="var(--violet)" label={t('Members only')} hint={t('Only people you invite. Keeps its chat.')} on={squad} onChange={setSquad} />}
+      {bad && <p className="ui-note" data-tone="bad" role="status">{bad}</p>}
+      <Btn label={busy ? t('Creating') : t('Create')} type="submit" disabled={busy || !title.trim()} />
     </form>
   )
 }
 
+/** A room code (six digits, joins by itself) or a room link. */
 function JoinBody() {
   const nick = useSetting('nickname')
   const [text, setText] = useState('')
   const [name, setName] = useState('')
   const [need, setNeed] = useState(false)
-  const space = useMemo(() => {
-    const t = text.trim()
-    const m = /\/r\/([^/?#\s]+)/.exec(t)
-    return finalizeSpace(m ? decodeURIComponent(m[1]) : t)
-  }, [text])
-  const ok = SPACE_RE.test(space)
+  const typed = useMemo(() => readJoinInput(text), [text])
+  const space = typed?.kind === 'room' ? typed.space : ''
+  const lobby = (room: string) => {
+    tray.close({ noFocus: true })
+    navigate(`/r/${room}`)
+  }
+  const { state, check } = useCodeJoin(lobby)
   const hasNick = nick.trim() !== ''
+  const change = (v: string) => {
+    setText(v)
+    check(v)
+  }
   const go = (e?: FormEvent) => {
     e?.preventDefault()
-    if (!ok) return
+    if (!space) return
     if (!hasNick && !name.trim()) return setNeed(true)
     if (enterSpace(space, hasNick ? undefined : name)) tray.close({ noFocus: true })
   }
   return (
-    <form onSubmit={go}>
-      <TextField label="Room link" placeholder="Paste a room link" autoComplete="off" autoCapitalize="none" inputMode="url" value={text} onChange={(e) => setText(e.target.value)} />
-      {!hasNick && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
-      <p className="note" style={{ margin: '12px 4px 16px' }}>Ask a friend for their link, or scan their code.</p>
-      <Btn label="Join" type="submit" disabled={!ok} />
+    <form className="tr-form" onSubmit={go}>
+      <TextField
+        label={t('Room code or link')}
+        placeholder={t('Room code or link')}
+        autoComplete="off"
+        autoCapitalize="none"
+        autoFocus
+        inputMode="text"
+        value={text}
+        invalid={state === 'none'}
+        onChange={(e) => change(e.target.value)}
+      />
+      {state === 'none' && <p className="ui-note" data-tone="bad" role="status">{t('No room with that code. It lasts 24 hours.')}</p>}
+      {state === 'error' && <p className="ui-note" data-tone="bad" role="status">{t('Could not reach the server. Try again.')}</p>}
+      {!hasNick && space && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
+      <Btn label={state === 'looking' ? t('Looking') : t('Join')} type="submit" disabled={!space} />
     </form>
   )
 }
 
 function RemoveRoomBody({ space }: { space: string }) {
   return (
-    <div>
-      <p className="note" style={{ margin: '0 4px 16px' }}>{spaceTitle(space)} stays open for everyone else. You can join it again with its link.</p>
-      <Btn label="Remove from this device" tone="danger" onClick={() => { removeRecent(space); tray.close() }} />
+    <div className="tr-body">
+      <div className="tr-calm">
+        <Sq icon="leave" color="var(--red)" size="xl" />
+        <p className="ui-note">{spaceTitle(space)} stays open for everyone else. You can join it again with its link.</p>
+      </div>
+      <Btn label={t('Remove from this device')} tone="danger" onClick={() => { removeRecent(space); tray.close() }} />
     </div>
   )
 }
@@ -339,7 +345,7 @@ function ChannelsBody() {
   const online = useStore(sessionStore, (s) => s.socket === 'open')
   const full = channels.length >= MAX_CHANNELS
   return (
-    <div className="stack" role="radiogroup" aria-label="Channels">
+    <div className="ui-stack tr-ch" role="radiogroup" aria-label={t('Channels')}>
       {channels.map((c) => {
         const active = c.id === current
         const crowded = c.members.length >= CHANNEL_CAPACITY && !active
@@ -349,26 +355,26 @@ function ChannelsBody() {
             type="button"
             role="radio"
             aria-checked={active}
-            className="row"
+            className="ui-row"
             disabled={!online || crowded}
-            title={crowded ? 'This channel is full' : undefined}
+            title={crowded ? t('This channel is full') : undefined}
             onClick={() => {
               if (!active) moveToChannel(c.id)
               window.setTimeout(() => tray.close(), reducedMotion() ? 0 : 160)
             }}
           >
-            <Icon name="hash" />
-            <span>{c.name}</span>
-            {c.members.length > 0 && <span className="v num">{c.members.length}</span>}
-            <span className="tick">
-              <Icon name="check" size={20} stroke={2} />
+            <Sq icon="hash" color="var(--teal)" />
+            <span className="lbl">{c.name}</span>
+            {c.members.length > 0 && <span className="val ui-num">{c.members.length}</span>}
+            <span className="ui-tick">
+              <Icon name="check" size={20} stroke={2.25} />
             </span>
           </button>
         )
       })}
-      <button type="button" className="row" disabled={!online || full} title={full ? `A room holds up to ${MAX_CHANNELS} channels` : undefined} onClick={() => tray.go('newchannel')}>
-        <Icon name="plus" />
-        <span>New channel</span>
+      <button type="button" className="ui-row" disabled={!online || full} title={full ? t('A room holds up to {n} channels', { n: MAX_CHANNELS }) : undefined} onClick={() => tray.go('newchannel')}>
+        <Sq icon="plus" color="var(--graphite)" />
+        <span className="lbl">{t('New channel')}</span>
       </button>
     </div>
   )
@@ -384,12 +390,10 @@ function NewChannelBody() {
     tray.close()
   }
   return (
-    <form onSubmit={go}>
-      <div className="field">
-        <input type="text" placeholder="Channel name" aria-label="Channel name" maxLength={MAX_CHANNEL_NAME} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <p className="note" style={{ margin: '12px 4px 16px' }}>You move into it as soon as it exists.</p>
-      <Btn label="Create" type="submit" disabled={!clean} />
+    <form className="tr-form" onSubmit={go}>
+      <TextField label={t('Channel name')} placeholder={t('Channel name')} maxLength={MAX_CHANNEL_NAME} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+      <p className="ui-note">{t('You move into it as soon as it exists.')}</p>
+      <Btn label={t('Create')} type="submit" disabled={!clean} />
     </form>
   )
 }
@@ -399,29 +403,33 @@ function NewChannelBody() {
 /** The two steps on an iPhone, drawn: the Share button, then Add to Home Screen. */
 function HomeScreenBody() {
   return (
-    <div className="hs-steps">
-      <div className="hs-step">
-        <span className="hs-n num">1</span>
-        <span className="hs-t">Tap Share in the bar</span>
-        <span className="hs-art" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <div className="tr-hs">
+      <div className="tr-hs-step">
+        <div className="tr-hs-top">
+          <span className="tr-hs-n">1</span>
+          <span className="tr-hs-t">{t('Tap Share in the bar')}</span>
+        </div>
+        <div className="tr-hs-menu" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 15V3.5M8 7l4-4 4 4" />
             <path d="M7.5 10H7a2 2 0 0 0-2 2v6.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V12a2 2 0 0 0-2-2h-.5" />
           </svg>
-        </span>
+        </div>
       </div>
-      <div className="hs-step">
-        <span className="hs-n num">2</span>
-        <span className="hs-t">Choose Add to Home Screen</span>
-        <span className="hs-art wide" aria-hidden="true">
+      <div className="tr-hs-step">
+        <div className="tr-hs-top">
+          <span className="tr-hs-n">2</span>
+          <span className="tr-hs-t">{t('Choose Add to Home Screen')}</span>
+        </div>
+        <div className="tr-hs-menu" aria-hidden="true">
+          <span>{t('Add to Home Screen')}</span>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
             <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
             <path d="M12 8v8M8 12h8" />
           </svg>
-          <span>Add to Home Screen</span>
-        </span>
+        </div>
       </div>
-      <p className="note">Callout then opens full screen, like any other app.</p>
+      <p className="ui-note">{t('Callout then opens full screen, like any other app.')}</p>
     </div>
   )
 }
@@ -429,18 +437,18 @@ function HomeScreenBody() {
 /* ------------------------------------------------------------------ registry */
 
 export const STEPS: Record<StepName, StepDef> = {
-  person: { title: () => '', aria: (p) => `${p.id === 'self' ? 'You' : (sessionStore.get().peers.find((x) => x.id === p.id)?.name ?? 'Person')}`, Body: PersonBody },
-  peerstats: { title: () => 'Connection', Body: PeerStatsBody },
-  sounds: { title: () => 'Sounds', Body: SoundsBody },
-  invite: { title: () => 'Invite', Body: InviteBody },
+  person: { title: () => '', aria: (p) => `${p.id === 'self' ? t('You') : (sessionStore.get().peers.find((x) => x.id === p.id)?.name ?? t('Person'))}`, Body: PersonBody },
+  peerstats: { title: () => t('Connection'), Body: PeerStatsBody },
+  sounds: { title: () => t('Sounds'), Body: SoundsBody },
+  invite: { title: () => t('Invite'), Body: InviteBody },
   removeroom: { title: (p) => spaceTitle(String(p.space ?? '')), Body: RemoveRoomBody },
-  newroom: { title: () => 'New room', Body: NewRoomBody },
-  newroom2: { title: () => 'New room', Body: NewRoomBody },
-  homescreen: { title: () => 'Home Screen', Body: HomeScreenBody },
-  join: { title: () => 'Join with a link', Body: JoinBody },
-  channels: { title: () => 'Channels', Body: ChannelsBody },
-  newchannel: { title: () => 'New channel', Body: NewChannelBody },
-  chat: { title: () => 'Chat', Body: ChatBody },
+  newroom: { title: () => t('New room'), Body: NewRoomBody },
+  newroom2: { title: () => t('New room'), Body: NewRoomBody },
+  homescreen: { title: () => t('Home Screen'), Body: HomeScreenBody },
+  join: { title: () => t('Join with a link'), Body: JoinBody },
+  channels: { title: () => t('Channels'), Body: ChannelsBody },
+  newchannel: { title: () => t('New channel'), Body: NewChannelBody },
+  chat: { title: () => t('Chat'), Body: ChatBody },
   ...SETTINGS_STEPS,
   ...ACCOUNT_STEPS,
 }

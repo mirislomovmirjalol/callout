@@ -1,0 +1,147 @@
+/* The chat (components/ChatPanel.tsx): in the side panel of a wide window, in the tray everywhere else. Prefix rm-.
+   Messages are bubbles; a group starts with the sender's circle and their name in their colour. Yours sit on the
+   trailing side, tinted with your colour. */
+
+.chat { --px: 16px; display: flex; flex-direction: column; flex: 1; box-sizing: border-box; height: 100%; min-height: 0; }
+.rm-msgs-wrap { position: relative; flex: 1; min-height: 0; }
+.rm-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 8px var(--px) 14px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+.rm-msgs::-webkit-scrollbar { display: none; }
+.rm-msgs:focus-visible { outline-offset: -2px; border-radius: var(--r-md); }
+/* A short conversation rests on the input, as in any messenger. */
+.rm-msgs > :first-child { margin-top: auto; }
+.rm-msgs[data-empty] { align-items: center; justify-content: center; }
+.rm-msgs[data-empty] > :first-child { margin: auto; }
+.rm-msgs .ui-empty { padding: var(--s-4) var(--s-2); }
+
+.rm-mg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+.rm-mg-body { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.rm-mg-head { display: flex; align-items: baseline; gap: 8px; max-width: 100%; min-height: 20px; padding: 0 4px 2px; box-sizing: border-box; font-size: var(--t-sm); line-height: var(--lh-sm); }
+.rm-mg-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--c) 82%, var(--fg)); font-weight: 600; }
+.rm-mg[data-ink=graphite] .rm-mg-head span { color: var(--fg-2); }
+.rm-mg-head time { flex: none; color: var(--fg-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.rm-bubble {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 8px 13px 9px;
+  border-radius: var(--r-md);
+  background: var(--tile);
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+  letter-spacing: var(--track-md);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* Bubbles of one group: the corners between them tighten on the sender's side. */
+.rm-bubble:not(:nth-child(2)) { border-top-left-radius: 7px; }
+.rm-bubble:not(:last-child) { border-bottom-left-radius: 7px; }
+.rm-bubble a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+.rm-mg[data-mine] { grid-template-columns: minmax(0, 1fr); padding-left: 38px; }
+.rm-mg[data-mine] > .pc { display: none; }
+.rm-mg[data-mine] .rm-mg-body { align-items: flex-end; }
+.rm-mg[data-mine] .rm-bubble { background: color-mix(in srgb, var(--c) 26%, var(--tile)); border-radius: var(--r-md); }
+.rm-mg[data-mine] .rm-bubble:not(:nth-child(2)) { border-top-right-radius: 7px; }
+.rm-mg[data-mine] .rm-bubble:not(:last-child) { border-bottom-right-radius: 7px; }
+.rm-mg[data-mine][data-ink=graphite] .rm-bubble { background: var(--tile-3); }
+:root.light .rm-mg[data-mine][data-ink=graphite] .rm-bubble { background: var(--tile-2); }
+
+.rm-mg[data-new], .rm-bubble[data-new] { animation: ui-rise 300ms var(--ease-out) backwards; }
+@media (prefers-reduced-motion: reduce) { .rm-mg[data-new], .rm-bubble[data-new] { animation-name: ui-fade; } }
+
+/* You are reading further up and something new came. */
+.rm-missed {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-float);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  translate: -50% 0;
+  transition: transform var(--d-press) var(--ease-out);
+  animation: ui-rise 260ms var(--ease-out);
+}
+.rm-missed::before { content: ""; position: absolute; inset: -4px; }
+.rm-missed:active { transform: scale(.96); }
+
+.rm-chat-note { margin: 0 var(--px) 8px; padding: 0 4px; color: var(--caution); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.rm-chat-form { flex: none; padding: 4px var(--px) var(--px); }
+.chat-in {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 6px 0 18px;
+  border-radius: var(--r-full);
+  background: var(--tile);
+  box-shadow: inset 0 0 0 0 transparent;
+  transition: box-shadow var(--d-fast) var(--ease-out);
+}
+.chat-in:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.chat-in input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font-size: var(--t-body);
+  letter-spacing: var(--track-md);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.chat-in input::placeholder { color: var(--fg-3); opacity: 1; }
+.send {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  opacity: 0;
+  transform: scale(.86);
+  pointer-events: none;
+  transition: transform var(--d-fast) var(--ease-out), opacity var(--d-fast) var(--ease-out);
+}
+.send::before { content: ""; position: absolute; inset: -5px; }
+.send.on { opacity: 1; transform: none; pointer-events: auto; }
+.send.on:active { transform: scale(.92); transition-duration: var(--d-press); }
+.rm-chat-count { padding: 6px 12px 0; color: var(--fg-3); font-size: var(--t-xs); line-height: var(--lh-xs); text-align: right; }
+
+/* In the tray: the list is as tall as its messages up to what the screen (and the keyboard) leaves; the input is the
+   last thing in the tray, which rides on the keyboard (--kb, ui/tray.css). */
+.chat[data-tray] { --px: 0px; flex: none; height: auto; }
+.chat[data-tray] .rm-msgs-wrap { flex: none; }
+.chat[data-tray] .rm-msgs {
+  --room-for: calc(var(--vvh, 100dvh) - var(--safe-t) - 220px);
+  height: auto;
+  min-height: min(220px, var(--room-for));
+  max-height: max(96px, min(52dvh, 460px, var(--room-for)));
+  padding-top: 2px;
+}
+.chat[data-tray] .rm-chat-form { padding-top: 6px; }

@@ -27,7 +27,12 @@ import {
   type DeckNoise,
   type DeckMode,
   type DeckState,
+  type DeckPlans,
+  PLANS_ID,
 } from './deck-protocol'
+import { hasPlan, playbook, plansFor, savePlan } from './playbook'
+import { copyPlan, fitPlan } from './playbook-core'
+import { plans as roomPlans } from './tactics'
 import type { ObjectColor } from './identity'
 import { noticeStore, pushNotice } from './notices'
 import { getRoomLook } from './recent'
@@ -298,6 +303,7 @@ export function buildState(): DeckState {
     away: s.away,
     mode: set.transmitMode,
     noise: set.suppression,
+    gate: set.threshold,
     micId: set.micId,
     outputId: set.outputId,
     inputs: devices.inputs,
@@ -475,10 +481,46 @@ export function applyCommand(action: string, args: unknown, from?: string): bool
       return typeof a.text === 'string' && sendChat(a.text)
     case 'setting':
       return applySetting(a.key, a.value)
+    case 'plans':
+      if (!from || typeof a.map !== 'string' || !/^[a-z0-9_]{1,24}$/.test(a.map)) return false
+      planMaps.set(from, a.map)
+      sendPlans(from, a.map)
+      return true
+    case 'plan_keep': {
+      const s = roomPlans.get().shown
+      if (!s || hasPlan(s.id)) return false
+      return savePlan(s.m, copyPlan(s.plan))
+    }
     default:
       return false
   }
 }
+
+// ---- my plans on the phone: it asks for a map, and gets them again whenever they change --------------------------
+
+/** The map each deck last asked plans for. */
+const planMaps = new Map<string, string>()
+let plansTimer = 0
+
+function sendPlans(to: string, map: string) {
+  // Under the 64 KiB frame once in base64: the plans made last go first if a map has very many.
+  let list = plansFor(playbook.get().items, map).map(fitPlan)
+  const size = () => new TextEncoder().encode(JSON.stringify(list)).length
+  while (list.length && size() > 44_000) list = list.slice(0, -1)
+  const body: DeckPlans = { m: map, plans: list }
+  out({ t: 'deck_clip', id: PLANS_ID, seq: 0, total: 1, d: toBase64(new TextEncoder().encode(JSON.stringify(body))), to })
+}
+
+playbook.subscribe(() => {
+  window.clearTimeout(plansTimer)
+  plansTimer = window.setTimeout(() => {
+    const here = new Set(deckStore.get().phones.map((p) => p.id))
+    for (const [phone, map] of planMaps) {
+      if (here.has(phone)) sendPlans(phone, map)
+      else planMaps.delete(phone)
+    }
+  }, 400)
+})
 
 function applySetting(key: unknown, value: unknown): boolean {
   switch (key) {
@@ -489,6 +531,10 @@ function applySetting(key: unknown, value: unknown): boolean {
     case 'suppression':
       if (typeof value !== 'string' || !NOISE.includes(value)) return false
       updateSettings({ suppression: value as DeckNoise })
+      return true
+    case 'threshold':
+      if (typeof value !== 'number' || !Number.isFinite(value)) return false
+      updateSettings({ threshold: Math.min(-10, Math.max(-80, Math.round(value))) })
       return true
     case 'micId':
       if (typeof value !== 'string' || (value !== '' && !devices.inputs.some((d) => d.id === value))) return false

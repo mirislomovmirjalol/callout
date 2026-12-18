@@ -1,0 +1,13 @@
+/* The Phone step of the app's tray (deck/PairPanel.tsx). It lives in the main app, not on the phone page, so it has its
+   own small file and prefix. The QR itself is the tray's (.tr-qr, loaded by QrDots). */
+.dk-pair { display: flex; flex-direction: column; text-align: center; }
+.dk-pair .tr-qr[data-wait] { display: grid; place-items: center; color: rgba(60, 60, 67, .72); }
+.dk-pair-wait { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); font-size: var(--t-md); line-height: var(--lh-md); font-weight: 500; }
+.dk-pair-cap { margin-top: var(--s-5); font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: var(--track-title); text-wrap: balance; }
+.dk-pair-note { max-width: 36ch; margin: var(--s-1) auto 0; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: balance; }
+.dk-pair-note .ui-num { color: var(--fg); font-weight: 600; white-space: nowrap; }
+.dk-pair-phones { display: flex; flex-direction: column; gap: var(--s-2); }
+.dk-pair > * + .dk-pair-phones { margin-top: var(--s-6); }
+.dk-pair-acts { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-5); }
+.dk-pair-cap { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.dk-pair-more { margin-top: var(--s-6); text-align: left; }

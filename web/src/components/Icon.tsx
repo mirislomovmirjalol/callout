@@ -41,6 +41,10 @@ const PATHS = {
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="3"/><path d="M10.5 18.5h3"/>',
   replay: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 3.8v4.5H9M10.5 9.3v5.4l4.3-2.7z"/>',
   flask: '<path d="M9.5 4h5M10.5 4v5.5L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5l-5.5-9V4"/>',
+  info: '<circle cx="12" cy="12" r="8.2"/><path d="M12 11.2v4.6M12 8.2h.01"/>',
+  home: '<path d="M4.5 10.8L12 4.5l7.5 6.3v6.7a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M10 20v-5h4v5"/>',
+  tune: '<rect x="5" y="3" width="6" height="10.5" rx="3"/><path d="M2.5 11a5.5 5.5 0 0 0 9.4 3.9M8 16.8V21"/><path d="M16 8v8M20 5.5v13"/>',
+  more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.4"/>',
   talk: '<path d="M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3"/>',
   // soundboard
   airhorn: '<path d="M4 10v4h3l7 4V6L7 10H4zM17.5 9a4 4 0 0 1 0 6"/>',

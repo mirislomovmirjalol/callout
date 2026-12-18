@@ -1,0 +1,102 @@
+/* Account: sign in and create account, QR sign-in, the account pages (components/account/*, components/tray/account-steps.tsx).
+   Prefix ac-. The old names .auth, .afield, .anote and .qrsign stay because the e2e scripts read them. */
+
+/* ======================================================================================== sign in, create account */
+.auth { display: flex; flex-direction: column; min-width: 0; }
+.auth > form { display: flex; flex-direction: column; }
+.auth > .ui-stack { margin-top: var(--s-3); }
+.auth > .qrsign { width: 100%; max-width: 232px; margin: 0 auto; }
+.auth > .ui-note { padding: 0 4px; margin-top: var(--s-4); text-align: center; }
+
+.ac-sep { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-5) 0 var(--s-4); color: var(--fg-3); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 500; text-align: center; }
+.ac-sep::before, .ac-sep::after { content: ""; flex: 1; height: .5px; background: var(--line-2); }
+
+/* A labelled field with its note right under it. */
+.afield { display: flex; flex-direction: column; min-width: 0; }
+.afield > label { margin: 0 4px 6px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 500; letter-spacing: var(--track-sm); }
+.afield[data-pw] .ui-field input { padding-right: 76px; }
+.ac-eye {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  bottom: 4px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  color: var(--fg-2);
+  font-size: var(--t-md);
+  font-weight: 500;
+  transition: color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
+}
+.ac-eye:active { transform: scale(.94); }
+:root[data-input=mouse] .ac-eye:hover { color: var(--fg); }
+.anote { min-height: 18px; margin: 4px 4px var(--s-2); color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); letter-spacing: var(--track-sm); text-wrap: pretty; }
+.anote:empty { min-height: 0; margin-bottom: 0; }
+.anote.bad { color: var(--danger); }
+.auth form > .ui-row { margin-top: var(--s-1); }
+.ac-submit { margin-top: var(--s-4); }
+/* Present for a password manager, not for the eye. */
+.ac-vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+
+/* ======================================================================================== QR sign-in */
+.qrsign { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.qrsign .tr-qr { max-width: 232px; }
+.ac-cap { margin: var(--s-4) 4px 0; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-align: center; text-wrap: balance; }
+.ac-clock { align-self: stretch; height: 4px; margin: var(--s-4) 0 var(--s-1); border-radius: 2px; background: var(--tile); overflow: hidden; }
+.ac-clock i { display: block; width: 100%; height: 100%; border-radius: 2px; background: var(--fg-2); transform-origin: 0 50%; }
+.ac-status { display: flex; flex-direction: column; gap: var(--s-4); }
+
+/* ======================================================================================== account pages */
+.ac-page { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.ac-page > .ui-note, .ac-page .ui-note { padding: 0 4px; }
+.ac-foot { padding: 0 4px; text-align: center; }
+.ac-gap { margin-top: var(--s-3); }
+.ac-copy { word-break: break-all; text-align: center; padding: 0 4px; }
+
+/* A device or a person: a tile with a small action pill on the right. */
+.ac-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 64px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--tile);
+  min-width: 0;
+}
+.ac-item > .ui-sq, .ac-item > .pc { flex: none; }
+.ac-tx { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 1px; }
+.ac-tx b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
+.ac-tx small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.ac-acts { display: flex; flex: none; gap: 6px; }
+.ac-item[data-wrap] { flex-wrap: wrap; }
+.ac-item[data-wrap] > .ac-acts { flex: 1 1 100%; padding-left: 48px; flex-wrap: wrap; }
+.ac-act {
+  position: relative;
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-full);
+  background: var(--tile-2);
+  color: var(--fg);
+  font-size: var(--t-md);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), opacity var(--d-fast) var(--ease-out);
+}
+.ac-act::before { content: ""; position: absolute; inset: -4px -2px; }
+.ac-act:active:not(:disabled) { transform: scale(.96); }
+.ac-act:disabled { opacity: .4; }
+.ac-act.bad { color: var(--danger); }
+:root[data-input=mouse] .ac-act:hover:not(:disabled) { background: var(--tile-3); }
+.ac-load { padding: var(--s-3) 4px; color: var(--fg-3); font-size: var(--t-md); }
+
+/* ======================================================================================== narrow */
+@media (max-width: 380px) {
+  .ac-item { padding-left: 12px; gap: 10px; }
+  .ac-act { padding: 0 12px; }
+  .ac-item[data-wrap] > .ac-acts { padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-eye:active, .ac-act:active:not(:disabled) { transform: none; }
+}

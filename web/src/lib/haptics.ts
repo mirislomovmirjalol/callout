@@ -19,7 +19,8 @@ if (typeof window !== 'undefined') {
   const close = () => {
     inGesture = false
   }
-  for (const type of ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend', 'keydown', 'keyup'] as const) {
+  // Moves count too, so sliding a finger across the tab bar can tick on Android (iOS only buzzes on a real tap).
+  for (const type of ['pointerdown', 'pointerup', 'pointermove', 'click', 'touchstart', 'touchmove', 'touchend', 'keydown', 'keyup'] as const) {
     window.addEventListener(type, open, { capture: true, passive: true })
     window.addEventListener(type, close, { passive: true })
   }

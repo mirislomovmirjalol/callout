@@ -100,8 +100,8 @@ try {
   await until(async () => (await pc.page.evaluate(() => window.__callout.peers().length)) === 1);
 
   // ---- the PC shows a QR code in its pair panel
-  await pc.page.getByRole('button', { name: 'Phone', exact: true }).click(); // the rail's Phone button
-  const tray = pc.page.getByRole('dialog', { name: 'Phone' });
+  await pc.page.evaluate(() => window.__callout.deck.tray());
+  const tray = pc.page.getByRole('dialog', { name: 'Your phone' });
   await tray.waitFor();
   const url = await until(() => pc.page.evaluate(() => window.__callout.deck.state().url));
   check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false)), url);
@@ -121,14 +121,7 @@ try {
   await shot(pc.page, 'pc-pair-tray');
   await pc.page.keyboard.press('Escape'); // the tray is modal; the phones stay paired when it closes
   check('closing the tray keeps the phone connected', (await sleep(300), await phone.evaluate(() => window.__deck.view().link)) === 'open');
-  // Settings has the same way in, with a back arrow to the list.
-  await pc.page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await pc.page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: /^Phone/ }).click();
-  check('Settings opens the Phone step', await until(() => tray.getByText('Phone connected').isVisible()));
-  await pc.page.keyboard.press('Escape'); // back to the list
-  await sleep(300);
-  await pc.page.keyboard.press('Escape');
-  await sleep(300);
+  await phone.getByRole('tab', { name: 'Room' }).click();
   check('Room lists both people', await until(async () => (await phone.locator('.person').count()) === 2));
 
   // ---- mute from the phone acts on the PC
@@ -274,7 +267,7 @@ try {
   // ---- an old code and a fresh one: only the newest works
   await sleep(15_000); // the 14 guesses above emptied the pairing budget; it refills one slot every 3 seconds
   // The PC has a phone; ask for another code through the tray.
-  await pc.page.getByRole('button', { name: 'Phone', exact: true }).click();
+  await pc.page.evaluate(() => window.__callout.deck.tray());
   await tray.getByRole('button', { name: 'Add another phone' }).click();
   const url2 = await until(async () => {
     const u = await pc.page.evaluate(() => window.__callout.deck.state().url);

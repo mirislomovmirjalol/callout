@@ -571,10 +571,15 @@ impl Space {
                 return Ok(());
             }
         }
+        if matches!(op, "plan_show" | "plan_get" | "plan_take" | "plan_hide") {
+            // A phone takes a role for the person whose PC it belongs to.
+            let who = me.member.as_ref().map(|m| m.id().to_string()).or(me.phone.as_ref().map(|p| p.owner.clone())).unwrap_or_default();
+            return self.shown_message(me, &from, &who, &v, op).await;
+        }
         let plan_op = op.starts_with("plan_");
         let Some(m) = v.get("m").and_then(|m| m.as_str()).filter(|m| if plan_op { tac::valid_key(m) } else { tac::valid_board_key(m) }).map(str::to_string) else { return Ok(()) };
         if plan_op {
-            return self.plan_message(me, &from, &v, op, &m).await;
+            return self.plan_list(me, op, &m).await;
         }
         if op != "live" && !self.tac.borrow().boards.contains_key(&m) {
             if let Some(strokes) = self.state.storage().get::<Vec<tac::Stroke>>(&format!("tac:{m}")).await.ok().flatten() {
@@ -615,37 +620,66 @@ impl Space {
         Ok(())
     }
 
-    /// The playbook ops of `tac` (`plan_add|update|del|list|show`, see core/tac.rs): plans are kept per map in storage
-    /// (`plans:<map>`), changes go to everyone else, `plan_list` answers the sender only.
-    async fn plan_message(&self, me: &Attachment, from: &str, v: &serde_json::Value, op: &str, m: &str) -> Result<()> {
-        if !self.tac.borrow().plans.contains_key(m) {
-            if let Some(plans) = self.state.storage().get::<Vec<tac::Plan>>(&format!("plans:{m}")).await.ok().flatten() {
-                self.tac.borrow_mut().plans.entry(m.to_string()).or_insert(plans);
+    /// Sends `text` to the sockets of the sender only (a member's PC, or that one phone).
+    fn reply_to(&self, me: &Attachment, text: &str) {
+        for ws in self.state.get_websockets() {
+            let Ok(Some(a)) = ws.deserialize_attachment::<Attachment>() else { continue };
+            if a.member.as_ref().map(|x| x.id()) == me.member.as_ref().map(|x| x.id()) && a.phone.as_ref().map(|p| &p.id) == me.phone.as_ref().map(|p| &p.id) {
+                let _ = ws.send_with_str(text);
             }
         }
-        // No await between changing the plans and sending the change.
-        let out = tac::apply_plan(&mut self.tac.borrow_mut(), op, v, from);
+    }
+
+    /// `plan_list{m}`: the plans an older version kept in this room for a map (storage `plans:<map>`), read only, so
+    /// people can copy them into their own playbook.
+    async fn plan_list(&self, me: &Attachment, op: &str, m: &str) -> Result<()> {
+        if op != "plan_list" {
+            return Ok(());
+        }
+        if !self.tac.borrow().plans.contains_key(m) {
+            let plans = self.state.storage().get::<Vec<tac::Plan>>(&format!("plans:{m}")).await.ok().flatten().unwrap_or_default();
+            let mut b = self.tac.borrow_mut();
+            if b.plans.len() < tac::MAX_MAPS {
+                b.plans.entry(m.to_string()).or_insert(plans);
+            }
+        }
+        self.reply_to(me, &tac::list_msg(&self.tac.borrow(), m));
+        Ok(())
+    }
+
+    /// The plan on everyone's screen (`plan_show|get|take|hide`, see core/tac.rs apply_shown), kept in storage as
+    /// `shown` so late joiners and a woken object still have it. Changes go to every socket, the sender's too: a deck
+    /// tab speaks through its PC's socket, so the PC learns of it this way (clients apply the echo idempotently).
+    async fn shown_message(&self, me: &Attachment, from: &str, who: &str, v: &serde_json::Value, op: &str) -> Result<()> {
+        if !self.tac.borrow().shown_loaded {
+            let shown = self.state.storage().get::<tac::Shown>("shown").await.ok().flatten();
+            let mut b = self.tac.borrow_mut();
+            if !b.shown_loaded {
+                b.shown_loaded = true;
+                b.shown = shown;
+            }
+        }
+        // No await between changing it and sending the change.
+        let out = tac::apply_shown(&mut self.tac.borrow_mut(), op, v, from, who, now_ms());
         if let Some(text) = &out.text {
-            for ws in self.state.get_websockets() {
-                let Ok(Some(a)) = ws.deserialize_attachment::<Attachment>() else { continue };
-                let id = a.member.as_ref().map(|x| x.id().to_string()).or(a.phone.as_ref().map(|p| p.id.clone()));
-                let mine = a.member.as_ref().map(|x| x.id()) == me.member.as_ref().map(|x| x.id()) && a.phone.as_ref().map(|p| &p.id) == me.phone.as_ref().map(|p| &p.id);
-                if if out.reply { mine } else { id.is_some_and(|id| id != from) } {
-                    let _ = ws.send_with_str(text);
+            if out.reply {
+                self.reply_to(me, text);
+            } else {
+                for ws in self.state.get_websockets() {
+                    let Ok(Some(a)) = ws.deserialize_attachment::<Attachment>() else { continue };
+                    if a.member.is_some() || a.phone.is_some() {
+                        let _ = ws.send_with_str(text);
+                    }
                 }
             }
         }
         if out.changed {
-            let plans = self.tac.borrow().plans.get(m).cloned().unwrap_or_default();
-            for k in &out.drop_boards {
-                self.tac.borrow_mut().boards.remove(k);
-                self.state.storage().delete(&format!("tac:{k}")).await?;
-            }
-            let key = format!("plans:{m}");
-            if plans.is_empty() {
-                self.state.storage().delete(&key).await?;
-            } else {
-                self.state.storage().put(&key, &plans).await?;
+            let shown = self.tac.borrow().shown.clone();
+            match shown {
+                Some(s) => self.state.storage().put("shown", &s).await?,
+                None => {
+                    self.state.storage().delete("shown").await?;
+                }
             }
         }
         Ok(())

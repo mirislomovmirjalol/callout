@@ -1,0 +1,131 @@
+/* The app's frame: screen padding with every safe area on its own side, the phone tab bar, the iPhone Duo rail,
+   and two-pane layouts that respect a fold. Layout mode comes from <html data-layout> (lib/layout.ts); the device
+   facts from <html data-standalone data-rail data-posture data-segments> (lib/device.ts). */
+
+:root {
+  /* Content padding on each edge. On the Duo the rail is part of --safe-r (or -l); content keeps a gutter from it too. */
+  --pad-t: max(var(--s-2), var(--safe-t), var(--titlebar-h));
+  --pad-r0: calc(max(var(--gutter), var(--safe-r)) + min(var(--rail-r), var(--gutter)));
+  /* The app's own things on the trailing edge: the chat panel (wide windows) and the upright bar (a phone on its side). */
+  --panel-w: 0px;
+  --bar-w: 0px;
+  --pad-r: calc(var(--pad-r0) + var(--panel-gap, 0px) + var(--panel-w) + var(--bar-w));
+  --pad-b: max(var(--gutter), var(--safe-b));
+  --pad-l: calc(max(var(--gutter), var(--safe-l)) + min(var(--rail-l), var(--gutter)) + var(--bar-wl, 0px));
+  /* What the floating phone tab bar takes from the bottom (64 high, 10 above the safe area). */
+  --tabbar-h: 0px;
+  /* For pages, set by the app's shell (components/shell): the desktop sidebar's width (left safe area included, 0
+     without one), and how much of the bottom the app's bar takes (0 without one: sidebar, upright bar, rail). */
+  --side-w: 0px;
+  --bar-h: 0px;
+  /* Where a page's content ends: above the bar when there is one. Every page pads its bottom (or its scroller) by it. */
+  --page-b: var(--pad-b);
+  /* The width of the gap a fold leaves between two panes (0 without one). */
+  --fold-gap: 0px;
+}
+
+/* A page: fills #shift and scrolls on its own if it must (logic finds it as .view). */
+.view { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.view::-webkit-scrollbar { display: none; }
+
+/* A screen fills the window; only its lists scroll. */
+.ui-screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ui-pad { padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l); }
+.ui-pad-x { padding-left: var(--pad-l); padding-right: var(--pad-r); }
+
+/* A page's own top row: title or identity on the leading side, actions on the trailing side. 52 high, or the
+   title bar strip of an installed desktop app (it drags the window there). */
+.ui-topbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: max(52px, var(--titlebar-h));
+}
+.ui-topbar .ui-grow { flex: 1; min-width: 0; }
+
+/* ---------------------------------------------------------------------------------------------- phone tab bar */
+.ui-tabbar {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--pad-r) max(10px, var(--safe-b)) var(--pad-l);
+  pointer-events: none;
+}
+.ui-tabbar > * { pointer-events: auto; }
+:root[data-layout=compact] { --tabbar-h: calc(64px + max(10px, var(--safe-b))); }
+/* The app's bar (components/shell/AppBar.tsx). */
+:root[data-bar=bottom] { --bar-h: calc(64px + max(10px, var(--safe-b))); --page-b: calc(var(--bar-h) + var(--s-3)); }
+:root[data-bar=bottom]:not([data-layout=compact]) { --bar-h: calc(64px + max(16px, var(--safe-b))); --page-b: calc(var(--bar-h) + var(--s-4)); }
+:root[data-bar=side] { --bar-w: calc(64px + 8px - max(0px, var(--gutter) - var(--safe-r))  + var(--s-3)); --page-b: max(var(--s-3), var(--safe-b)); }
+/* Upright on the left when the camera cutout is on the right (Android reports it on that side only). */
+:root[data-bar=side][data-bar-edge=left] { --bar-w: 0px; --bar-wl: calc(64px + 8px - max(0px, var(--gutter) - var(--safe-l)) + var(--s-3)); }
+/* The desktop sidebar (components/shell/Sidebar.tsx): names, or icons only in narrow windows. */
+:root[data-bar=sidebar] { --side-w: calc(240px + var(--safe-l)); --pad-l: calc(var(--side-w) + var(--gutter)); --page-b: max(var(--gutter), var(--safe-b)); }
+:root[data-bar=sidebar][data-side=icons] { --side-w: calc(72px + var(--safe-l)); }
+/* Folding it by hand: the content follows on the same spring for that moment only (layout every frame is not free). */
+@property --side-w { syntax: "<length>"; inherits: true; initial-value: 0px; }
+:root[data-side-moving] { transition: --side-w var(--spring-snap-d) var(--spring-snap); }
+@media (prefers-reduced-motion: reduce) { :root[data-side-moving] { transition: none; } }
+:root[data-bar=rail] { --page-b: max(var(--s-3), var(--safe-b)); }
+:root[data-layout=wide][data-panel] { --panel-w: clamp(320px, 30vw, 380px); --panel-gap: 24px; }
+/* A book-pose fold: the panel takes its own side. */
+@media (horizontal-viewport-segments: 2) {
+  :root[data-layout=wide][data-panel] { --panel-w: calc(50vw - var(--fold-gap) / 2 - var(--gutter) - var(--pad-r0)); --panel-gap: calc(var(--fold-gap) + var(--gutter) * 2); }
+}
+/* While typing, the bar steps aside (the keyboard owns the bottom). */
+:root[data-typing] .ui-tabbar { opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity var(--d-fast) var(--ease-out), transform var(--d-fast) var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) { :root[data-typing] .ui-tabbar { transform: none; } }
+
+/* ---------------------------------------------------------------------------------------------- iPhone Duo rail
+   Only in a Home Screen app, where the rail belongs to us (data-rail is never set in Safari or other browsers:
+   there the rail holds the browser's own buttons and is outside the page). The top of the rail stays clear for the
+   camera, the status bar and Live Activities, which push the status glyphs down: --rail-reserve covers that.
+   Groups follow Apple's order: navigation at the top of our part, the main controls at the bottom. */
+.ui-rail {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  bottom: 0;
+  width: var(--rail-w);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--rail-reserve) 0 max(var(--s-4), var(--safe-b));
+  pointer-events: none;
+}
+.ui-rail > * { pointer-events: auto; }
+:root[data-rail=right] .ui-rail { display: flex; right: 0; }
+:root[data-rail=left] .ui-rail { display: flex; left: 0; }
+.ui-rail-group { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+/* The rail's controls sit on a narrow vertical pill of the bar surface, like the dock turned on its side. */
+.ui-rail-pill { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: var(--r-full); background: var(--sf); box-shadow: var(--shadow-float); }
+/* Short rails (the closed Duo on its side): tighter. */
+@media (max-height: 500px) { .ui-rail { gap: var(--s-2); } .ui-rail-pill { gap: 2px; padding: 4px; } }
+
+/* Anything that should only exist in one kind of frame. */
+:root:not([data-rail]) .ui-only-rail { display: none !important; }
+:root[data-rail] .ui-no-rail { display: none !important; }
+:root[data-input=touch] .ui-only-mouse { display: none !important; }
+:root[data-input=mouse] .ui-only-touch { display: none !important; }
+
+/* ---------------------------------------------------------------------------------------------- two panes */
+.ui-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--s-8); min-height: 0; }
+/* A fold (book pose): each pane fills its own side, the crease falls in the gap. */
+@media (horizontal-viewport-segments: 2) {
+  :root { --fold-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)); }
+  .ui-split { column-gap: calc(var(--fold-gap) + var(--gutter) * 2); }
+}
+/* Laptop pose: people above the fold, controls below it. Screens opt in with .ui-fold-top / .ui-fold-bottom. */
+@media (vertical-viewport-segments: 2) {
+  .ui-fold-top { max-height: env(viewport-segment-height 0 0, 50dvh); }
+  .ui-fold-bottom { min-height: env(viewport-segment-height 0 1, 50dvh); }
+}

@@ -1,6 +1,7 @@
 import { accountStore, api, ApiError } from './account'
 import { GLYPHS, OBJECT_COLORS, roomLook, type GlyphName, type ObjectColor } from './identity'
 import { placesSnapshot, replacePlaces, placesStore, setHere } from './places'
+import { cleanItems, playbook, replacePlaybook, type PlanItem } from './playbook'
 import { cleanPlaces, type Place } from './places-core'
 import { recentSnapshot, replaceRecent, subscribeRecent, type RecentSpace } from './recent'
 import { settingsStore, updateSettings, type Settings } from './settings'
@@ -31,7 +32,7 @@ const DEBOUNCE_MS = 2000
 const RETRY_MS = 30_000
 const MAX_ROOMS = 8
 
-type Key = 'rooms' | 'places' | 'prefs'
+type Key = 'rooms' | 'places' | 'prefs' | 'plans'
 
 interface Meta {
   uid: string | null
@@ -40,7 +41,7 @@ interface Meta {
   /** When one of the synced preferences last changed here. 0 until it does: defaults never overwrite the account. */
   prefsAt: number
 }
-const fresh = (): Meta => ({ uid: null, base: { rooms: null, places: null, prefs: null }, prefsAt: 0 })
+const fresh = (): Meta => ({ uid: null, base: { rooms: null, places: null, prefs: null, plans: null }, prefsAt: 0 })
 
 function loadMeta(): Meta {
   try {
@@ -48,7 +49,7 @@ function loadMeta(): Meta {
     if (raw && typeof raw === 'object') {
       const r = raw as Partial<Meta>
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-      return { uid: typeof r.uid === 'string' ? r.uid : null, base: { rooms: num(r.base?.rooms), places: num(r.base?.places), prefs: num(r.base?.prefs) }, prefsAt: num(r.prefsAt) ?? 0 }
+      return { uid: typeof r.uid === 'string' ? r.uid : null, base: { rooms: num(r.base?.rooms), places: num(r.base?.places), prefs: num(r.base?.prefs), plans: num(r.base?.plans) }, prefsAt: num(r.prefsAt) ?? 0 }
     }
   } catch {
     // start fresh
@@ -118,6 +119,22 @@ function applyRooms(items: RoomItem[]) {
 
 const roomsOut = (items: RoomItem[]) => fitSize(capLive(items, MAX_ROOMS))
 const placesOut = (items: Place[]) => fitSize(items)
+
+/* ------------------------------------------------------------------ my plans (lib/playbook.ts) */
+
+/** The server keeps up to 96 kB of plans (cloud/src/api/data.rs), counted in UTF-8 bytes. */
+const PLANS_BYTES = 94_000
+const planId = (p: PlanItem) => p.id
+const bytes = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)).length
+/** Makes the playbook fit: the oldest removals go first, then the plans changed longest ago. */
+function plansOut(items: PlanItem[]): PlanItem[] {
+  const out = [...items].sort((a, b) => b.at - a.at)
+  while (out.length && bytes(out) > PLANS_BYTES) {
+    const gone = out.map((x) => !!x.gone).lastIndexOf(true)
+    out.splice(gone >= 0 ? gone : out.length - 1, 1)
+  }
+  return out
+}
 
 /* ------------------------------------------------------------------ the server */
 
@@ -221,6 +238,15 @@ export async function startSync(): Promise<void> {
     if (!sameJson(merged, local)) withApplying(() => replacePlaces(merged))
     if (!sameJson(merged, mergeItems(remote, [], (p) => p.id, now))) push.push('places')
   }
+  // plans
+  {
+    const remote = data.plans ? cleanItems(data.plans.v) : []
+    const local = playbook.get().items
+    const merged = mergeItems(local, remote, planId, now)
+    meta.base.plans = data.plans?.at ?? null
+    if (!sameJson(merged, mergeItems(local, [], planId, now))) withApplying(() => replacePlaybook(merged))
+    if (!sameJson(merged, mergeItems(remote, [], planId, now))) push.push('plans')
+  }
   // prefs
   {
     const remote: Versioned<Prefs> | null = data.prefs ? { v: cleanPrefs(data.prefs.v), at: data.prefs.at } : null
@@ -235,6 +261,7 @@ export async function startSync(): Promise<void> {
   prevPrefs = JSON.stringify(pickPrefs(settingsStore.get() as unknown as Record<string, unknown>))
   unsub.push(subscribeRecent(() => noteDirty('rooms')))
   unsub.push(placesStore.subscribe(() => noteDirty('places')))
+  unsub.push(playbook.subscribe(() => noteDirty('plans')))
   unsub.push(settingsStore.subscribe(onSettings))
   window.addEventListener('pagehide', onPageHide)
   document.addEventListener('visibilitychange', onVisibility)
@@ -277,6 +304,7 @@ function onPageHide() {
 function snapshot(key: Key): { v: unknown; at: number } | null {
   if (key === 'rooms') return { v: roomsOut(localRooms()), at: Date.now() }
   if (key === 'places') return { v: placesOut(placesSnapshot()), at: Date.now() }
+  if (key === 'plans') return { v: plansOut(playbook.get().items), at: Date.now() }
   if (meta.prefsAt <= 0) return null
   return { v: pickPrefs(settingsStore.get() as unknown as Record<string, unknown>), at: meta.prefsAt }
 }
@@ -302,6 +330,17 @@ async function sendKey(key: Key): Promise<'ok' | 'gave_up'> {
       merge: (l, r) => mergeItems(l, cleanPlaces(r), (p) => p.id, now()),
       applyLocal: (v) => withApplying(() => replacePlaces(v)),
       put: (v, at, base) => put('places', placesOut(v), at, base),
+      now,
+    })
+  }
+  if (key === 'plans') {
+    return pushKey<PlanItem[]>({
+      getLocal: () => playbook.get().items,
+      getBase: () => meta.base.plans,
+      setBase: (a) => (meta.base.plans = a),
+      merge: (l, r) => mergeItems(l, cleanItems(r), planId, now()),
+      applyLocal: (v) => withApplying(() => replacePlaybook(v)),
+      put: (v, at, base) => put('plans', plansOut(v), at, base),
       now,
     })
   }

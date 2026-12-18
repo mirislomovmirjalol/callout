@@ -1,3 +1,4 @@
+import '@/ui/screens/person.css'
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
 import { personGlyph, type GlyphName } from '@/lib/identity'
@@ -41,6 +42,9 @@ export function PersonCircle({ name, color, size, live, level, badge, dim, glyph
     return level.on('change', apply)
   }, [level, live])
 
+  // The badge grows with the circle and is centred on its edge at 45 degrees.
+  const b = Math.max(20, Math.round(size * 0.24))
+  const off = Math.round(size * 0.1464 - b / 2)
   const index = ((color ?? 0) % tokens.people.length + tokens.people.length) % tokens.people.length
   const style = { '--c': personColor(color), '--obj': personColor(color), width: size, height: size, opacity: dim ? 0.55 : undefined } as CSSProperties
   return (
@@ -50,8 +54,8 @@ export function PersonCircle({ name, color, size, live, level, badge, dim, glyph
         <Glyph name={glyph ?? personGlyph(name)} size={Math.round(size * 0.5)} />
       </span>
       {badge && (
-        <span className="badge" aria-hidden="true">
-          <Icon name={badge === 'deafened' ? 'headphonesoff' : 'micoff'} size={Math.max(12, Math.round(size * 0.14))} stroke={2} />
+        <span className="badge" aria-hidden="true" style={{ width: b, height: b, right: off, bottom: off }}>
+          <Icon name={badge === 'deafened' ? 'headphonesoff' : 'micoff'} size={Math.round(b * 0.6)} stroke={2} />
         </span>
       )}
       {children}
