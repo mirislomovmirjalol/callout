@@ -20,7 +20,7 @@ import { useAwake } from '@/lib/awake'
 import { useLayout, type Layout } from '@/lib/layout'
 import { focusChat, panelStore, toggleChat, toggleSounds } from '@/lib/panel'
 import { resetChatDraft } from '@/components/ChatPanel'
-import '@/lib/debug'
+import { loadSession } from '@/lib/join'
 import { clipNow } from '@/lib/clip-actions'
 import { requestReplay } from '@/lib/replay'
 import { fromDb, useStoreLevel } from '@/lib/level'
@@ -33,6 +33,9 @@ import { RESIZE, Spring, reducedMotion } from '@/lib/spring'
 import { useStore } from '@/lib/store'
 import { takeTravel, flyIn } from '@/lib/travel'
 import { sameFields, sameList, useRenderProbe, useSelect } from '@/lib/ui-store'
+
+// The test hooks and the room helpers (squad map, clip angles) come with the call code.
+void loadSession()
 
 /** Keyboard actions change instantly, with no motion (the dock buttons and circles skip their transitions for a moment). */
 function instantly(action: () => void) {

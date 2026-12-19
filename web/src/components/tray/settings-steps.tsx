@@ -94,7 +94,7 @@ function SettingsList() {
   return (
     <div className="ui-stack">
       {available && <Row icon="user" tint="var(--green)" label={user ? t('Account') : t('Sign in')} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
-      <Row icon="mic" tint="var(--blue)" label={t('Sound')} value={cur?.name ?? t('Custom')} onClick={() => tray.go('settings.sound')} />
+      <Row icon="mic" tint="var(--blue)" label={t('Sound')} value={cur ? (cur.id.startsWith('preset:') ? t(cur.name) : cur.name) : t('Custom')} onClick={() => tray.go('settings.sound')} />
       <Row icon="bell" tint="var(--red)" label={t('Alerts')} value={cues ? t('On') : t('Off')} onClick={() => tray.go('settings.alerts')} />
       <ThemeRow />
       <LangRow />

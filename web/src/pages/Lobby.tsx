@@ -6,7 +6,7 @@ import { tray } from '@/components/tray/tray-store'
 import { Btn, IconButton, TextField, ToggleRow } from '@/ui/kit'
 import { resumeRecording } from '@/lib/clip-actions'
 import { t } from '@/lib/i18n'
-import '@/lib/debug'
+import { loadSession } from '@/lib/join'
 import { peekLine, usePeek } from '@/lib/peek'
 import { addRecent } from '@/lib/recent'
 import { navigate } from '@/lib/router'
@@ -14,6 +14,9 @@ import { clearLobbyError, joinSpace, leaveRoom, sessionStore, type LobbyErrorCod
 import { updateSettings, useSetting } from '@/lib/settings'
 import { useStore } from '@/lib/store'
 import { captureCard } from '@/lib/travel'
+
+// The test hooks and the room helpers (squad map, clip angles) come with the call code.
+void loadSession()
 
 interface Problem {
   title: string
@@ -52,8 +55,8 @@ function ErrorNotice({ code, message, onRetry }: { code: LobbyErrorCode; message
   } else if (code === 'already_joined') action = <Btn small tone="quiet" label={t('Reload')} onClick={() => location.reload()} />
   return (
     <div role="alert" className="hm-alert alert-card">
-      <b>{problem.title}</b>
-      <p>{problem.body}</p>
+      <b>{t(problem.title)}</b>
+      <p>{code in PROBLEMS ? t(problem.body) : problem.body}</p>
       {action}
     </div>
   )
@@ -140,7 +143,7 @@ export function Lobby({ room }: { room: string }) {
         <div className="hm-body">
           <section className="hm-ha" aria-label={t('The room')}>
             <div className="hm-bigwrap bigwrap">
-              <BigCard ref={card} space={room} status={peekLine(peek, 'You are invited')} people={peek?.people} n={peek?.n} />
+              <BigCard ref={card} space={room} status={peekLine(peek, t('You are invited'))} people={peek?.people} n={peek?.n} />
             </div>
           </section>
 
@@ -181,10 +184,10 @@ export function Lobby({ room }: { room: string }) {
             ) : (
               <div className="hm-as as-row">
                 <span className="hm-as-t as-t">
-                  Joining as <b>{nickname.trim()}</b>
+                  {t('Joining as')} <b>{nickname.trim()}</b>
                 </span>
                 <button type="button" className="ui-link text-btn" disabled={joining} onClick={() => setChanging(true)}>
-                  Change
+                  {t('Change')}
                 </button>
               </div>
             )}
@@ -220,7 +223,7 @@ export function Lobby({ room }: { room: string }) {
             />
 
             <div className="hm-actions">
-              <Btn type="submit" label={joining ? 'Joining' : 'Join'} disabled={!canJoin} />
+              <Btn type="submit" label={joining ? t('Joining') : t('Join')} disabled={!canJoin} />
               {joining && <Btn type="button" tone="quiet" label={t('Cancel')} onClick={leaveRoom} />}
             </div>
           </form>

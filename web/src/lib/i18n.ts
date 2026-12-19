@@ -1,8 +1,8 @@
 // The app's languages: English, Russian and Uzbek (Latin). The English text is the key: `t('Replay')` shows the
 // translation when there is one and the English otherwise, so an untranslated string is never blank.
 // `{name}` in a string is filled from `vars`. Changing the language reloads the page (nothing has to re-render live).
-import { RU } from './i18n-ru'
-import { UZ } from './i18n-uz'
+// Only the dictionary in use is downloaded: the await below holds back every module that imports this one (so
+// `t()` is right even at module level) until it arrives. index.html preloads it next to the app (vite.config.ts).
 
 export type Lang = 'en' | 'ru' | 'uz'
 export const LANGS: Array<{ id: Lang; label: string }> = [
@@ -12,7 +12,6 @@ export const LANGS: Array<{ id: Lang; label: string }> = [
 ]
 
 const KEY = 'callout.lang'
-const DICTS: Record<Lang, Record<string, string> | null> = { en: null, ru: RU, uz: UZ }
 
 function detect(): Lang {
   try {
@@ -34,6 +33,14 @@ function detect(): Lang {
 let current: Lang = detect()
 if (typeof document !== 'undefined') document.documentElement.lang = current
 
+let dict: Record<string, string> | null = null
+try {
+  if (current === 'ru') dict = (await import('./i18n-ru')).RU
+  else if (current === 'uz') dict = (await import('./i18n-uz')).UZ
+} catch {
+  // offline or a stale deploy: English rather than nothing
+}
+
 export const lang = (): Lang => current
 
 /** Save the choice and reload, so every screen shows it. */
@@ -49,7 +56,7 @@ export function setLang(next: Lang): void {
 }
 
 export function t(en: string, vars?: Record<string, string | number>): string {
-  const s = DICTS[current]?.[en] ?? en
+  const s = dict?.[en] ?? en
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s
 }
 

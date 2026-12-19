@@ -82,7 +82,8 @@ try {
   // ---- chat both ways
   await say(anna, 'Hello from Anna');
   check('Bea receives Anna\'s message', await until('', async () => (await chatOf(bea)).includes('Anna: Hello from Anna')));
-  check('Anna sees her own message in the panel', await anna.page.getByRole('log').getByText('Hello from Anna').isVisible());
+  // The server echoes the sender's own message a moment after the others get it.
+  check('Anna sees her own message in the panel', await anna.page.getByRole('log').getByText('Hello from Anna').waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false));
   await say(bea, 'Hi Anna, see https://example.com/map');
   check('Anna receives Bea\'s reply', await until('', async () => (await chatOf(anna)).some((t) => t.startsWith('Bea: Hi Anna'))));
   const link = anna.page.getByRole('link', { name: 'https://example.com/map' });

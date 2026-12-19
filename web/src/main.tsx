@@ -4,17 +4,13 @@ import './index.css'
 import './lib/theme'
 import './lib/device'
 import { installKeyboard } from './lib/keyboard'
-import { startClipAngles } from './lib/clip-angles'
 import { startAutoClips } from './lib/clips-auto'
-import { startSquadGame } from './lib/squad-game'
 import { startDeckAuto } from './lib/deck-auto'
 import { countVisit } from './lib/count'
 import App from './App.tsx'
 
 installKeyboard()
 startAutoClips()
-startClipAngles()
-startSquadGame()
 startDeckAuto()
 countVisit()
 void import('./lib/clips').then((m) => m.listClips()).catch(() => undefined)

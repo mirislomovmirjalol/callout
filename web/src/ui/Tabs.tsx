@@ -294,7 +294,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, variant 
         onPointerUp={peek ? () => end(true) : undefined}
         onPointerCancel={peek ? () => end(false) : undefined}
         onContextMenu={peek ? (e) => e.preventDefault() : undefined}
-        onFocus={peek ? measure : undefined}
+        onFocusCapture={peek ? measure : undefined}
       >
         {items.map((t, i) => {
           const on = i === active

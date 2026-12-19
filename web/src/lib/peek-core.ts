@@ -44,10 +44,13 @@ export function parsePeek(body: unknown, rooms: string[], toIndex: (color: strin
 }
 
 /** "Gʻayrat and Malika are in", "4 people are in", "Nobody is in yet". Without an answer: the fallback. */
-export function peekLine(p: Peek | undefined, fallback: string): string {
+export function peekLine(p: Peek | undefined, fallback: string, tr: Translate = fill): string {
   if (!p) return fallback
-  if (p.n <= 0) return 'Nobody is in yet'
-  if (p.n === 1) return p.people.length === 1 ? `${p.people[0].name} is in` : '1 person is in'
-  if (p.n === 2 && p.people.length === 2) return `${p.people[0].name} and ${p.people[1].name} are in`
-  return `${p.n} people are in`
+  if (p.n <= 0) return tr('Nobody is in yet')
+  if (p.n === 1) return p.people.length === 1 ? tr('{name} is in', { name: p.people[0].name }) : tr('1 person is in')
+  if (p.n === 2 && p.people.length === 2) return tr('{a} and {b} are in', { a: p.people[0].name, b: p.people[1].name })
+  return tr('{n} people are in', { n: p.n })
 }
+
+type Translate = (en: string, vars?: Record<string, string | number>) => string
+const fill: Translate = (en, vars) => (vars ? en.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : en)

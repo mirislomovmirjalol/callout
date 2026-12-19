@@ -8,7 +8,12 @@ let session: Session | null = null
 let loading: Promise<Session> | null = null
 
 export function loadSession(): Promise<Session> {
-  loading ??= Promise.all([import('./session'), import('./debug')]).then(([m]) => (session = m))
+  // The room's helpers that answer teammates (squad map, other angles of a clip) start with the call code.
+  loading ??= Promise.all([import('./session'), import('./debug'), import('./squad-game'), import('./clip-angles')]).then(([m, , squad, angles]) => {
+    squad.startSquadGame()
+    angles.startClipAngles()
+    return (session = m)
+  })
   return loading
 }
 

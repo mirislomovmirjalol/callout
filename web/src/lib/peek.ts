@@ -1,10 +1,14 @@
 import { useEffect, useMemo } from 'react'
 import { OBJECT_COLORS, type ObjectColor } from './identity'
 import { personIndex } from './account'
-import { parsePeek, peekGone, type Peek } from './peek-core'
+import { parsePeek, peekGone, peekLine as corePeekLine, type Peek } from './peek-core'
 import { createStore, useStore } from './store'
+import { t } from './i18n'
 
-export { peekLine, type Peek, type PeekPerson } from './peek-core'
+export { type Peek, type PeekPerson } from './peek-core'
+
+/** The room's line in the user's language (see peek-core.ts). */
+export const peekLine = (p: Peek | undefined, fallback: string) => corePeekLine(p, fallback, t)
 
 const EVERY = 12_000
 const MAX_ROOMS = 8

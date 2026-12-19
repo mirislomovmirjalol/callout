@@ -103,7 +103,7 @@ export function Home() {
       out.push({ space: r.space, fallback: t('Last here {when}', { when: timeAgo(r.at) }), squad, at: r.at })
     }
     for (const q of squads) {
-      if (!seen.has(q.room)) out.push({ space: q.room, fallback: `${q.members} ${q.members === 1 ? 'member' : 'members'}`, squad: q })
+      if (!seen.has(q.room)) out.push({ space: q.room, fallback: q.members === 1 ? t('1 member') : t('{n} members', { n: q.members }), squad: q })
     }
     return out
   }, [allRecent, squads])

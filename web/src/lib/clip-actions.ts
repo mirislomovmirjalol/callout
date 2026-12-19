@@ -1,7 +1,6 @@
 // What the Record and Clip buttons do, for the dock, the K key, the tray and the phone.
 import { clipNow as cutAndSave, recorderStore, startRecording, stopRecording } from './recorder'
 import { clipsStore, keepClip } from './clips'
-import { requestAngles } from './clip-angles'
 import { t } from './i18n'
 import { pushNotice } from './notices'
 import { settingsStore, updateSettings } from './settings'
@@ -57,5 +56,6 @@ export async function clipNow(): Promise<boolean> {
 export async function keepMoment(id: string, saved: boolean): Promise<void> {
   await keepClip(id, saved)
   const c = clipsStore.get().clips.find((x) => x.id === id)
-  if (saved && c) requestAngles(c)
+  // Other angles only exist in a room, so the room's code is already loaded by then.
+  if (saved && c) void import('./clip-angles').then((m) => m.requestAngles(c))
 }
