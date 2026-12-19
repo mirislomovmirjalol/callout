@@ -152,7 +152,7 @@ export function TuneSection() {
   const onlyMe = useSetting('onlyMe')
   return (
     <div className="ui-stack">
-      <SwitchRow icon="wave" tint="var(--violet)" label={t('Only my voice')} hint={t("Voices quieter than yours don't open your mic")} on={onlyMe} onChange={(checked) => updateSettings({ onlyMe: checked })} />
+      <SwitchRow icon="user" tint="var(--indigo)" label={t('Only my voice')} hint={t("Voices quieter than yours don't open your mic")} on={onlyMe} onChange={(checked) => updateSettings({ onlyMe: checked })} />
       <NavRow icon="volume" tint="var(--blue)" label={t('Mic volume')} value={auto ? t('Auto') : `+${gain.toFixed(1)} dB`} onClick={() => tray.go('settings.level')} />
       <SwitchRow icon="wave" tint="var(--violet)" label={t('Voice focus')} hint={t('Cuts rumble and hiss. Best on a headset')} on={highpass} onChange={(checked) => updateSettings({ highpass: checked })} />
       <SwitchRow icon="headphones" tint="var(--teal)" label={t('Stop echo')} hint={t('Keeps speakers from looping back. Off is cleaner on headphones')} on={echoCancellation} onChange={(checked) => updateSettings({ echoCancellation: checked })} />
