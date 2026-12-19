@@ -209,6 +209,8 @@ try {
     const paths = () => a.page.evaluate(() => window.__callout.peers().map((p) => p.playout));
     let pl = Object.values(await places());
     check('positions: nobody is placed with 2 people', pl.length === 1 && pl.every((v) => v === null), JSON.stringify(pl));
+    // The playout path comes with the stats, refreshed every 2 s (peer.ts STATS_INTERVAL_MS), so wait for it.
+    await until(async () => { const p = await paths(); return p.length > 0 && p.every((x) => x !== null); }, 3_000);
     check('positions: with 2 people the voice plays untouched on the native path', (await paths()).every((x) => x === 'native'), (await paths()).join(','));
 
     const c = await open(space, 'Dilnoza');
@@ -223,6 +225,7 @@ try {
 
     // Dragging a person in Settings saves the place under their name.
     await a.page.getByRole('button', { name: 'Settings' }).first().click();
+    await a.page.locator('.tray.show').getByRole('button', { name: /^More/ }).first().click();
     await a.page.getByRole('button', { name: /^Voice positions/ }).first().click();
     const dot = a.page.locator('.pos-dot[data-name="Bobur"]');
     await dot.waitFor({ state: 'visible', timeout: 5000 });
