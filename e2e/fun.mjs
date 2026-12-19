@@ -145,7 +145,9 @@ try {
       await sleep(1200);
       const got = await pitchOf(b);
       check(`voice: ${id} is x${ratio} on the other side`, near(got, 250 * ratio), `${got.toFixed(1)} Hz, wanted ${(250 * ratio).toFixed(1)}`);
-      const after = await stats();
+      // The packet count is refreshed every 2 s (peer.ts STATS_INTERVAL_MS), so wait for the next refresh.
+      let after = before;
+      await until(async () => (after = await stats()) > before + 20, 3_000);
       check(`voice: the call keeps flowing while switching to ${id}`, after > before + 20, `${after - before} packets`);
     }
     // The other voices are heard, finite and loud enough to pass the gate. Demon mixes a sub-octave layer, so its
