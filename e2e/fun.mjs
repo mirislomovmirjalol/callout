@@ -139,7 +139,7 @@ try {
     check('voice: starts on Normal', normalNodes.voice === 'normal' && normalNodes.ok);
 
     const stats = () => ev(b, () => window.__callout.peers()[0].packetsReceived);
-    for (const [id, ratio] of [['deep', 0.8], ['giant', 0.65], ['high', 1.4]]) {
+    for (const [id, ratio] of [['deep', 0.8], ['giant', 0.65], ['high', 1.4], ['chipmunk', 1.85]]) {
       const before = await stats();
       await ev(a, (v) => window.__callout.setVoiceFx(v), id);
       await sleep(1200);
@@ -148,8 +148,9 @@ try {
       const after = await stats();
       check(`voice: the call keeps flowing while switching to ${id}`, after > before + 20, `${after - before} packets`);
     }
-    // Radio and Robot are heard, finite and loud enough to pass the gate.
-    for (const id of ['radio', 'robot']) {
+    // The other voices are heard, finite and loud enough to pass the gate. Demon mixes a sub-octave layer, so its
+    // zero-crossing pitch is not a clean x0.62 and it only gets this check.
+    for (const id of ['radio', 'robot', 'demon', 'alien', 'stadium', 'megaphone', 'underwater', 'ghost']) {
       await ev(a, (v) => window.__callout.setVoiceFx(v), id);
       await sleep(1200);
       const heardNow = await heard(b);

@@ -4,7 +4,7 @@
 //! The C interface at the bottom is the whole contract with JavaScript:
 //!
 //!   io_ptr()                       a block of `BLOCK` f32 shared with JavaScript (input and output)
-//!   fx_init(rate)  fx_voice(v)     voice changer: set up, choose a voice (0..5)
+//!   fx_init(rate)  fx_voice(v)     voice changer: set up, choose a voice (0..12)
 //!   fx_process(n)                  process n frames of the io block in place
 //!   fx_settled()  fx_delay()  fx_max_delay()
 //!   ring_init(rate)  ring_reset()  ring_write(n)   Replay: set up, forget, add n frames of the io block
@@ -12,6 +12,7 @@
 //!   ring_out_ptr()  ring_out_len()  ring_rate()  ring_stored_frames()
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
+pub mod fun;
 pub mod math;
 pub mod ring;
 pub mod shifter;

@@ -1,4 +1,4 @@
-//! The voice changer: six voices, switchable at any moment without a click.
+//! The voice changer: thirteen voices, switchable at any moment without a click.
 //!
 //!   0 Normal  the input, untouched
 //!   1 Deep    pitch and formants x0.80
@@ -6,16 +6,23 @@
 //!   3 High    pitch and formants x1.40
 //!   4 Radio   300 to 3400 Hz, soft clipping, a little hiss only while somebody talks. No delay.
 //!   5 Robot   ring modulation at 55 Hz with some dry voice and a short comb. No delay. Stays readable.
+//!   6 Demon, 7 Chipmunk, 8 Alien   pitch voices built on shifters (see `fun::pitched`)
+//!   9 Stadium, 12 Ghost            space voices (see `fun::space`)
+//!   10 Megaphone, 11 Underwater    colour voices (see `fun::color`)
 //!
 //! A switch cross-fades over `XFADE_MS`: every voice keeps a gain, the new one rises, the others fall, the sum
 //! stays one. Every voice has its own state, so any number of them can be fading at the same moment.
+use crate::fun::color::{Megaphone, Underwater};
+use crate::fun::pitched::{Alien, Chipmunk, Demon};
+use crate::fun::space::{Ghost, Stadium};
 use crate::math::{self, clean, soft, Biquad, TAU};
 use crate::shifter::Shifter;
 
 pub const BLOCK: usize = 512;
-pub const VOICES: usize = 6;
+pub const VOICES: usize = 13;
 pub const XFADE_MS: f32 = 25.0;
-const RATIOS: [f32; VOICES] = [1.0, 0.80, 0.65, 1.40, 1.0, 1.0];
+/// Shifter ratios of voices 1 to 3 (index 0 is unused).
+const RATIOS: [f32; 4] = [1.0, 0.80, 0.65, 1.40];
 
 pub struct Radio {
     hp: [Biquad; 2],
@@ -143,6 +150,13 @@ pub struct Fx {
     shifters: [Shifter; 3],
     radio: Radio,
     robot: Robot,
+    demon: Demon,
+    chipmunk: Chipmunk,
+    alien: Alien,
+    stadium: Stadium,
+    megaphone: Megaphone,
+    underwater: Underwater,
+    ghost: Ghost,
     src: [f32; BLOCK],
     bufs: [[f32; BLOCK]; VOICES],
 }
@@ -159,6 +173,13 @@ impl Fx {
             shifters: [Shifter::new(), Shifter::new(), Shifter::new()],
             radio: Radio::new(),
             robot: Robot::new(),
+            demon: Demon::new(),
+            chipmunk: Chipmunk::new(),
+            alien: Alien::new(),
+            stadium: Stadium::new(),
+            megaphone: Megaphone::new(),
+            underwater: Underwater::new(),
+            ghost: Ghost::new(),
             src: [0.0; BLOCK],
             bufs: [[0.0; BLOCK]; VOICES],
         }
@@ -174,9 +195,17 @@ impl Fx {
         }
         self.radio.configure(fs);
         self.robot.configure(fs);
+        self.demon.configure(fs);
+        self.chipmunk.configure(fs);
+        self.alien.configure(fs);
+        self.stadium.configure(fs);
+        self.megaphone.configure(fs);
+        self.underwater.configure(fs);
+        self.ghost.configure(fs);
         self.radio.rng = 0x1234_5679;
         self.cur = 0;
-        self.gain = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        self.gain = [0.0; VOICES];
+        self.gain[0] = 1.0;
     }
 
     pub fn voice(&self) -> usize {
@@ -190,18 +219,25 @@ impl Fx {
 
     /// Mean delay the current voice adds, in samples.
     pub fn delay(&self) -> f32 {
-        if (1..=3).contains(&self.cur) {
-            self.shifters[0].delay()
-        } else {
-            0.0
+        match self.cur {
+            1..=3 => self.shifters[0].delay(),
+            6 => self.demon.delay(),
+            7 => self.chipmunk.delay(),
+            8 => self.alien.delay(),
+            11 => self.underwater.delay(),
+            _ => 0.0,
         }
     }
 
+    /// Worst delay the current voice can add, in samples.
     pub fn max_delay(&self) -> f32 {
-        if (1..=3).contains(&self.cur) {
-            self.shifters[0].max_delay()
-        } else {
-            0.0
+        match self.cur {
+            1..=3 => self.shifters[0].max_delay(),
+            6 => self.demon.max_delay(),
+            7 => self.chipmunk.max_delay(),
+            8 => self.alien.max_delay(),
+            11 => self.underwater.delay(),
+            _ => 0.0,
         }
     }
 
@@ -215,6 +251,13 @@ impl Fx {
                 1..=3 => self.shifters[v - 1].set_ratio(RATIOS[v]),
                 4 => self.radio.reset(),
                 5 => self.robot.reset(),
+                6 => self.demon.reset(),
+                7 => self.chipmunk.reset(),
+                8 => self.alien.reset(),
+                9 => self.stadium.reset(),
+                10 => self.megaphone.reset(),
+                11 => self.underwater.reset(),
+                12 => self.ghost.reset(),
                 _ => {}
             }
         }
@@ -261,6 +304,13 @@ impl Fx {
                 }
                 4 if running[4] => self.radio.run(src, dst),
                 5 if running[5] => self.robot.run(src, dst),
+                6 if running[6] => self.demon.run(src, dst),
+                7 if running[7] => self.chipmunk.run(src, dst),
+                8 if running[8] => self.alien.run(src, dst),
+                9 if running[9] => self.stadium.run(src, dst),
+                10 if running[10] => self.megaphone.run(src, dst),
+                11 if running[11] => self.underwater.run(src, dst),
+                12 if running[12] => self.ghost.run(src, dst),
                 _ => {}
             }
         }

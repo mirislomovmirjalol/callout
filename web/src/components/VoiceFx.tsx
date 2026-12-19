@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n'
 import { tap } from '@/lib/haptics'
 import { setVoiceFx, useVoiceFx, useVoiceFxOk, VOICE_FX, type VoiceFxId } from '@/lib/voice-fx'
 
-/** One glyph per voice, outline, `currentColor`, drawn on the same 24 grid and 1.75 stroke as the rest of the icons. */
+/** One glyph per voice (13), outline, `currentColor`, drawn on the same 24 grid and 1.75 stroke as the rest of the icons. */
 const GLYPH: Record<VoiceFxId, ReactNode> = {
   normal: (
     <>
@@ -26,6 +26,46 @@ const GLYPH: Record<VoiceFxId, ReactNode> = {
     <>
       <rect x="5" y="9" width="14" height="10.5" rx="3" />
       <path d="M12 9V5.5M10 5.5h4M9.5 14h.01M14.5 14h.01" />
+    </>
+  ),
+  demon: (
+    <>
+      <circle cx="12" cy="14" r="6" />
+      <path d="M6.5 3.5c0 2.6 1 4.4 2.6 5.4M17.5 3.5c0 2.6-1 4.4-2.6 5.4M9.5 13.5h.01M14.5 13.5h.01M9.8 17c1.4.8 3 .8 4.4 0" />
+    </>
+  ),
+  chipmunk: (
+    <>
+      <circle cx="12" cy="13.5" r="6.2" />
+      <circle cx="6" cy="6" r="2" />
+      <circle cx="18" cy="6" r="2" />
+      <path d="M9.5 12h.01M14.5 12h.01M10.6 15.8v2.6h2.8v-2.6" />
+    </>
+  ),
+  alien: (
+    <>
+      <path d="M12 3.5c4.2 0 7 3.2 7 7 0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10 0-3.8 2.8-7 7-7z" />
+      <path d="M7.8 10.5c1.8.2 3 1 3.6 2.4M16.2 10.5c-1.8.2-3 1-3.6 2.4" />
+    </>
+  ),
+  stadium: (
+    <>
+      <ellipse cx="12" cy="9" rx="8" ry="3" />
+      <path d="M4 9v5.5c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9M8 9.2c0 .8 1.8 1.4 4 1.4s4-.6 4-1.4" />
+    </>
+  ),
+  megaphone: <path d="M4.5 9.5v5h3l8 4V5.5l-8 4zM18.5 9.5a3.5 3.5 0 0 1 0 5M8 14.5l1 4.5h2" />,
+  underwater: (
+    <>
+      <circle cx="9" cy="14.5" r="4" />
+      <circle cx="16.5" cy="8.5" r="2.5" />
+      <circle cx="17" cy="17.5" r="1.5" />
+    </>
+  ),
+  ghost: (
+    <>
+      <path d="M5.5 20V11a6.5 6.5 0 0 1 13 0v9l-2.17-1.8L14.17 20 12 18.2 9.83 20l-2.16-1.8z" />
+      <path d="M9.5 11h.01M14.5 11h.01" />
     </>
   ),
 }
