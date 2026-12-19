@@ -14,7 +14,7 @@ export const VOICE_FX: ReadonlyArray<{ id: VoiceFxId; index: number; label: stri
   { id: 'radio', index: 4, label: 'Radio', delayMs: 0 },
   { id: 'megaphone', index: 10, label: 'Megaphone', delayMs: 0 },
   { id: 'stadium', index: 9, label: 'Stadium', delayMs: 0 },
-  { id: 'underwater', index: 11, label: 'Underwater', delayMs: 0 },
+  { id: 'underwater', index: 11, label: 'Underwater', delayMs: 3 },
   { id: 'ghost', index: 12, label: 'Ghost', delayMs: 0 },
 ]
 
