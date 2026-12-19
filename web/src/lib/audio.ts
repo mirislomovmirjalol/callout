@@ -392,7 +392,7 @@ export class AudioEngine {
     this.lowLatencyOutput = settings.lowLatencyOutput
     this.lookaheadMs = gateLookaheadMs(settings.instantGate)
     this.ctx = new AudioContext(engineContextOptions(this.lowLatencyOutput))
-    void this.ctx.resume()
+    void this.ctx.resume().catch(() => undefined)
     this.watchUnderruns()
     this.dest = this.ctx.createMediaStreamDestination()
     this.dest.channelCount = 1
