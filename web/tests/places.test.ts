@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cleanPlaces, cleanName, currentPlace, describePlace, matches, placeForNet, PRESETS, removePlace, renamePlace, savePlace, settingsPatch, takeSettings, updatePlace, type Place, type SoundSettings } from '../src/lib/places-core.ts'
 
-const base: SoundSettings = { suppression: 'rnnoise', transmitMode: 'voice', threshold: -50, micAuto: true, micGainDb: 6.5, highpass: true, echoCancellation: true, instantGate: false }
+const base: SoundSettings = { suppression: 'rnnoise', transmitMode: 'voice', threshold: -50, micAuto: true, micGainDb: 6.5, highpass: true, echoCancellation: true, instantGate: false, onlyMe: true }
 const NET = 'a1b2c3d4e5f60718'
 
 test('a place matches the live settings; the learned boost is ignored while Auto is on', () => {
@@ -21,7 +21,7 @@ test('with Auto off the boost counts', () => {
 test('ready-made places set only what they name', () => {
   const loud = PRESETS.find((p) => p.id === 'preset:loud')!
   const patch = settingsPatch(loud.set, { ...base, transmitMode: 'ptt' })
-  assert.deepEqual(patch, { suppression: 'gtcrn', threshold: -38 })
+  assert.deepEqual(patch, { suppression: 'gtcrn', threshold: -38, onlyMe: true })
   assert.deepEqual(Object.keys(settingsPatch(PRESETS[2].set, base)).sort(), ['instantGate', 'suppression'])
   assert.ok(matches(loud.set, { ...base, ...patch }))
 })

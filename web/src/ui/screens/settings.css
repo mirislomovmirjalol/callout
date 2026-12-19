@@ -64,6 +64,7 @@
 .st-cap > .ui-label { margin: 0; }
 .st-state { flex: none; color: var(--fg-3); font-size: var(--t-md); font-weight: 600; letter-spacing: var(--track-md); transition: color var(--d-fast) var(--ease-out); }
 .st-state[data-open] { color: var(--good); }
+.st-follow { margin: 0; padding: 0 4px; color: var(--fg-3); font-size: var(--t-sm); line-height: var(--lh-sm); letter-spacing: var(--track-sm); }
 
 /* A small label with its (i) beside it. */
 .st-lab { display: flex; align-items: center; gap: 2px; min-height: 28px; min-width: 0; }

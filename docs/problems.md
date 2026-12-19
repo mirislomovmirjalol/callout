@@ -23,10 +23,61 @@ shouting is speech too.
 - Added **Club check**. It measures the room while you are quiet, then your voice, and puts the gate between them.
 - Made the gate listen only to the range where speech is strongest, so low rumble does not open it.
 - Turned off the browser's automatic gain. It was raising neighbors to your level.
+- Added **Only my voice** (on by default, *More sound settings*). The boom mic is about 3 cm from your mouth and a
+  neighbor is about 1 m away, so in your mic you are usually 10-25 dB louder than someone shouting next to you. The
+  gate now learns how loud you are and opens only for sound at most 14 dB below that. It lives in
+  `public/worklets/gate.js`, runs on the audio thread and adds no delay (the 5 ms look-ahead is unchanged).
+  - It learns in 50 ms windows. A window that is clearly you (within 12 dB of your level, 8 dB after the first 2 s)
+    moves the level a little (up faster than down, which follows the loud end of your syllables). A window that is
+    under the open level never teaches, so a quiet stretch full of neighbors cannot pull it toward them. If it ever
+    learned too high (one loud shout), 10 s without a clear you plus 2 s of mid-level sound make it come down at
+    0.3 dB/s. Moving the gate slider or changing the microphone makes it forget and learn again.
+  - While it raises the threshold the gate also holds less (2 dB instead of 4) and, once the 60 ms mark of the hold
+    time has passed, quietly ducks the tail to -12 dB, so neighbors in your pauses and in the tail after a word are
+    softer. The next word is back at full volume before its first sound arrives.
+  - The meter shows where the gate really is (and "Follows your voice" when it is above the slider).
+  - Turned off, the output is bit-for-bit what the old gate gave (tested against a frozen copy).
+
+**Measured** (`node scripts/gate-bench.mjs`, macOS only; the fixtures are macOS voices, so treat the numbers as a
+direction, not a promise). You: one voice saying callouts, peaks -12 dBFS. Neighbors: two other voices talking over
+each other, through a synthetic room (RT60 0.6 s), mixed in 10-22 dB under you (RMS). Chain: RNNoise, then the gate.
+"Open" is how much of a 10 s stretch with only the neighbors talking the gate spent open.
+
+| Neighbors under you | Old gate -50 | Only my voice, -50 | Old gate -38 (Loud club) | Only my voice, -38 |
+|---|---|---|---|---|
+| 10 dB | 97 % open | 58 % open, -2.2 dB passed | 82 % | 57 % |
+| 14 dB | 96 % | 4 % open, -13 dB passed | 7 % | 4 % |
+| 18 dB | 96 % | 0 % | 0 % | 0 % |
+| 22 dB | 85 % | 0 % | 0 % | 0 % |
+
+(Only my voice with the default 14 dB. "Passed" is the neighbors' energy that got through, 0 dB = all of it.)
+
+- While you talk and a neighbor talks too, the neighbor gets about 4.5 dB quieter than with the old gate at -50
+  (pauses and the hold tail are ducked or closed). The neighbor-to-you ratio in what is sent improves by 4.4 dB for
+  a neighbor 14 dB under you, 4.3 dB at 18 dB, 3.4 dB at 22 dB, and only 2.7 dB at 10 dB under you. Under your voice
+  the neighbor still comes through.
+- Your speech: 99 % of its energy still passes (old gate 100 %), but of your quiet 20 ms frames (above -45 dBFS)
+  95 % pass instead of 99 %: the soft tails of words go. First sound after a pause: the gate now reaches half
+  gain on average 18.6 ms after the start of the word (the old gate at -50: about 5 ms before it, thanks to the
+  look-ahead), so about 24 ms later; the worst case goes from 0 to 55.6 ms, the same as the old gate at -38. This is the
+  price of a threshold that follows your voice (it sits near -37 dB with your voice at -23): it costs about what
+  moving the gate to Loud club costs.
+- Other K: 10 blocks even the -10 dB neighbor (4 % open) but loses 10 % of your quiet frames and 5 ms more at the
+  start of words; 18 loses little (97.5 % of frames, 7.9 ms) but lets the -14 dB neighbor through (61 % open).
+  14 was kept: it closes every neighbor 14 dB or more under you, and 12 is the close second if a club needs more.
+- RNNoise against GTCRN ("Max"), neighbors alone: RNNoise leaves 2.0 dB less energy, GTCRN 6.8 dB less, and your own
+  voice stays at 0 / -0.1 dB. So Max does hide far-off speech better, but only by about 5 dB; it does not remove it.
+  With Max in front the old gate at -50 still opens for neighbors 91 % of the time (-14 dB); with Only my voice 0 %.
+- Added delay: 0 ms (the first sound of a hard onset leaves at the same sample, 240, with and without it).
 
 **Still open.** If your voice is less than 6 dB above the room, no gate setting is reliable, and
-Club check tells you so. The real fix is a filter that learns *your* voice. That means paying
-for one or training our own, so we have not started.
+Club check tells you so. A neighbor shouting *while you talk* still comes through under your voice, only partly
+reduced, because nothing separates two voices that are both loud right now. The real fix is a filter that learns
+*your* voice (a personal voice model); that means paying for one or training our own, so we have not started. Smaller
+open points: the learned level needs a few seconds of your speech after joining (until then the gate is the old
+one); in a quiet room Only my voice also raises the threshold, which costs the first sound of a word for nothing, so
+it could lift only once it has actually heard neighbors; and the numbers above come from synthetic voices, so a club
+test with real shouting is still due.
 
 ## 2. Too much delay
 

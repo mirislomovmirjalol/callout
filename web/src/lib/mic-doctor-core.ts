@@ -70,6 +70,7 @@ export interface SettingsPatch {
   echoCancellation?: boolean
   transmitMode?: TransmitMode
   threshold?: number
+  onlyMe?: boolean
 }
 
 export interface Fix {
@@ -386,7 +387,7 @@ export function describe(kind: IssueKind, ctx: DoctorContext, plan: Plan): Issue
             kind,
             text: 'The room is loud, so the mic could open for the people around you.',
             fixLabel: 'Set the gate for this room',
-            fix: { patch: { transmitMode: 'voice', threshold: plan.threshold }, rerun: false },
+            fix: { patch: { transmitMode: 'voice', threshold: plan.threshold, onlyMe: true }, rerun: false },
           }
         : {
             kind,

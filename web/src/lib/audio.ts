@@ -35,6 +35,10 @@ export interface GateReport {
   transmitting: boolean
   /** Makeup gain in dB right now (the manual value, or the value auto level has settled on). */
   gainDb: number
+  /** The open threshold the gate uses right now: the setting, or higher while "Only my voice" follows your level. */
+  threshold: number
+  /** Your voice level in dBFS as the gate has learned it (Only my voice), or null while unknown. */
+  you: number | null
 }
 
 /** Auto level aims the speech p50 (after the makeup gain) at this level, dBFS. */
@@ -291,6 +295,11 @@ export interface GateOptions {
   /** Steer the makeup gain from your gated speech (see public/worklets/gate.js). Default off. */
   autoLevel?: boolean
   autoTargetDb?: number
+  /** "Only my voice": open only for sound at most `onlyMeDb` below your own level (see public/worklets/gate.js). */
+  onlyMe?: boolean
+  onlyMeDb?: number
+  /** Seed for the learned voice level, dBFS (the Voice lab uses it for renders). */
+  youDb?: number
 }
 
 /** The voice gate worklet with its settings already in place. */
@@ -308,10 +317,11 @@ export async function createGate(ctx: BaseAudioContext, options: GateOptions): P
 }
 
 /** The gate options the engine uses in voice mode (the Voice lab renders with the same ones). */
-export function voiceGateOptions(threshold: number, instantGate: boolean): GateOptions {
+export function voiceGateOptions(threshold: number, instantGate: boolean, onlyMe: boolean): GateOptions {
   return {
     mode: 'voice',
     threshold,
+    onlyMe,
     lookaheadMs: gateLookaheadMs(instantGate),
     voiceBand: true,
     holdMs: 200,
@@ -365,6 +375,7 @@ export class AudioEngine {
   private lookaheadMs = GATE_LOOKAHEAD_MS
   private readonly lowLatencyOutput: boolean
   private reportedGainDb = 0
+  private reportedYou: number | null = null
   private lastGainWrite = 0
   private writingGain = false
   private unsubscribeSettings: (() => void) | null = null
@@ -415,11 +426,16 @@ export class AudioEngine {
     let instant = settings.instantGate
     let micGain = settings.micGainDb
     let micAuto = settings.micAuto
+    let onlyMe = settings.onlyMe
     this.unsubscribeSettings = settingsStore.subscribe(() => {
       const s = settingsStore.get()
       if (s.instantGate !== instant) {
         instant = s.instantGate
         this.setGateLookaheadMs(gateLookaheadMs(instant))
+      }
+      if (s.onlyMe !== onlyMe) {
+        onlyMe = s.onlyMe
+        this.postGate({ onlyMe })
       }
       if (s.micAuto !== micAuto) {
         micAuto = s.micAuto
@@ -436,11 +452,12 @@ export class AudioEngine {
   }
 
   async start(config: MicConfig, threshold: number, voiceActivation: boolean): Promise<void> {
-    const { micGainDb, micAuto } = settingsStore.get()
+    const { micGainDb, micAuto, onlyMe } = settingsStore.get()
     this.reportedGainDb = micGainDb
-    const gate = await createGate(this.ctx, { micGainDb, autoLevel: micAuto, autoTargetDb: AUTO_LEVEL_TARGET_DB })
+    const gate = await createGate(this.ctx, { micGainDb, autoLevel: micAuto, autoTargetDb: AUTO_LEVEL_TARGET_DB, onlyMe })
     gate.port.onmessage = (event: MessageEvent<GateReport>) => {
       this.reportedGainDb = event.data.gainDb
+      this.reportedYou = event.data.you ?? null
       this.persistAutoGain()
       this.onGate(event.data)
       for (const listener of this.listeners) listener(event.data)
@@ -451,7 +468,7 @@ export class AudioEngine {
     this.gate = gate
     this.setThreshold(threshold)
     this.mode = voiceActivation ? 'voice' : 'open'
-    this.postGate({ mode: this.mode, lookaheadMs: this.lookaheadMs, voiceBand: true, holdMs: 200, hysteresisDb: 4 })
+    this.postGate({ mode: this.mode, lookaheadMs: this.lookaheadMs, voiceBand: true, holdMs: 200, hysteresisDb: 4, onlyMe })
     await this.reconfigure(config)
   }
 
@@ -482,9 +499,12 @@ export class AudioEngine {
 
   // ---- gate controls -----------------------------------------------------
 
-  /** Open threshold in dB. The gate closes 4 dB lower (see setHysteresis). */
+  /**
+   * Open threshold in dB. The gate closes 4 dB lower (see setHysteresis). Moving it also makes the gate forget how
+   * loud you are (Only my voice): that is the way to unstick a level it learned wrong.
+   */
   setThreshold(db: number) {
-    this.postGate({ threshold: db })
+    this.postGate({ threshold: db, resetYou: true })
   }
 
   setHysteresis(db: number) {
@@ -528,6 +548,11 @@ export class AudioEngine {
   /** Auto level: keep your gated speech near -18 dBFS (p50). Runs in the gate worklet, on the audio thread. */
   setAutoLevel(on: boolean) {
     this.postGate({ autoLevel: on })
+  }
+
+  /** How loud you are (dBFS, as the gate's level detector sees it) as of the last gate report; null while unknown. */
+  youDb(): number | null {
+    return this.reportedYou
   }
 
   /** The makeup gain in dB as of the last gate report. */
@@ -823,6 +848,8 @@ export class AudioEngine {
     this.micKey = key
     this.micFiltered = browserNs
     this.source = source
+    // Another microphone is another distance and another level: the gate must learn you again.
+    if (this.config && config.deviceId !== this.config.deviceId) this.postGate({ resetYou: true })
     this.config = config
     this.active = kind
     if (!reuse) {
