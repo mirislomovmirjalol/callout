@@ -16,6 +16,13 @@
  *   micGainDb    dB    makeup gain 0..24 for output 1 (see below); with autoLevel on it is the starting point
  *   autoLevel    bool  auto level: steer the makeup gain so your gated SPEECH sits near autoTargetDb (default off)
  *   autoTargetDb dB    target speech level after the gain, speech p50 (default -18)
+ *   onlyMe       bool  "Only my voice" (worklet default false; the engine sends the setting). In 'voice' mode the open
+ *                      threshold follows YOUR voice: it is never below `threshold`, and never below (your level -
+ *                      onlyMeDb). A neighbour who shouts louder than `threshold` but quieter than you no longer opens
+ *                      the mic. See "Only my voice" below.
+ *   onlyMeDb     dB    K: open only for sound at most K dB below your voice level (default 14)
+ *   youDb        dB    seed for the learned voice level (the Voice lab uses it for renders); counts as 2 s of learning
+ *   resetYou     bool  true = forget the learned voice level (mic changed, threshold slider moved)
  * The same keys are accepted as processorOptions when the node is created.
  * lookaheadMs 0 is the "instant gate": no added delay, but the first syllable can lose a few ms.
  *
@@ -29,13 +36,32 @@
  * hold-time tails, muted audio and PTT-off never move it. The windows feed a running median (speech p50), and the
  * gain slews toward (target - median), clamped to 0..+24 dB: it never attenuates and never exceeds +24 dB.
  *
- * Messages out: { level, open, speaking, transmitting, gainDb } roughly every reportMs
+ * Only my voice (zero added latency, all on the audio thread). The boom mic sits ~3 cm from your mouth and a neighbour
+ * ~1 m away, so in this mic you are usually 10-25 dB louder than a shouting neighbour.
+ *   You level `you`: learned in 50 ms windows (max detector level of the window, voice mode, not muted).
+ *     - first window at or above `threshold` sets it (a quick 2 s of learning follows, steps 1.5 dB up / 0.75 dB down);
+ *       after that 0.5 dB up / 0.12 dB down (about the p80 of your syllable peaks).
+ *     - only a "top" window teaches: one within M dB of `you` (12 dB while learning, then 8 dB) = confidently you.
+ *     - a window that opened the gate but is not top (a "mid" window) never teaches. A window below the effective
+ *       threshold never teaches either, so a silence full of neighbours cannot pull `you` toward them.
+ *     - recovery from a level learned too high: 10 s without a top window, of which 2 s were mid windows, then every
+ *       further mid window lowers `you` (0.3 dB per second).
+ *   Effective threshold `eff` = max(threshold, you - onlyMeDb). While it is lifted above `threshold` the hysteresis is
+ *   at most 2 dB, so a neighbour just under the open level cannot keep the gate open after you stop.
+ *   Soft hold: while lifted and counting down the hold time (gate detected, level under the close level) the output is
+ *   ducked to 0.25 (-12 dB) after 60 ms, with a 40 ms time constant, and back to 1 within ~2 ms the moment the level is
+ *   back above the close level (the look-ahead means the next word still starts at full gain).
+ *   With onlyMe off nothing above applies and the output is exactly the classic gate.
+ *
+ * Messages out: { level, open, speaking, transmitting, gainDb, threshold, you } roughly every reportMs
  *   level        - peak of the fast level envelope (dBFS) since the last report; this is the very value
  *                  the gate compares with the threshold, so meters and calibration agree with the gate
  *   open         - the gate is actually passing audio (false while muted)
  *   transmitting - same as open: the mic is really feeding the call right now
  *   speaking     - passing and the detector is above threshold (or in its hold time)
  *   gainDb       - the makeup gain right now (manual value, or what auto level has settled on)
+ *   threshold    - the effective open threshold right now (the setting, or higher while Only my voice follows you)
+ *   you          - the learned voice level in dBFS, or null while it is still unknown
  *
  * Timing (CS2 callouts are short: "one B!", "flash!"):
  *   detector attack  ~2 ms   (fast: the first syllable crosses the threshold within a block)
@@ -60,6 +86,25 @@ const AUTO_DOWN_TAU_S = 1 // ... and drops a little faster, so a sudden loud tal
 const AUTO_WARMUP_S = 2 // first seconds of speech after joining: faster, so it settles within a few seconds
 const AUTO_WARMUP_TAU_S = 0.5
 const AUTO_MEDIAN_STEP_DB = 0.15
+
+// Only my voice.
+const YOU_WINDOW_MS = 50
+const YOU_MAX_DB = -3
+const YOU_FAST_S = 2 // seconds of teaching windows with the quick steps and the wide "top" band
+const YOU_TOP_FAST_DB = 12
+const YOU_TOP_DB = 8
+const YOU_UP_FAST_DB = 1.5
+const YOU_DOWN_FAST_DB = 0.75
+const YOU_UP_DB = 0.5
+const YOU_DOWN_DB = 0.12
+const YOU_RECOVER_AFTER_MS = 10000 // without a top window ...
+const YOU_RECOVER_MID_MS = 2000 // ... of which this much was mid windows
+const YOU_RECOVER_DB_PER_S = 0.3
+const LIFT_HYSTERESIS_DB = 2
+const DUCK_AFTER_MS = 60
+const DUCK_GAIN = 0.25
+const DUCK_DOWN_TAU_S = 0.04
+const DUCK_UP_TAU_S = 0.0004
 
 // Direct-form-I biquad coefficients (RBJ cookbook).
 function biquad(type, fc, q) {
@@ -92,6 +137,21 @@ class GateProcessor extends AudioWorkletProcessor {
     this.voiceBand = true
     this.lookaheadMs = 5
     this.reportMs = 50
+
+    // Only my voice.
+    this.onlyMe = false
+    this.onlyMeDb = 14
+    this.you = null // learned voice level, dB (null = unknown)
+    this.learnS = 0 // seconds of teaching windows so far
+    this.winMax = -120
+    this.winMs = 0
+    this.noTopMs = 0
+    this.midMs = 0
+    this.softMs = 0 // time spent counting down the hold while lifted
+    this.duck = 1
+    this.duckDown = 1 - Math.exp(-1 / (sampleRate * DUCK_DOWN_TAU_S))
+    this.duckUp = 1 - Math.exp(-1 / (sampleRate * DUCK_UP_TAU_S))
+    this.effThreshold = this.threshold
 
     // Detector.
     this.hp = biquad('hp', 300, Math.SQRT1_2)
@@ -138,6 +198,14 @@ class GateProcessor extends AudioWorkletProcessor {
       if (typeof m.voiceBand === 'boolean') this.voiceBand = m.voiceBand
       if (typeof m.lookaheadMs === 'number') this.lookaheadMs = Math.min(MAX_LOOKAHEAD_MS, Math.max(0, m.lookaheadMs))
       if (typeof m.reportMs === 'number') this.reportMs = Math.max(10, m.reportMs)
+      if (typeof m.onlyMe === 'boolean') this.onlyMe = m.onlyMe
+      if (typeof m.onlyMeDb === 'number' && Number.isFinite(m.onlyMeDb)) this.onlyMeDb = Math.min(40, Math.max(0, m.onlyMeDb))
+      if (m.resetYou === true) this.forgetYou()
+      if (typeof m.youDb === 'number' && Number.isFinite(m.youDb)) {
+        this.forgetYou()
+        this.you = Math.min(YOU_MAX_DB, m.youDb)
+        this.learnS = YOU_FAST_S
+      }
       if (typeof m.autoTargetDb === 'number') this.autoTargetDb = Math.min(-6, Math.max(-40, m.autoTargetDb))
       if (typeof m.micGainDb === 'number' && Number.isFinite(m.micGainDb)) {
         // Manual value, or the seed (persisted or club-check value) that auto level starts from.
@@ -154,6 +222,50 @@ class GateProcessor extends AudioWorkletProcessor {
     // OfflineAudioContext may start rendering before a port message is delivered).
     apply((options && options.processorOptions) || {})
     this.port.onmessage = (event) => apply(event.data)
+  }
+
+  forgetYou() {
+    this.you = null
+    this.learnS = 0
+    this.winMax = -120
+    this.winMs = 0
+    this.noTopMs = 0
+    this.midMs = 0
+  }
+
+  /** The open threshold: the setting, or (Only my voice, voice mode, level known) your level minus K if that is higher. */
+  effectiveThreshold(voiceMode) {
+    if (!voiceMode || !this.onlyMe || this.you === null) return this.threshold
+    return Math.max(this.threshold, this.you - this.onlyMeDb)
+  }
+
+  /** One 50 ms window is over: teach `you` (or not). `eff` is the effective threshold the window was heard with. */
+  learn(winMax, winS, eff) {
+    if (this.you === null) {
+      if (winMax >= this.threshold) {
+        this.you = Math.min(YOU_MAX_DB, winMax)
+        this.learnS = YOU_WINDOW_MS / 1000
+      }
+      return
+    }
+    const fast = this.learnS < YOU_FAST_S
+    if (winMax >= this.you - (fast ? YOU_TOP_FAST_DB : YOU_TOP_DB)) {
+      // A top window: confidently you. Asymmetric steps follow roughly the p80 of your syllable peaks.
+      const d = winMax - this.you
+      const up = fast ? YOU_UP_FAST_DB : YOU_UP_DB
+      const down = fast ? YOU_DOWN_FAST_DB : YOU_DOWN_DB
+      this.you = Math.min(YOU_MAX_DB, this.you + (d > 0 ? up : down) * Math.max(-1, Math.min(1, d / 3)))
+      this.learnS += winS
+      this.noTopMs = 0
+      this.midMs = 0
+      return
+    }
+    this.noTopMs += winS * 1000
+    if (winMax >= eff) {
+      // A mid window opened the gate but does not teach.
+      this.midMs += winS * 1000
+      if (this.noTopMs >= YOU_RECOVER_AFTER_MS && this.midMs >= YOU_RECOVER_MID_MS) this.you -= YOU_RECOVER_DB_PER_S * winS
+    }
   }
 
   process(inputs, outputs) {
@@ -196,20 +308,44 @@ class GateProcessor extends AudioWorkletProcessor {
     if (blockPeak > this.peakPower) this.peakPower = blockPeak
     const levelDb = blockPeak > 1e-12 ? 10 * Math.log10(blockPeak) : -120
 
-    // 2. Hysteresis + hold. Open at >= threshold; stay open while >= threshold - hysteresis;
-    //    close once it has been below that for holdMs.
-    const closeLevel = this.threshold - this.hysteresisDb
+    // 1b. Only my voice: learn your level (50 ms windows), then work out the effective threshold.
+    const voiceMode = this.mode === 'voice'
+    if (voiceMode && !this.muted) {
+      if (levelDb > this.winMax) this.winMax = levelDb
+      this.winMs += blockMs
+      if (this.winMs >= YOU_WINDOW_MS) {
+        this.learn(this.winMax, this.winMs / 1000, this.effectiveThreshold(voiceMode))
+        this.winMax = -120
+        this.winMs = 0
+      }
+    } else if (this.winMs > 0) {
+      this.winMax = -120
+      this.winMs = 0
+    }
+    const eff = this.effectiveThreshold(voiceMode)
+    const lifting = voiceMode && eff > this.threshold
+    this.effThreshold = eff
+
+    // 2. Hysteresis + hold. Open at >= eff; stay open while >= eff - hysteresis;
+    //    close once it has been below that for holdMs. (eff is the threshold unless Only my voice lifts it.)
+    const closeLevel = eff - (lifting ? Math.min(this.hysteresisDb, LIFT_HYSTERESIS_DB) : this.hysteresisDb)
+    let counting = false
     if (!this.detected) {
-      if (levelDb >= this.threshold) {
+      if (levelDb >= eff) {
         this.detected = true
         this.holdLeftMs = this.holdMs
       }
     } else if (levelDb >= closeLevel) {
       this.holdLeftMs = this.holdMs
     } else {
+      counting = true
       this.holdLeftMs -= blockMs
       if (this.holdLeftMs <= 0) this.detected = false
     }
+    // Soft hold: ducking target while a lifted gate only stays open because of its hold time.
+    if (lifting && counting) this.softMs += blockMs
+    else this.softMs = 0
+    const duckTarget = this.softMs >= DUCK_AFTER_MS ? DUCK_GAIN : 1
 
     // 3. Transmit decision.
     let passing
@@ -237,11 +373,16 @@ class GateProcessor extends AudioWorkletProcessor {
     const ring = this.ring
     const size = ring.length
     // Auto level looks at speech only: passing, gate open, detector above the close threshold.
-    const speech = passing && !this.muted && this.gain > 0.95 && levelDb >= Math.max(closeLevel, AUTO_FLOOR_DB)
+    // With Only my voice lifting the gate, "is it you" is a level test against your learned level instead.
+    const speechLevel =
+      lifting && this.you !== null ? this.you - (this.learnS < YOU_FAST_S ? YOU_TOP_FAST_DB : YOU_TOP_DB) : closeLevel
+    const speech = passing && !this.muted && this.gain > 0.95 && levelDb >= Math.max(speechLevel, AUTO_FLOOR_DB)
     let energy = 0
     let g = this.gain
     let w = this.writePos
     const out0 = output[0]
+    let duck = this.duck
+    const ducking = duck !== 1 || duckTarget !== 1
     for (let i = 0; i < frames; i++) {
       ring[w] = input ? input[i] : 0
       let r = w - delay
@@ -250,10 +391,14 @@ class GateProcessor extends AudioWorkletProcessor {
       else if (g > target) g = Math.max(target, g - downStep)
       const dry = ring[r]
       energy += dry * dry
-      out0[i] = dry * g
+      if (ducking) {
+        duck += (duckTarget - duck) * (duckTarget < duck ? this.duckDown : this.duckUp)
+        out0[i] = dry * g * duck
+      } else out0[i] = dry * g
       w = w + 1 === size ? 0 : w + 1
     }
     this.gain = g
+    this.duck = duckTarget === 1 && duck > 0.9995 ? 1 : duck
     this.writePos = w
     for (let c = 1; c < output.length; c++) output[c].set(out0)
 
@@ -309,6 +454,8 @@ class GateProcessor extends AudioWorkletProcessor {
         speaking: passing && this.detected,
         transmitting: passing,
         gainDb: this.gainDb,
+        threshold: eff,
+        you: this.you,
       })
     }
     return true

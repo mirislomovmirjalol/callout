@@ -59,10 +59,16 @@ const dB = (v: number) => `${Math.round(v)} dB`.replace('-', '\u2212')
 /** The meter with the gate on it: my voice live, and the mark that decides when the mic opens. */
 function GateMeter() {
   const mode = useSetting('transmitMode')
-  const threshold = useSetting('threshold')
+  const setting = useSetting('threshold')
   const level = useLiveLevel()
+  const inRoom = useStore(sessionStore, (s) => s.phase === 'room')
+  const liveGate = useStore(levelStore, (s) => s.gate)
+  const liveOpen = useStore(levelStore, (s) => s.open)
   const voice = mode === 'voice'
-  const sending = level > threshold
+  // In a room the gate itself says where it is (Only my voice moves it above the slider) and whether it is open.
+  const threshold = inRoom ? liveGate : setting
+  const sending = inRoom ? liveOpen : level > threshold
+  const follows = voice && inRoom && liveGate > setting + 0.5
   return (
     <div className="st-card" data-tone={meterTone(level)} data-gate={voice || undefined}>
       <div className="st-cap">
@@ -74,7 +80,8 @@ function GateMeter() {
         )}
       </div>
       <LevelMeter level={level} threshold={voice ? threshold : undefined} />
-      {voice && <PillSlider label={t('Gate')} value={threshold} min={-80} max={-10} step={1} format={dB} onChange={(next) => updateSettings({ threshold: next })} />}
+      {follows && <p className="st-follow">{t('Follows your voice')}</p>}
+      {voice && <PillSlider label={t('Gate')} value={setting} min={-80} max={-10} step={1} format={dB} onChange={(next) => updateSettings({ threshold: next })} />}
     </div>
   )
 }
@@ -142,8 +149,10 @@ export function TuneSection() {
   const echoCancellation = useSetting('echoCancellation')
   const auto = useSetting('micAuto')
   const gain = useSetting('micGainDb')
+  const onlyMe = useSetting('onlyMe')
   return (
     <div className="ui-stack">
+      <SwitchRow icon="wave" tint="var(--violet)" label={t('Only my voice')} hint={t("Voices quieter than yours don't open your mic")} on={onlyMe} onChange={(checked) => updateSettings({ onlyMe: checked })} />
       <NavRow icon="volume" tint="var(--blue)" label={t('Mic volume')} value={auto ? t('Auto') : `+${gain.toFixed(1)} dB`} onClick={() => tray.go('settings.level')} />
       <SwitchRow icon="wave" tint="var(--violet)" label={t('Voice focus')} hint={t('Cuts rumble and hiss. Best on a headset')} on={highpass} onChange={(checked) => updateSettings({ highpass: checked })} />
       <SwitchRow icon="headphones" tint="var(--teal)" label={t('Stop echo')} hint={t('Keeps speakers from looping back. Off is cleaner on headphones')} on={echoCancellation} onChange={(checked) => updateSettings({ echoCancellation: checked })} />

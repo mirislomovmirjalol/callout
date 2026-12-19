@@ -414,7 +414,10 @@ async function renderSuppressed(clip: LabClip, kind: 'rnnoise' | 'gtcrn'): Promi
 export async function renderVariant(clip: LabClip, variant: Variant): Promise<AudioBuffer> {
   const s = settingsStore.get()
   const look = gateLookaheadMs(s.instantGate)
-  const key = `${clip.id}|v|${variant.kind}|${+variant.filter}|${+variant.gate}|${variant.gate ? `${s.threshold}|${look}` : ''}`
+  // In a call, the engine already knows how loud you are: the render starts from that (to the nearest dB, so the cache holds).
+  const youDb = variant.gate && s.onlyMe ? getEngine()?.youDb() ?? null : null
+  const seed = youDb === null ? null : Math.round(youDb)
+  const key = `${clip.id}|v|${variant.kind}|${+variant.filter}|${+variant.gate}|${variant.gate ? `${s.threshold}|${look}|${+s.onlyMe}|${seed ?? ''}` : ''}`
   const hit = renderCache.get(key)
   if (hit) return hit
 
@@ -441,7 +444,7 @@ export async function renderVariant(clip: LabClip, variant: Variant): Promise<Au
     tail = shelf
   }
   if (variant.gate) {
-    const gate = await createGate(ctx, voiceGateOptions(s.threshold, s.instantGate))
+    const gate = await createGate(ctx, { ...voiceGateOptions(s.threshold, s.instantGate, s.onlyMe), ...(seed === null ? {} : { youDb: seed }) })
     tail.connect(gate)
     tail = gate
   }

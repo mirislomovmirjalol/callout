@@ -40,6 +40,11 @@ export interface Settings {
    */
   instantGate: boolean
   /**
+   * "Only my voice": the gate learns how loud YOU are (your boom mic is 3 cm from your mouth) and only opens for sound
+   * within ~14 dB of that, so a neighbour shouting in the club cannot open your mic. Default on.
+   */
+  onlyMe: boolean
+  /**
    * Ask the browser for its smallest audio buffer (AudioContext latencyHint 0): about 15-20 ms less mouth-to-ear
    * delay. On by default; the engine turns it off by itself if the device under-runs. Applies the next time you join.
    */
@@ -84,6 +89,7 @@ const defaults: Settings = {
   highpass: true,
   echoCancellation: true,
   instantGate: false,
+  onlyMe: true,
   lowLatencyOutput: true,
   haptics: true,
   shareAngles: true,
@@ -116,7 +122,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   const str = (k: 'nickname' | 'micId' | 'outputId') => {
     if (typeof raw[k] === 'string') out[k] = raw[k]
   }
-  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics' | 'shareAngles' | 'deathReplay' | 'autoDelete' | 'voiceOff' | 'autoRecord') => {
+  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'onlyMe' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics' | 'shareAngles' | 'deathReplay' | 'autoDelete' | 'voiceOff' | 'autoRecord') => {
     if (typeof raw[k] === 'boolean') out[k] = raw[k]
   }
   const record = <V,>(k: 'volumes' | 'localMutes' | 'soundMutes' | 'priority', type: string): void => {
@@ -132,6 +138,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   bool('highpass')
   bool('echoCancellation')
   bool('instantGate')
+  bool('onlyMe')
   bool('lowLatencyOutput')
   bool('cues')
   bool('haptics')

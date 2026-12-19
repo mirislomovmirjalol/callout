@@ -17,9 +17,11 @@ export interface SoundSettings {
   highpass: boolean
   echoCancellation: boolean
   instantGate: boolean
+  /** "Only my voice": the gate follows how loud you are, so voices quieter than yours do not open it. */
+  onlyMe: boolean
 }
 
-export const SOUND_KEYS = ['suppression', 'transmitMode', 'threshold', 'micAuto', 'micGainDb', 'highpass', 'echoCancellation', 'instantGate'] as const
+export const SOUND_KEYS = ['suppression', 'transmitMode', 'threshold', 'micAuto', 'micGainDb', 'highpass', 'echoCancellation', 'instantGate', 'onlyMe'] as const
 
 export interface Place extends SoundSettings {
   id: string
@@ -42,7 +44,7 @@ export interface Preset {
 
 export const PRESETS: readonly Preset[] = [
   { id: 'preset:quiet', name: 'Quiet room', set: { suppression: 'rnnoise', threshold: -50 }, about: 'AI filter, gate −50' },
-  { id: 'preset:loud', name: 'Loud club', set: { suppression: 'gtcrn', threshold: -38 }, about: 'Max filter, gate −38' },
+  { id: 'preset:loud', name: 'Loud club', set: { suppression: 'gtcrn', threshold: -38, onlyMe: true }, about: 'Max filter, gate −38' },
   { id: 'preset:delay', name: 'Least delay', set: { suppression: 'browser', instantGate: true }, about: 'Browser filter, instant gate' },
 ]
 
@@ -85,6 +87,7 @@ export function takeSettings(s: SoundSettings): SoundSettings {
     highpass: s.highpass,
     echoCancellation: s.echoCancellation,
     instantGate: s.instantGate,
+    onlyMe: s.onlyMe,
   }
 }
 
@@ -193,6 +196,7 @@ export function cleanPlaces(raw: unknown): Place[] {
       highpass: bool(p.highpass, true),
       echoCancellation: bool(p.echoCancellation, true),
       instantGate: bool(p.instantGate, false),
+      onlyMe: bool(p.onlyMe, true),
     })
   }
   return out

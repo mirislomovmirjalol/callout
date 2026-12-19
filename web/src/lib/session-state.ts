@@ -82,7 +82,8 @@ export const initialState: SessionState = {
 export const sessionStore = createStore<SessionState>(initialState)
 
 /** Fast-changing mic level lives apart so only the meters re-render. */
-export const levelStore = createStore({ level: -120, open: false })
+/** `gate` is the open threshold in force (the setting, or higher while Only my voice follows your level), dBFS. */
+export const levelStore = createStore({ level: -120, open: false, gate: -50 })
 
 export const ERROR_MESSAGES: Record<LobbyErrorCode, string> = {
   bad_request: 'That room name or nickname was not accepted. Check both and try again.',

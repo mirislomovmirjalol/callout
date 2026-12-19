@@ -226,7 +226,7 @@ function cleanup() {
   engine?.close()
   signaling = mesh = engine = null
   micReady = joinPending = hasWelcomed = awaitingWelcome = pendingEnter = mutedByAfk = ducked = false
-  levelStore.set({ level: -120, open: false })
+  levelStore.set({ level: -120, open: false, gate: settingsStore.get().threshold })
   stopClips()
   resetChat()
   resetVoiceFx()
@@ -275,7 +275,7 @@ export async function joinSpace(space: string, name: string, password: string, c
   const settings = settingsStore.get()
   const config = micConfigFrom(settings)
   audio.onGate = (report) => {
-    levelStore.patch({ level: report.level, open: report.open })
+    levelStore.patch({ level: report.level, open: report.open, gate: report.threshold })
     const { muted, deafened } = sessionStore.get()
     sessionStore.patch({
       localSpeaking: report.speaking,
