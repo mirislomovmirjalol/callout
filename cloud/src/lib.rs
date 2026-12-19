@@ -138,10 +138,12 @@ async fn download(req: Request, env: Env) -> Result<Response> {
         let res = env.assets("ASSETS")?.fetch_request(req).await?;
         let is_html = res.headers().get("Content-Type")?.is_some_and(|t| t.contains("text/html"));
         if res.status_code() == 200 && !is_html {
-            let mut res = res;
-            res.headers_mut().set("Content-Disposition", r#"attachment; filename="callout-ptt.exe""#)?;
-            res.headers_mut().set("Cache-Control", "no-cache")?;
-            return Ok(res);
+            // The assets binding answers with immutable headers ("Can't modify immutable headers" was a 500 here),
+            // so the response goes out with a copy of them that has ours added.
+            let headers = res.headers().clone();
+            headers.set("Content-Disposition", r#"attachment; filename="callout-ptt.exe""#)?;
+            headers.set("Cache-Control", "no-cache")?;
+            return Ok(res.with_headers(headers));
         }
         let mut res = Response::error("The push-to-talk helper is not bundled with this server build yet.\n", 404)?;
         res.headers_mut().set("Content-Type", "text/plain; charset=utf-8")?;
