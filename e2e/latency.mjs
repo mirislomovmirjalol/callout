@@ -20,6 +20,15 @@
 //              app context's baseLatency/outputLatency in ms.
 //   LS='{"key":"value"}'  extra raw localStorage entries (experiments)
 //   DEBUG=1  forward the pages' and workers' console output
+//   JITTER=25  send the call through a UDP relay (lib/relay.mjs) that holds every packet for a random 0..25 ms.
+//              Packets keep their order; REORDER=1 lets them overtake each other. JITTER=0 is the same relay with
+//              no added delay: it still reports how evenly the talker's packets left (gaps, burst share).
+//   QUIET_MS=3000  the talker says nothing until this long after the call connects, the way a real call starts
+//                  (default: the speech already loops when the call starts). With QUIET_MS above SETTLE_MS the
+//                  measured window also holds the first words, where a short buffer would show as concealment.
+//   TRACE=1  print the listener's jitter buffer once a second: the delay it holds (jb, tick-rounded by the
+//          browser, and wait, the same on the wall clock), the delay it aims for (target), Chrome's own output
+//          delay (out) and that second's counters. With JITTER it also prints the relay's report.
 //
 // Reports p50 and worst over the runs, plus NetEq's own counters for the measured window: concealed,
 // accelerated (removed) and decelerated (inserted) samples, in ms of audio. Climbing counters mean the
@@ -31,6 +40,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { envelopeDelay, median } from './lib/envelope.mjs';
+import { createRelay } from './lib/relay.mjs';
 
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
 const RUNS = Number(process.env.RUNS || 3);
@@ -38,6 +48,10 @@ const SECONDS = Number(process.env.SECONDS || 12);
 const SETTINGS = JSON.parse(process.env.SETTINGS || '{}');
 const FEATURES = JSON.parse(process.env.FEATURES || '{}');
 const LS = JSON.parse(process.env.LS || '{}');
+const JITTER = process.env.JITTER === undefined || process.env.JITTER === '' ? null : Number(process.env.JITTER);
+const REORDER = !!process.env.REORDER;
+const TRACE = !!process.env.TRACE;
+const QUIET_MS = process.env.QUIET_MS ? Number(process.env.QUIET_MS) : -1;
 
 function speech() {
   if (process.env.SPEECH) return readFileSync(process.env.SPEECH).toString('base64');
@@ -71,7 +85,7 @@ const METER = `registerProcessor('meter', class extends AudioWorkletProcessor {
   }
 })`;
 
-function instrument({ meter, wav, settings, features, ls, name, sendTap, playout }) {
+function instrument({ meter, wav, settings, features, ls, name, sendTap, playout, relay, quietMs }) {
   localStorage.setItem('callout.settings.v2', JSON.stringify({ nickname: name, cues: false, micAuto: false, ...settings }));
   if (Object.keys(features).length) localStorage.setItem('callout.features.v2', JSON.stringify(features));
   for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v);
@@ -96,7 +110,8 @@ function instrument({ meter, wav, settings, features, ls, name, sendTap, playout
         const src = new AudioBufferSourceNode(ctx, { buffer: await ctx.decodeAudioData(bytes.buffer), loop: true });
         const node = await tap(ctx, 'in');
         src.connect(node).connect(dest);
-        src.start();
+        if (quietMs >= 0) window.__speak = () => src.start();
+        else src.start();
       }
       if (sendTap) {
         // Calibration: one bare hop through an AudioContext, the same hop the send tap below makes.
@@ -145,9 +160,26 @@ function instrument({ meter, wav, settings, features, ls, name, sendTap, playout
       }
       return super.addTrack(track, ...streams);
     }
+    // JITTER: the other side's candidates are swapped for the relay's (or dropped), so no direct path exists.
+    async addIceCandidate(c, ...rest) {
+      if (!relay || !c || !c.candidate) return super.addIceCandidate(c, ...rest);
+      const init = typeof c.toJSON === 'function' ? c.toJSON() : c;
+      const line = await window.__relayCandidate(init.candidate);
+      if (line) return super.addIceCandidate({ ...init, candidate: line });
+    }
+    async setRemoteDescription(d) {
+      if (relay && d && d.sdp) d = { type: d.type, sdp: d.sdp.replace(/^a=candidate:.*\r?\n/gm, '') };
+      return super.setRemoteDescription(d);
+    }
     constructor(...args) {
       super(...args);
       (window.__pcs ??= []).push(this);
+      this.addEventListener('connectionstatechange', () => {
+        if (this.connectionState !== 'connected' || !window.__speak) return;
+        const speak = window.__speak;
+        window.__speak = null;
+        setTimeout(speak, quietMs);
+      });
       this.addEventListener('track', async ({ track }) => {
         const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
         const node = await tap(ctx, 'out');
@@ -157,9 +189,10 @@ function instrument({ meter, wav, settings, features, ls, name, sendTap, playout
   };
 }
 
-async function join(browser, space, name, wav) {
+async function join(browser, space, name, wav, relay = null, side = '') {
   const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1000, height: 700 } });
-  await ctx.addInitScript(instrument, { meter: METER, wav, settings: SETTINGS, features: FEATURES, ls: LS, name, sendTap: !!process.env.SEND, playout: !!process.env.PLAYOUT });
+  if (relay) await ctx.exposeBinding('__relayCandidate', (_source, line) => relay.candidate(side, line));
+  await ctx.addInitScript(instrument, { meter: METER, wav, settings: SETTINGS, features: FEATURES, ls: LS, name, sendTap: !!process.env.SEND, playout: !!process.env.PLAYOUT, relay: !!relay, quietMs: QUIET_MS });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] ${e.message}`));
   if (process.env.DEBUG) {
@@ -171,26 +204,61 @@ async function join(browser, space, name, wav) {
   return page;
 }
 
+/** One second of the listener's jitter buffer, from two inbound-rtp samples. */
+function traceStep(a, b) {
+  const d = (k) => (b[k] ?? 0) - (a[k] ?? 0);
+  const n = d('jitterBufferEmittedCount');
+  const per = (k) => (n > 0 ? Math.round((d(k) / n) * 10000) / 10 : null);
+  return {
+    jb: per('jitterBufferDelay'),
+    wait: per('totalProcessingDelay'),
+    target: per('jitterBufferTargetDelay'),
+    conc: Math.round(d('concealedSamples') / 48),
+    acc: Math.round(d('removedSamplesForAcceleration') / 48),
+    dec: Math.round(d('insertedSamplesForDeceleration') / 48),
+    out: b.playoutCount > a.playoutCount ? Math.round(((b.playoutDelay - a.playoutDelay) / (b.playoutCount - a.playoutCount)) * 10000) / 10 : null,
+  };
+}
+
 async function run(wav) {
   const space = `lat-${randomBytes(3).toString('hex')}`;
   const args = ['--autoplay-policy=no-user-gesture-required'];
   const browsers = await Promise.all([0, 1].map(() => chromium.launch({ headless: true, args })));
+  const relay = JITTER === null ? null : await createRelay({ jitterMs: JITTER, reorder: REORDER });
   try {
-    const listener = await join(browsers[0], space, 'Listener', '');
-    const talker = await join(browsers[1], space, 'Talker', wav);
+    const listener = await join(browsers[0], space, 'Listener', '', relay, 'a');
+    const talker = await join(browsers[1], space, 'Talker', wav, relay, 'b');
     await listener.waitForFunction(() => window.__callout?.peers()[0]?.connectionState === 'connected', null, { timeout: 30_000 });
     // Let the jitter buffer settle first: this is about steady state, not the first second.
     await listener.waitForTimeout(Number(process.env.SETTLE_MS || 4000));
     for (const p of [listener, talker]) await p.evaluate(() => { for (const m of Object.values(window.__meter)) { m.env.length = 0; m.clock.length = 0; } });
+    relay?.reset();
     const neteq = () => listener.evaluate(async () => {
       const pc = window.__pcs[0];
       const report = pc ? [...(await pc.getStats()).values()] : [];
-      for (const s of report) if (s.type === 'inbound-rtp' && s.kind === 'audio') return s;
-      return null;
+      const inbound = report.find((s) => s.type === 'inbound-rtp' && s.kind === 'audio');
+      if (!inbound) return null;
+      // Chrome's media-playout: how long audio takes from the call to the sound card (its own estimate).
+      const out = report.find((s) => s.type === 'media-playout');
+      return { ...inbound, playoutDelay: out?.totalPlayoutDelay ?? 0, playoutCount: out?.totalSamplesCount ?? 0 };
     });
     const before = await neteq();
-    await listener.waitForTimeout(SECONDS * 1000);
-    const after = await neteq();
+    const trace = [];
+    let last = before;
+    for (let s = 0; s < SECONDS; s++) {
+      await listener.waitForTimeout(1000);
+      const now = await neteq();
+      if (last && now) trace.push(traceStep(last, now));
+      last = now;
+    }
+    const after = last;
+    const route = relay?.report();
+    if (relay && !route.b) throw new Error('JITTER: no voice packets went through the relay');
+    if (TRACE) {
+      const col = (k) => trace.map((t) => (t[k] === null ? '-' : t[k])).join(' ');
+      console.log(`trace  jb ${col('jb')}\n       wait ${col('wait')}\n       target ${col('target')}\n       out ${col('out')}\n       conc ${col('conc')} | acc ${col('acc')} | dec ${col('dec')}`);
+      if (route) console.log('relay', JSON.stringify(route.b));
+    }
     const mic = await talker.evaluate(() => window.__meter.in);
     const sent = process.env.SEND ? await talker.evaluate(() => ({ send: window.__meter.send, hop: window.__meter.hop })) : null;
     const ear = await listener.evaluate(() => window.__meter.out);
@@ -205,13 +273,17 @@ async function run(wav) {
       ...(sent ? { sendMs, hopMs } : {}),
       ...(play ? { playMs, playPath: playMs === null ? null : playMs - envelopeDelay(mic, ear).delayMs, baseMs: play.base && Math.round(play.base * 10) / 10, outMs: play.out && Math.round(play.out * 10) / 10 } : {}),
       jitterBufferMs: peer.jitterBufferMs,
+      // The same buffer over the whole measured window: tick-rounded (jb) and on the wall clock (wait).
+      ...(before && after ? { jbMs: traceStep(before, after).jb, waitMs: traceStep(before, after).wait, targetMs: traceStep(before, after).target } : {}),
       appEstimate: peer.delayMs,
       jitterMs: after ? Math.round((after.jitter ?? 0) * 1000) : null,
       concealedMs: ms('concealedSamples'),
       acceleratedMs: ms('removedSamplesForAcceleration'),
       deceleratedMs: ms('insertedSamplesForDeceleration'),
+      ...(route ? { burstPct: route.b.burstPct, sendLateP95: route.b.sendLateP95 } : {}),
     };
   } finally {
+    relay?.close();
     await Promise.all(browsers.map((b) => b.close().catch(() => {})));
   }
 }
@@ -225,6 +297,8 @@ const delay = median(delays);
 const worst = Math.max(...delays);
 const label = process.env.LABEL || JSON.stringify(SETTINGS);
 console.log(`${label}: mic to ear p50 ${delay} ms, worst ${worst} ms, best ${Math.min(...delays)} ms (N=${RUNS})`);
+const total = (k) => rows.reduce((sum, r) => sum + (r[k] ?? 0), 0);
+console.log(`NetEq over all runs (${RUNS * SECONDS} s): concealed ${total('concealedMs')} ms, accelerated ${total('acceleratedMs')} ms, decelerated ${total('deceleratedMs')} ms; buffer p50 ${median(rows.map((r) => r.jbMs))} ms${JITTER === null ? '' : ` (relay 0..${JITTER} ms${REORDER ? ', reordering' : ''})`}`);
 if (process.env.JSON) console.log(JSON.stringify({ label, p50: delay, worst, n: RUNS, rows }));
 if (!rows.every((r) => r.match > 0.6)) {
   console.error('FAIL: the received audio does not line up with what was said.');
