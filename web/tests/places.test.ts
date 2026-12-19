@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cleanPlaces, cleanName, currentPlace, describePlace, matches, placeForNet, PRESETS, removePlace, renamePlace, savePlace, settingsPatch, takeSettings, updatePlace, type Place, type SoundSettings } from '../src/lib/places-core.ts'
 
-const base: SoundSettings = { suppression: 'rnnoise', transmitMode: 'voice', threshold: -50, micAuto: true, micGainDb: 6.5, highpass: true, echoCancellation: true, instantGate: false, onlyMe: true }
+const base: SoundSettings = { suppression: 'rnnoise', transmitMode: 'voice', threshold: -50, micAuto: true, micGainDb: 6.5, highpass: true, echoCancellation: true, instantGate: false, onlyMe: false }
 const NET = 'a1b2c3d4e5f60718'
 
 test('a place matches the live settings; the learned boost is ignored while Auto is on', () => {
@@ -22,7 +22,10 @@ test('ready-made places set only what they name', () => {
   const loud = PRESETS.find((p) => p.id === 'preset:loud')!
   const patch = settingsPatch(loud.set, { ...base, transmitMode: 'ptt' })
   assert.deepEqual(patch, { suppression: 'gtcrn', threshold: -38, onlyMe: true })
-  assert.deepEqual(Object.keys(settingsPatch(PRESETS[2].set, base)).sort(), ['instantGate', 'suppression'])
+  assert.deepEqual(Object.keys(settingsPatch(PRESETS[2].set, base)).sort(), ['instantGate', 'onlyMe', 'suppression'])
+  // Only my voice is on in Loud club only: Quiet room and Least delay turn it off again.
+  assert.equal(settingsPatch(PRESETS[0].set, { ...base, ...patch }).onlyMe, false)
+  assert.equal(settingsPatch(PRESETS[2].set, { ...base, ...patch }).onlyMe, false)
   assert.ok(matches(loud.set, { ...base, ...patch }))
 })
 
@@ -39,7 +42,7 @@ test('current place: the chosen one is dirty after a change, an exact match is f
   assert.equal(currentPlace({ ...base, threshold: -44 }, [home], 'h')?.dirty, true)
   assert.deepEqual(currentPlace(base, [home], null), { id: 'h', name: 'Home', saved: true, dirty: false })
   assert.equal(currentPlace({ ...base, threshold: -44 }, [home], null), null)
-  assert.deepEqual(currentPlace({ ...base, threshold: -38, suppression: 'gtcrn' }, [], null), { id: 'preset:loud', name: 'Loud club', saved: false, dirty: false })
+  assert.deepEqual(currentPlace({ ...base, threshold: -38, suppression: 'gtcrn', onlyMe: true }, [], null), { id: 'preset:loud', name: 'Loud club', saved: false, dirty: false })
   assert.equal(currentPlace(base, [{ ...home, gone: true }], 'h')?.id, 'preset:quiet', 'a removed place is not current')
   assert.equal(currentPlace({ ...base, suppression: 'gtcrn' }, [], 'preset:loud')?.dirty, true)
 })
@@ -102,5 +105,6 @@ test('a stranger blob becomes places with sane values or is dropped', () => {
   const p = cleanPlaces([{ id: 'x', at: 5, name: 'Club', suppression: 'laser', threshold: -400, micGainDb: 99, net: 'zz' }, { id: '', at: 1 }, null, { at: 3 }, 'no'])
   assert.equal(p.length, 1)
   assert.deepEqual([p[0].suppression, p[0].threshold, p[0].micGainDb, p[0].net], ['rnnoise', -80, 24, undefined])
+  assert.equal(p[0].onlyMe, false, 'a place saved before Only my voice existed keeps it off')
   assert.deepEqual(cleanPlaces('nope'), [])
 })

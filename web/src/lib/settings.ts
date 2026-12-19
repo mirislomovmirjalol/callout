@@ -89,7 +89,7 @@ const defaults: Settings = {
   highpass: true,
   echoCancellation: true,
   instantGate: false,
-  onlyMe: true,
+  onlyMe: false,
   lowLatencyOutput: true,
   haptics: true,
   shareAngles: true,

@@ -23,7 +23,8 @@ shouting is speech too.
 - Added **Club check**. It measures the room while you are quiet, then your voice, and puts the gate between them.
 - Made the gate listen only to the range where speech is strongest, so low rumble does not open it.
 - Turned off the browser's automatic gain. It was raising neighbors to your level.
-- Added **Only my voice** (on by default, *More sound settings*). The boom mic is about 3 cm from your mouth and a
+- Added **Only my voice** (off by default; the *Loud club* place and Club check's loud-room fix turn it on; switch in
+  *More sound settings*). The boom mic is about 3 cm from your mouth and a
   neighbor is about 1 m away, so in your mic you are usually 10-25 dB louder than someone shouting next to you. The
   gate now learns how loud you are and opens only for sound at most 14 dB below that. It lives in
   `public/worklets/gate.js`, runs on the audio thread and adds no delay (the 5 ms look-ahead is unchanged).
@@ -75,9 +76,15 @@ Club check tells you so. A neighbor shouting *while you talk* still comes throug
 reduced, because nothing separates two voices that are both loud right now. The real fix is a filter that learns
 *your* voice (a personal voice model); that means paying for one or training our own, so we have not started. Smaller
 open points: the learned level needs a few seconds of your speech after joining (until then the gate is the old
-one); in a quiet room Only my voice also raises the threshold, which costs the first sound of a word for nothing, so
-it could lift only once it has actually heard neighbors; and the numbers above come from synthetic voices, so a club
-test with real shouting is still due.
+one); and the numbers above come from synthetic voices, so a club test with real shouting is still due.
+
+Why it is off by default (bench of 2026-12-19, per word: at least 90 % of the energy through and at most 30 ms of the
+start lost): in a quiet room it lets through 41 of 59 normal callouts against 52 of 59 for the old -50 gate, and none
+of 8 callouts said 16 dB softer than usual (old gate: 6 of 8). That is the same cost as the Loud club gate at -38,
+so in Loud club it costs nothing extra. A mic moved 12 dB further from the mouth is not relearned within 40 s.
+A version that lifts only as much as the room needs (branch `t3/5def473b`, not merged) matches the old gate in a
+quiet room, but it leaks for 0.6-0.8 s each time neighbors start shouting (10.2 % open at 14 dB under you against
+3.8 %), and it loses the same quiet callouts as soon as your own soft words teach it the room level.
 
 ## 2. Too much delay
 
