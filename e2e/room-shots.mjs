@@ -9,7 +9,9 @@
 // sizes); then a club PC (mouse, 1440x900) joins as five people leave down to one. Each shot checks: nothing off
 // screen and no sideways scroll, nobody under the room card, the dock, the mic check card or the alone block, nobody
 // cut off by the people area, the dock above the home bar and with its five buttons, the panel beside the room and
-// never over it, and the Onest font loaded. Also shot: the invite tray (alone) and the chat peek (five, phone).
+// never over it, the card, the stage, the dock and everybody at rest (fully shown, nothing left moved), and the Onest
+// font loaded. Also shot: the invite tray (alone), the chat peek, push to talk's Hold button (its hover label on the
+// PC), muted, and a leave and rejoin with motion on (the card flies to Home and back, people and the dock rise in).
 import { chromium } from 'playwright';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -90,6 +92,17 @@ function problems() {
   const panel = document.querySelector('.rm-panel');
   const main = document.querySelector('.room-main');
   if (shown(panel) && main && meet(r(panel), r(main))) bad.push('the panel is over the room');
+  // At rest after joining, leaving or a resize: a part that a motion left hidden, see-through or moved fails here.
+  if (!tray) {
+    for (const sel of ['.rcard.hdr', '.rm-dock .dock', '.stage']) {
+      const n = document.querySelector(sel);
+      if (!n) bad.push(`${sel} is missing`);
+      else if (!shown(n) || parseFloat(getComputedStyle(n).opacity) < 0.999 || n.style.opacity || n.style.transform || n.style.visibility) bad.push(`${sel} did not come to rest (opacity ${getComputedStyle(n).opacity})`);
+    }
+    for (const p of document.querySelectorAll('.person:not(.leaving)')) {
+      if (parseFloat(getComputedStyle(p).opacity) < 0.999 || p.style.opacity || p.style.transform) bad.push(`${p.dataset.p ?? 'you'} did not come to rest`);
+    }
+  }
   if (!document.fonts.check('16px Onest')) bad.push('Onest did not load');
   return bad;
 }
@@ -182,23 +195,65 @@ try {
   await phone.page.setViewportSize({ width: 393, height: 852 });
   await phone.page.waitForFunction(() => !document.querySelector('.rm-panel'), null, { timeout: 5000 });
   await phone.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 250))));
+  const words = 'Rotate B, smoke mid';
+  const writer = crowd[1].page;
   try {
-    await crowd[1].page.keyboard.press('t');
-    await crowd[1].page.locator('#chat-input').fill('Rotate B, smoke mid');
-    await crowd[1].page.locator('#chat-input').press('Enter');
+    // Malika writes. The send button wakes up once her draft has rendered; Enter before that sends nothing.
+    await writer.evaluate(() => window.__callout.tray('chat'));
+    await writer.locator('#chat-input').fill(words);
+    await writer.locator('.rm-chat-form button[type=submit]:not([disabled])').waitFor({ timeout: 5000 });
+    await writer.locator('#chat-input').press('Enter');
+    await writer.waitForFunction((w) => window.__callout.chat().some((m) => m.text === w), words, { timeout: 5000 });
     await phone.page.locator('.rc-peek:not([data-out])').waitFor({ timeout: 8000 });
     await shoot(phone, PHONE[1], 'peek');
   } catch (e) {
     failed++;
     const got = await phone.page.evaluate(() => window.__callout.chat().map((m) => m.text).join(' | ')).catch(() => '?');
-    console.log(`FAIL 393x852-peek: the chat peek did not show (chat: ${got || 'empty'}; ${e.message.split('\n')[0]})`);
+    const sent = await writer.evaluate(() => window.__callout.chat().map((m) => m.text).join(' | ')).catch(() => '?');
+    console.log(`FAIL 393x852-peek: the chat peek did not show (phone has: ${got || 'nothing'}; Malika has: ${sent || 'nothing'}; ${e.message.split('\n')[0]})`);
   }
+  await phone.page.locator('.rc-peek').waitFor({ state: 'detached', timeout: 8000 }).catch(() => undefined);
+
+  // Push to talk: the mic becomes the wide Hold button (88 high in the upright dock of a phone on its side).
+  await phone.page.evaluate(() => window.__callout.patchSettings({ transmitMode: 'ptt' }));
+  await phone.page.locator('.rm-dock .rm-hold').waitFor({ timeout: 5000 });
+  await shoot(phone, PHONE[1], 'ptt');
+  await shoot(phone, PHONE[2], 'ptt');
+  await phone.page.evaluate(() => window.__callout.patchSettings({ transmitMode: 'voice' }));
+  // Muted: the mic turns red and your circle says so.
+  await phone.page.locator('.rm-dock .rm-hold').waitFor({ state: 'detached', timeout: 5000 });
+  await phone.page.keyboard.press('m');
+  await phone.page.locator('.rm-dock .dbtn.off[data-main]').waitFor({ timeout: 5000 });
+  await shoot(phone, PHONE[1], 'muted');
+  await phone.page.keyboard.press('m');
+  await phone.page.locator('.rm-dock .dbtn.off[data-main]').waitFor({ state: 'detached', timeout: 5000 });
+
+  // Leave and come back with motion on: the header flies to Home's card and back, people and the dock rise in.
+  await phone.page.emulateMedia({ reducedMotion: 'no-preference' });
+  await phone.page.getByRole('button', { name: 'Leave', exact: true }).click();
+  const card = phone.page.locator(`.rcard[data-space="${space}"]`).first();
+  await card.waitFor({ timeout: 10_000 });
+  await sleep(800);
+  await card.click();
+  const join = phone.page.getByRole('button', { name: /^join$/i }).first();
+  if (await join.isVisible().catch(() => false)) await join.click();
+  await phone.page.waitForFunction(() => window.__callout?.channels().length > 0 && document.querySelector('.pg-room .rcard.hdr'), null, { timeout: 15_000 });
+  await others(phone, 4);
+  await sleep(1200);
+  await shoot(phone, PHONE[1], 'rejoin');
   await phone.ctx.close();
 
   // ---- a club PC: five, then two, then one
   const pc = await open(browser, 'Timur', { viewer: true });
   await others(pc, 4);
   await shoot(pc, PC, 'five');
+  // Push to talk on the PC: hovering Hold shows its name and key.
+  await pc.page.evaluate(() => window.__callout.patchSettings({ transmitMode: 'ptt' }));
+  await pc.page.locator('.rm-dock .rm-hold').hover({ timeout: 5000 });
+  await sleep(500);
+  await shoot(pc, PC, 'ptt');
+  await pc.page.mouse.move(4, 4);
+  await pc.page.evaluate(() => window.__callout.patchSettings({ transmitMode: 'voice' }));
   for (const p of crowd.splice(1)) await p.ctx.close();
   await others(pc, 1);
   await shoot(pc, PC, 'two');
