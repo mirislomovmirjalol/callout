@@ -214,7 +214,7 @@ export interface SeatOptions {
   /** How strongly the per-person levels are pulled together (they mostly cancel, see Leak.db). */
   pull: number
 }
-export const SEAT_OPTIONS: SeatOptions = { minSecs: 8, minMargin: 12, minStep: 2, pull: 1 }
+export const SEAT_OPTIONS: SeatOptions = { minSecs: 8, minMargin: 8, minStep: 2, pull: 1 }
 
 export interface Seating {
   /** The row from one end to the other, as ids. Which end is left is not known: the first id is the smaller one. */
@@ -223,7 +223,7 @@ export interface Seating {
   margin: number
   /** How much fainter a voice is two seats away than at the next seat (dB), as fitted. */
   step: number
-  /** Pairs measured. */
+  /** Measurements used (a leak each way, or a pair where none was found). */
   pairs: number
 }
 
@@ -296,36 +296,62 @@ export function farther(seats: number): number {
  * the step lightly towards the usual value, so a table with only neighbours in it still has an answer. Returns the
  * cost (squared error over the pairs plus the pulls) and the fitted step (dB, positive when farther is fainter).
  */
-/** Two ids, their leak (dB) and how much it counts. */
-type Pair = [string, string, number, number]
+/**
+ * One measurement: whose mic (`mic`) heard whose voice (`voice`), the leak (dB) and how much it counts. A pair where
+ * no leak was found either way has `mic` null: it counts as fainter than anything found.
+ */
+interface Measure {
+  mic: string | null
+  voice: string
+  other: string
+  db: number
+  weight: number
+}
 
-function fit(order: string[], pairs: Pair[], pull: number): { cost: number; step: number } {
+/** How loudly each person talks may differ by this much (dB) before it costs anything: it is fitted, not guessed. */
+const LOUDNESS_PULL = 0.1
+
+function fit(order: string[], measures: Measure[], pull: number): { cost: number; step: number } {
   const n = order.length
   const at = new Map(order.map((id, i) => [id, i]))
-  // Unknowns: person levels 0..n-1, the common level n, the step n+1.
-  const size = n + 2
+  // Unknowns: a level per person (how well their mic picks up the room) 0..n-1, how loudly each one talks
+  // n..2n-1, the common level 2n, the step 2n+1. A leak heard by `mic` from `voice` = common + level(mic) +
+  // level(voice) + step * farther(seats apart) + loudness(voice) - loudness(mic): my row is measured against my own
+  // voice, so a loud talker leaks "more" and a quiet one hears more. Both directions of a pair tell the two apart;
+  // one direction alone is corrected by what the other pairs say about how loudly each one talks.
+  const size = 2 * n + 2
   const rows: Array<{ v: number[]; y: number }> = []
-  for (const [a, b, y, w] of pairs) {
-    const k = Math.sqrt(w)
+  for (const m of measures) {
+    const k = Math.sqrt(m.weight)
+    const a = at.get(m.mic ?? m.other)!
+    const b = at.get(m.voice)!
     const v = new Array<number>(size).fill(0)
-    v[at.get(a)!] += k
-    v[at.get(b)!] += k
-    v[n] = k
-    v[n + 1] = k * farther(Math.abs(at.get(a)! - at.get(b)!))
-    rows.push({ v, y: k * y })
+    v[a] += k
+    v[b] += k
+    if (m.mic !== null) {
+      v[n + b] += k
+      v[n + a] -= k
+    }
+    v[2 * n] = k
+    v[2 * n + 1] = k * farther(Math.abs(a - b))
+    rows.push({ v, y: k * m.db })
   }
   for (let i = 0; i < n; i++) {
     const v = new Array<number>(size).fill(0)
     v[i] = pull
     rows.push({ v, y: 0 })
+    const u = new Array<number>(size).fill(0)
+    u[n + i] = LOUDNESS_PULL
+    rows.push({ v: u, y: 0 })
   }
   const prior = new Array<number>(size).fill(0)
-  prior[n + 1] = 0.5
+  prior[2 * n + 1] = 0.5
   rows.push({ v: prior, y: 0.5 * STEP_PRIOR })
   const ata = Array.from({ length: size }, () => new Array<number>(size).fill(0))
   const atb = new Array<number>(size).fill(0)
   for (const { v, y } of rows) {
     for (let i = 0; i < size; i++) {
+      if (v[i] === 0) continue
       atb[i] += v[i] * y
       for (let j = 0; j < size; j++) ata[i][j] += v[i] * v[j]
     }
@@ -338,42 +364,41 @@ function fit(order: string[], pairs: Pair[], pull: number): { cost: number; step
     for (let i = 0; i < size; i++) e += v[i] * x[i]
     cost += e * e
   }
-  return { cost, step: x[n + 1] }
+  return { cost, step: x[2 * n + 1] }
 }
 
 /**
- * The club's row from everybody's measurements (`rows[pc][teammate]`), or null when the table cannot tell. Each
- * pair's leak is the mean of both directions when both are trusted. A pair with plenty of talking behind it but no
- * leak found counts as fainter than anything found (it sits far apart). Needs 3 to 7 people, enough talking behind
- * every pair, and each person in at least one pair that was found.
+ * The club's row from everybody's measurements (`rows[pc][teammate]`), or null when the table cannot tell. Every
+ * trusted leak counts by its evidence. A pair with plenty of talking behind it but no leak found either way counts
+ * as fainter than anything found (it sits far apart). Needs 3 to 7 people, enough talking behind every pair, and
+ * each person in at least one leak that was found.
  */
 export function solveSeats(ids: readonly string[], rows: Record<string, Row>, opts: SeatOptions = SEAT_OPTIONS): Seating | null {
   const n = ids.length
   if (n < 3 || n > 7) return null
-  const found: Pair[] = []
+  const found: Measure[] = []
   const faint: Array<[string, string]> = []
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const a = ids[i]
       const b = ids[j]
-      const both = [rows[a]?.[b], rows[b]?.[a]]
+      const ab = rows[a]?.[b]
+      const ba = rows[b]?.[a]
       // Every pair needs enough talking behind it first: an early answer from half a table is too often wrong.
-      if (!both.some((l) => l && l.secs >= opts.minSecs)) return null
-      const ok = both.filter(trusted)
-      // A pair counts by its evidence; one direction alone counts half (how loudly each talks only cancels in both).
-      const secs = ok.reduce((s, l) => s + Math.min(l.secs, 30), 0)
-      if (ok.length) found.push([a, b, ok.reduce((s, l) => s + l.db, 0) / ok.length, secs / 40])
-      else faint.push([a, b])
+      if (!(ab && ab.secs >= opts.minSecs) && !(ba && ba.secs >= opts.minSecs)) return null
+      if (trusted(ab)) found.push({ mic: a, voice: b, other: a, db: ab.db, weight: Math.min(ab.secs, 30) / 40 })
+      if (trusted(ba)) found.push({ mic: b, voice: a, other: b, db: ba.db, weight: Math.min(ba.secs, 30) / 40 })
+      if (!trusted(ab) && !trusted(ba)) faint.push([a, b])
     }
   }
-  const covered = new Set(found.flatMap(([a, b]) => [a, b]))
+  const covered = new Set(found.flatMap((m) => [m.mic!, m.voice]))
   if (ids.some((id) => !covered.has(id))) return null
-  const floor = Math.min(...found.map((p) => p[2])) - 3
-  const pairs: Pair[] = [...found, ...faint.map(([a, b]): Pair => [a, b, floor, 0.5])]
+  const floor = Math.min(...found.map((m) => m.db)) - 3
+  const measures = [...found, ...faint.map(([a, b]): Measure => ({ mic: null, voice: b, other: a, db: floor, weight: 0.5 }))]
   let best: { order: string[]; cost: number; step: number } | null = null
   let second = Infinity
   for (const order of orders([...ids].sort())) {
-    const f = fit(order, pairs, opts.pull)
+    const f = fit(order, measures, opts.pull)
     if (!best || f.cost < best.cost) {
       if (best) second = Math.min(second, best.cost)
       best = { order, ...f }
@@ -384,5 +409,5 @@ export function solveSeats(ids: readonly string[], rows: Record<string, Row>, op
   if (!best || best.step < opts.minStep) return null
   const margin = second - best.cost
   if (margin < opts.minMargin) return null
-  return { row: best.order, margin: Math.round(margin * 10) / 10, step: Math.round(best.step * 10) / 10, pairs: pairs.length }
+  return { row: best.order, margin: Math.round(margin * 10) / 10, step: Math.round(best.step * 10) / 10, pairs: measures.length }
 }

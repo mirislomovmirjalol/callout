@@ -40,7 +40,7 @@ test('ears: the far ear changes smoothly and only one way as a voice moves out t
   assert.ok(20 * Math.log10(ears(1).left.gain) >= -4 - 1e-9)
 })
 
-const me: Teammate = { id: 'me', name: 'Jalol' }
+const me: Teammate = { id: 'me', name: 'Ilhom' }
 
 test('two friends in the same club: the other one sits right beside me, on the side the row by name says', () => {
   const bob: Teammate = { id: 'b', name: 'Bobur', lan: true }
@@ -68,24 +68,27 @@ test('one tap: "Bobur is on my right" moves him there and is kept by name', () =
 
 test('a club row: neighbours by side, the nearest right beside me, further ones a little more to the front', () => {
   const people: Teammate[] = ['Aziz', 'Bobur', 'Dilnoza', 'Sardor'].map((name, i) => ({ id: String(i), name, lan: true }))
-  // Sound found the row (left to right): Sardor, Aziz, me, Dilnoza, Bobur.
-  const p = placeAll(people, me, { row: ['3', '0', 'me', '2', '1'] })
+  // Sound found the row (left to right): Bobur, Dilnoza, me, Aziz, Sardor.
+  const p = placeAll(people, me, { row: ['1', '2', 'me', '0', '3'] })
   assert.equal(p.source, 'sound')
-  assert.deepEqual(p.sides, { 0: 'left', 1: 'right', 2: 'right', 3: 'left' })
-  assert.equal(p.pos['0'], -clubSpot(1)) // Aziz, right beside me on the left
-  assert.equal(p.pos['3'], -clubSpot(2)) // Sardor, one further
-  assert.equal(p.pos['2'], clubSpot(1)) // Dilnoza
-  assert.equal(p.pos['1'], clubSpot(2)) // Bobur
+  assert.deepEqual(p.sides, { 0: 'right', 1: 'left', 2: 'left', 3: 'right' })
+  assert.equal(p.pos['2'], -clubSpot(1)) // Dilnoza, right beside me on the left
+  assert.equal(p.pos['1'], -clubSpot(2)) // Bobur, one further
+  assert.equal(p.pos['0'], clubSpot(1)) // Aziz
+  assert.equal(p.pos['3'], clubSpot(2)) // Sardor
   assert.ok(clubSpot(1) === 1 && clubSpot(2) < clubSpot(1) && clubSpot(9) >= 0.5)
+  // Sound cannot tell left from right. With nothing tapped the row keeps the way round the row by name had (the same
+  // on every PC), so its mirror image places everybody the same.
+  assert.deepEqual(placeAll(people, me, { row: ['3', '0', 'me', '2', '1'] }).pos, p.pos)
   // A row that does not hold exactly the club now (somebody new sat down) is not used: back to the names.
   const stale = placeAll(people, me, { row: ['3', '0', 'me', '2'] })
   assert.equal(stale.source, 'names')
-  // Sound cannot tell left from right: one tap ("Dilnoza is on my left") turns the whole row round.
-  const turned = placeAll(people, me, { row: ['3', '0', 'me', '2', '1'], sides: { Dilnoza: 'left' } })
-  assert.deepEqual(turned.sides, { 0: 'right', 1: 'left', 2: 'left', 3: 'right' })
-  assert.equal(turned.pos['2'], -clubSpot(1))
-  assert.equal(turned.pos['1'], -clubSpot(2))
-  assert.equal(turned.pos['3'], clubSpot(2))
+  // One tap ("Dilnoza is on my right") turns the whole row round.
+  const turned = placeAll(people, me, { row: ['1', '2', 'me', '0', '3'], sides: { Dilnoza: 'right' } })
+  assert.deepEqual(turned.sides, { 0: 'left', 1: 'right', 2: 'right', 3: 'left' })
+  assert.equal(turned.pos['2'], clubSpot(1))
+  assert.equal(turned.pos['1'], clubSpot(2))
+  assert.equal(turned.pos['3'], -clubSpot(2))
 })
 
 test('flip sides: everybody in the club swaps sides, remembered by name, the order on each side kept', () => {

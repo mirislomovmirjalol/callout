@@ -123,14 +123,22 @@ export function clubRow(club: readonly Teammate[], me: Teammate, row?: readonly 
   return { row: [...club, me].sort(byName).map((p) => p.id), source: 'names' }
 }
 
-/** A row heard by sound may be mirrored (one mic cannot tell left from right): turn it if that agrees better with
- *  the sides I tapped. Then one tap, or "Flip sides", puts the whole row the right way round. */
-function orient(row: string[], me: string, club: readonly Teammate[], sides: Record<string, Side> = {}): string[] {
-  const mine = row.indexOf(me)
+/**
+ * A row heard by sound may be mirrored (one mic cannot tell left from right): turn it if that agrees better with the
+ * sides I tapped, so one tap, or "Flip sides", puts the whole row the right way round. With nothing tapped it keeps
+ * the way round the row by name had (the same on every PC), so a row found mid-match moves as few voices across as
+ * it can.
+ */
+function orient(row: string[], me: Teammate, club: readonly Teammate[], sides: Record<string, Side> = {}): string[] {
+  const mine = row.indexOf(me.id)
   let vote = 0
   for (const p of club) {
     const side = sides[p.name]
     if (side) vote += (side === 'left') === (row.indexOf(p.id) < mine) ? 1 : -1
+  }
+  if (vote === 0) {
+    const named = new Map([...club, me].sort(byName).map((p, i) => [p.id, i]))
+    for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) vote += named.get(row[i])! < named.get(row[j])! ? 1 : -1
   }
   return vote < 0 ? [...row].reverse() : row
 }
@@ -152,7 +160,7 @@ export function placeAll(people: readonly Teammate[], me: Teammate, choices: Cho
   if (club.length) {
     const found = clubRow(club, me, choices.row)
     source = found.source
-    const row = source === 'sound' ? orient(found.row, me.id, club, choices.sides) : found.row
+    const row = source === 'sound' ? orient(found.row, me, club, choices.sides) : found.row
     const at = new Map(row.map((id, i) => [id, i]))
     const mine = at.get(me.id) ?? 0
     const gap = (p: Teammate) => Math.abs((at.get(p.id) ?? mine) - mine)

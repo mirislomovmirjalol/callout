@@ -71,20 +71,22 @@ async function start(ctx: AudioContext) {
   seatStore.set({ row: null, status: 'listening' })
   try {
     await addModuleOnce(ctx, '/worklets/seat-meter.js')
+    if (mine !== token || !setup) return
+    node = new AudioWorkletNode(ctx, 'seat-meter', { numberOfInputs: MAX + 1, numberOfOutputs: 1, outputChannelCount: [1] })
+    node.port.onmessage = (event: MessageEvent<Float32Array>) => take(event.data)
+    sink = ctx.createGain()
+    sink.gain.value = 0
+    node.connect(sink).connect(ctx.destination)
+    slots = new Array<Slot | null>(MAX).fill(null)
+    wire()
+    timer = setInterval(share, SHARE_MS)
   } catch {
     // No finder this time: say so, so the page offers the one-tap sides instead of "finding the seats".
-    if (mine === token) seatStore.set({ row: null, status: 'off' })
-    return
+    if (mine !== token) return
+    const keep = setup
+    stopSeats()
+    setup = keep
   }
-  if (mine !== token || !setup) return
-  node = new AudioWorkletNode(ctx, 'seat-meter', { numberOfInputs: MAX + 1, numberOfOutputs: 1, outputChannelCount: [1] })
-  node.port.onmessage = (event: MessageEvent<Float32Array>) => take(event.data)
-  sink = ctx.createGain()
-  sink.gain.value = 0
-  node.connect(sink).connect(ctx.destination)
-  slots = new Array<Slot | null>(MAX).fill(null)
-  wire()
-  timer = setInterval(share, SHARE_MS)
 }
 
 /** Connects my mic and every club teammate's voice that has arrived; lets go of whoever left. */

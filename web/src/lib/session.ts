@@ -170,13 +170,13 @@ function applyGains() {
   syncSeatFinder(place !== null)
 }
 
-/** The seat finder runs while voices are placed and 3 or more of us share a club (and the browser's own noise
- *  filter is off: it would wipe out the leaks the finder listens for). */
+/** The seat finder runs while voices are placed and 3 to 7 of us share a club (more is too many to order), and
+ *  while the browser's own noise filter is off: it would wipe out the leaks the finder listens for. */
 function syncSeatFinder(placed: boolean) {
   const state = sessionStore.get()
   const club = state.peers.filter((p) => p.type === 'lan').map((p) => p.id)
   const tap = engine?.micTap()
-  if (!placed || !engine || !state.selfId || club.length < 2 || !tap || tap.noiseSuppression) {
+  if (!placed || !engine || !state.selfId || club.length < 2 || club.length > 6 || !tap || tap.noiseSuppression) {
     if (seatStore.get().status !== 'off') stopSeats()
     return
   }

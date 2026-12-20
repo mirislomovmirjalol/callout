@@ -89,7 +89,7 @@ whether its reason still holds.
 ### Seats from sound
 
 - **Why:** with 3 or more friends in a club, each mic hears its neighbours a little before their voice arrives over the network, and the nearer the seat, the louder. Each PC measures its row, shares it with the club, and every PC solves the same order. It listens to copies of the audio, so it adds no delay, and it answers only when it is sure.
-- **Cost:** it needs a few minutes of normal talking. In a simulated club (`web/scripts/seat-bench.mjs`, 16 runs per case) it found the order of 5 friends after 3–6 minutes and never gave a wrong order. With 3 friends it answered in about 25–50% of runs, and in a loud club with quiet talkers it rarely answered. A real club has not been measured yet.
+- **Cost:** it needs a few minutes of normal talking. In a simulated club (`web/scripts/seat-bench.mjs`) the settings were chosen on runs 1–16 and then checked on runs 25–32, which had not been looked at: no wrong order in 480 checks, and after 4 minutes it knew the row in 6–8 of 8 runs in every case (3 or 5 friends; a calm club, a loud club, a loud club with quiet talkers). It fits how loudly each person talks: without that, a quiet talker next to a loud one gave wrong orders. A real club has not been measured yet; the browser's echo canceller on the mic is the biggest unknown.
 
 ## Code
 
