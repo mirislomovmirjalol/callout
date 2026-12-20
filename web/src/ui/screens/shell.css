@@ -1,6 +1,6 @@
-/* The app's one bar (components/shell/AppBar.tsx): the places (icons; hold to see every name), the call's controls next
-   to them, and the room's other controls above it on phones. Built on ui/kit.css and ui/frame.css. Prefix ab-.
-   .dockwrap, .dock, .dbtn and .ptt-chip are read by logic and the screen tests.
+/* The call's bar outside the room (components/shell/AppBar.tsx): Moments and Plans keep a running call, so they get the
+   chat and the mic. Built on ui/kit.css and ui/frame.css. Prefix ab-. The room has its own dock (room.css, rm-dock),
+   which reuses .dock, .dbtn and .ab-face from here. .dockwrap, .dock and .dbtn are read by logic and the screen tests.
 
    <html data-bar=bottom|side|rail> tells every page how much room the bar takes (ui/frame.css). */
 
@@ -13,8 +13,7 @@
   right: var(--pad-r);
   bottom: max(10px, var(--safe-b));
   display: flex;
-  /* Held, the places grow upward: everything beside them keeps its line. */
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   gap: 8px;
 }
@@ -25,26 +24,12 @@
 .ab-bottom { transition: opacity var(--d-fast) var(--ease-out), transform var(--d-fast) var(--ease-out); }
 /* It enters once, with the first page. */
 .ab-bottom > * { animation: ui-rise 360ms var(--ease-out) 80ms both; }
-/* Leaving a room clones the page into #shift; the bar itself stays and is never copied. */
-
-.ab-places { min-width: 0; }
-.ab-bottom[data-tight] > .ab-places:has(.ui-tabs[data-block]) { flex: 1 1 auto; max-width: 320px; }
-.ab-places .ui-tabs[data-peek] { --bar-cell-h: 52px; --ic: 22px; }
-.ab-bottom .ab-places .ui-tip { bottom: calc(100% + 16px); }
-/* Inside the roomy dock the places are a darker well, not a bar on a bar. */
-.dock > .ab-places .ui-tabs { --track: var(--tile); --pad: 0px; --bar-cell-h: 48px; box-shadow: none; }
-.dock > .ab-places { margin-inline: 6px; }
-.ab-ic { position: relative; display: grid; place-items: center; }
-/* Green: a call is running. */
-.ab-call { position: absolute; top: -3px; right: -5px; width: 9px; height: 9px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px var(--sf); }
-.ui-tabs-hl .ab-call { box-shadow: 0 0 0 2px var(--primary); }
 
 /* ============================================================================================== the dock */
 .dock {
   --db: 48px;
   display: flex;
-  /* Everything in it is as tall as the places; held, they grow upward and the buttons keep their line. */
-  align-items: flex-end;
+  align-items: center;
   gap: 2px;
   box-sizing: border-box;
   max-width: 100%;
@@ -53,7 +38,6 @@
   background: var(--sf);
   box-shadow: var(--shadow-float);
 }
-[data-tight] > .dock { --db: 52px; flex: none; gap: 4px; }
 
 .dbtn {
   --face: transparent;
@@ -76,7 +60,7 @@
   background: var(--face);
   transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
 }
-.dbtn:active .ab-face { transform: scale(.92); }
+.dbtn:active .ab-face { transform: scale(.94); }
 .dbtn[data-main] { --face: var(--tile-2); }
 :root[data-input=mouse] .dbtn:hover { --face: var(--tile); }
 :root[data-input=mouse] .dbtn[data-main]:hover { --face: var(--tile-3); }
@@ -90,197 +74,26 @@
 .dock .ui-tip { bottom: calc(100% + 14px); box-shadow: var(--shadow-float); }
 :root[data-input=mouse] .dbtn:focus-visible > .ui-tip { opacity: 1; transform: translate(-50%, 0); }
 
-/* A dot on the glyph's shoulder: your voice is going out, or the screen is being recorded. */
-.ab-live, .ab-rec { position: absolute; top: calc(50% - 14px); left: calc(50% + 6px); width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--tile-2); }
-.ab-live { background: var(--live); opacity: 0; transition: opacity 300ms var(--ease-out); }
+/* A dot on the glyph's shoulder: your voice is going out. */
+.ab-live { position: absolute; top: calc(50% - 14px); left: calc(50% + 6px); width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px var(--tile-2); opacity: 0; transition: opacity 300ms var(--ease-out); }
 .ab-live[data-on] { opacity: 1; transition-duration: 0ms; }
-.ab-rec { background: var(--red); box-shadow: 0 0 0 2px var(--sf); animation: ui-pulse 1.6s var(--ease-in-out) infinite; }
 .ab-face > .ui-count { position: absolute; top: calc(50% - 20px); left: calc(50% + 3px); }
-
-/* Hold to talk: the status, and on a touch screen the button. */
-.ptt-chip {
-  flex: 0 1 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  box-sizing: border-box;
-  min-width: 88px;
-  height: 48px;
-  padding: 0 14px;
-  overflow: hidden;
-  border-radius: var(--r-full);
-  background: var(--tile);
-  color: var(--fg);
-  font-size: var(--t-md);
-  line-height: 1;
-  font-weight: 600;
-  white-space: nowrap;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
-}
-.ptt-chip .ui-kbd { background: var(--tile-3); color: var(--fg); }
-:root.light .ptt-chip .ui-kbd { box-shadow: var(--shadow-pill); }
-.ptt-chip:active:not(:disabled) { transform: scale(.98); }
-.ptt-chip.on { background: var(--green); color: #fff; transition-duration: var(--d-press), 0ms, 0ms; }
-.ptt-chip:disabled { color: var(--fg-2); }
 
 /* ============================================================================================== upright: side and rail */
 .ab-side { position: absolute; top: max(8px, var(--safe-t)); bottom: max(8px, var(--safe-b)); right: max(8px, var(--safe-r)); display: flex; align-items: center; }
 .ab-side[data-edge=left] { right: auto; left: max(8px, var(--safe-l)); }
 .ab-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ab-col .dock { --db: 44px; flex-direction: column; align-items: center; gap: 2px; padding: 6px; }
-.ab-col .ab-places .ui-tabs { --w0: 64px; --pr: 24px; border-radius: 30px; }
 .ui-rail.ab { justify-content: flex-end; }
-.ui-rail .ab-col .ab-places .ui-tabs { --w0: min(72px, calc(var(--rail-w) - 14px)); }
 .ui-rail .ab-col .dock { --db: 48px; }
-.ui-rail.ab[data-few] .ab-places .ui-tabs { --pad: 4px; }
 .ab-side .ui-tip, .ui-rail .ui-tip { display: none; }
 
-/* ============================================================================================== the room's other controls */
-.ab-room { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; min-width: 0; }
-.ab-room .ptt-chip { width: 100%; max-width: 360px; height: 56px; background: var(--sf); box-shadow: var(--shadow-float); font-size: var(--t-body); }
-.ab-room .ptt-chip.on { background: var(--green); }
-.ab-acts { --db: 52px; display: flex; justify-content: center; gap: 6px; width: 100%; max-width: 460px; }
-.ab-acts .dbtn { --face: var(--tile); flex: 1 1 0; min-width: 0; max-width: 76px; gap: 6px; align-content: start; justify-items: center; }
-.ab-acts .dbtn[aria-pressed=true] { --face: var(--primary); }
-.ab-acts .dbtn.off { --face: var(--danger); }
-.ab-acts .dbtn.leave { --face: color-mix(in srgb, var(--danger) 18%, transparent); }
-.ab-acts .ab-rec { box-shadow: 0 0 0 2px var(--tile); }
-.ab-acts .ab-face { width: min(100%, var(--db)); height: auto; aspect-ratio: 1; }
-.ab-word { max-width: 100%; color: var(--fg-2); font-size: 11px; line-height: 14px; text-align: center; overflow-wrap: anywhere; }
-@media (max-width: 359px) { [data-tight] > .dock { --db: 46px; gap: 0; } }
-@media (max-height: 619px) { .ab-acts { --db: 46px; } }
-@media (max-height: 560px) { .ab-word { display: none; } }
-
-/* ============================================================================================== the desktop sidebar
-   components/shell/Sidebar.tsx. A translucent column on the leading edge with a hairline, rows with hover and focus
-   like a Mac app's source list. data-side=full shows names; icons shows the icons, names on hover. */
-.sb {
-  --sb-x: 12px;
-  --row-h: 36px;
-  position: absolute;
-  z-index: 30;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--side-w);
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding: 0 0 max(12px, var(--safe-b)) var(--safe-l);
-  background: color-mix(in srgb, var(--bg-2) 78%, transparent);
-  -webkit-backdrop-filter: blur(30px) saturate(1.6);
-  backdrop-filter: blur(30px) saturate(1.6);
-  box-shadow: inset -0.5px 0 0 var(--line-2);
-  animation: ui-fade 240ms var(--ease-out) both;
-}
-:root.light .sb { background: color-mix(in srgb, var(--bg-2) 84%, transparent); }
-.sb[data-side=icons] { --sb-x: 12px; }
-/* Level with the pages' own top row (ui/frame.css .ui-topbar), under the title bar of an installed app. */
-.sb-top { flex: none; display: flex; align-items: center; justify-content: flex-end; box-sizing: border-box; min-height: calc(var(--pad-t) + 52px); padding: var(--pad-t) var(--sb-x) 0; }
-.sb[data-side=icons] .sb-top { justify-content: center; }
-.sb-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 2px var(--sb-x) 12px; }
-.sb-scroll::-webkit-scrollbar { display: none; }
-
-/* A row: icon and name. Hover is a quiet tile, the current place a stronger one that slides between rows. */
-.sb-item, .sb-fold, .sb-add {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  border-radius: 10px;
-  color: var(--fg);
-  transition: background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out), transform var(--d-press) var(--ease-out);
-}
-.sb-item { width: 100%; min-height: var(--row-h); padding: 6px 10px; font-size: var(--t-md); line-height: var(--lh-md); font-weight: 500; text-align: left; }
-.sb-item:active { transform: scale(.98); }
-:root[data-input=mouse] .sb-item:hover, :root[data-input=mouse] .sb-fold:hover, :root[data-input=mouse] .sb-add:hover { background: var(--tile); }
-.sb-ic { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--fg-2); }
-.sb-item[aria-current=page] .sb-ic { color: var(--accent); }
-.sb-lab { flex: 1; min-width: 0; overflow-wrap: break-word; }
-.sb-ic .ab-call { top: -1px; right: -3px; box-shadow: 0 0 0 2px var(--bg-2); }
-.sb-ic .ab-rec { top: 0; left: auto; right: -2px; box-shadow: 0 0 0 2px var(--bg-2); }
-.sb-places { position: relative; display: flex; flex-direction: column; gap: 2px; }
-.sb-row { position: relative; display: flex; align-items: center; }
-.sb-hl {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--row-h);
-  border-radius: 10px;
-  background: var(--tile-2);
-  transform: translateY(calc(var(--i, 0) * (var(--row-h) + 2px)));
-  transition: transform var(--spring-snap-d) var(--spring-snap);
-  pointer-events: none;
-}
-:root.light .sb-hl { background: var(--tile-2); }
-.sb-places .sb-item { z-index: 1; height: var(--row-h); }
-.sb-places .sb-item[aria-current=page] { font-weight: 600; }
-:root[data-input=mouse] .sb-places .sb-item[aria-current=page]:hover { background: none; }
-/* New plan: a small + at the end of the Plans row. */
-.sb-add { position: absolute; z-index: 2; right: 4px; justify-content: center; width: 28px; height: 28px; color: var(--fg-2); }
-.sb-places .sb-row:has(.sb-add) .sb-item { padding-right: 36px; }
-.sb-fold { justify-content: center; width: 32px; height: 32px; color: var(--fg-2); }
-
-/* The room: its name, who is in your channel, the call's controls. */
-.sb-room { display: flex; flex-direction: column; gap: 10px; padding: 12px 10px; border-radius: var(--r-md); background: var(--tile); }
-.sb-room-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.sb-tile { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--c); color: var(--on-color); }
-.sb-room-id { display: flex; flex-direction: column; min-width: 0; }
-.sb-room-nm { font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; overflow-wrap: anywhere; }
-.sb-room-st { color: var(--fg-2); font-size: var(--t-xs); line-height: var(--lh-xs); }
-.sb-people { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.sb-person { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 2px; }
-.sb-person .badge { display: none; }
-.sb-pnm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
-.sb-more { color: var(--fg-3); font-size: var(--t-xs); line-height: var(--lh-xs); padding-left: 32px; }
-.sb-room .ptt-chip { width: 100%; min-width: 0; height: 36px; background: var(--tile-2); font-size: var(--t-sm); }
-.sb-room .ptt-chip.on { background: var(--green); }
-.sb-ctrls { --db: 32px; display: flex; justify-content: space-between; gap: 0; }
-.sb-ctrls .dbtn { min-width: 0; }
-.sb-ctrls .dbtn[data-main] { --face: var(--tile-3); }
-:root.light .sb-ctrls .dbtn[data-main] { --face: var(--sf); }
-:root[data-input=mouse] .sb-ctrls .dbtn:hover { --face: var(--tile-2); }
-.sb-ctrls .ab-face svg { width: 19px; height: 19px; }
-.sb-ctrls .ab-live { top: calc(50% - 12px); left: calc(50% + 5px); box-shadow: 0 0 0 2px var(--tile-3); }
-.sb-ctrls .ab-face > .ui-count { top: -6px; left: calc(50% + 2px); }
-.sb .ui-tip { box-shadow: var(--shadow-float); }
-.sb-tools, .sb-foot { display: flex; flex-direction: column; gap: 2px; }
-.sb-foot { flex: none; padding: 8px var(--sb-x) 0; box-shadow: inset 0 0.5px 0 var(--line); }
-.sb-me { position: relative; display: grid; place-items: center; }
-.sb-me.dot::after { content: ""; position: absolute; top: -1px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--bg-2); }
-
-/* Full: hover names only for things without one (fold, new plan); they open below or to the right. */
-.sb[data-side=full] .sb-item > .ui-tip { display: none; }
-.sb .sb-fold > .ui-tip, .sb .sb-add > .ui-tip, .sb[data-side=icons] .sb-item > .ui-tip, .sb[data-side=icons] .sb-ctrls .ui-tip {
-  top: 50%;
-  bottom: auto;
-  left: calc(100% + 10px);
-  transform: translate(-4px, -50%) scale(.96);
-  transform-origin: 0 50%;
-}
-:root[data-input=mouse] .sb :is(.sb-fold, .sb-add, .sb-item):hover > .ui-tip, :root[data-input=mouse] .sb[data-side=icons] .sb-ctrls .dbtn:hover > .ui-tip,
-:root[data-input=mouse] .sb[data-side=icons] .sb-ctrls .dbtn:focus-visible > .ui-tip { transform: translate(0, -50%); }
-.sb-fold > .ui-tip { left: auto; right: calc(100% + 10px); transform-origin: 100% 50%; }
-.sb[data-side=icons] .sb-fold > .ui-tip { left: calc(100% + 10px); right: auto; }
-
-/* Icons only: one column, centred. */
-.sb[data-side=icons] .sb-item { justify-content: center; padding: 6px; }
-.sb[data-side=icons] .sb-lab { display: none; }
-.sb[data-side=icons] .sb-add { position: relative; right: auto; display: none; }
-.sb[data-side=icons] .sb-places .sb-row:has(.sb-add) .sb-item { padding-right: 6px; }
-.sb[data-side=icons] .sb-room { align-items: center; padding: 8px 4px; }
-.sb[data-side=icons] .sb-ctrls { --db: 36px; flex-direction: column; gap: 4px; }
-.sb[data-side=icons] .sb-scroll, .sb[data-side=icons] .sb-foot { --sb-x: 10px; }
-
 @media (prefers-reduced-motion: reduce) {
-  .sb-hl { transition: none; }
   .ab-bottom > * { animation-name: ui-fade; }
-  .ab-rec { animation: none; }
   :root[data-typing][data-input=touch] .ab-bottom { transform: none; }
 }
+
+/* The room and Moments swap with a View Transition (lib/router.ts sets data-vt while it runs): the browser's own
+   cross-fade, shortened to 200 ms on a strong ease-out. Reduced motion skips the transition there, so nothing here. */
+:root[data-vt]::view-transition-old(root),
+:root[data-vt]::view-transition-new(root) { animation-duration: 200ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }

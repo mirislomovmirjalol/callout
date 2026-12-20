@@ -947,4 +947,23 @@ export const RU: Record<string, string> = {
   'Check the room name and your name.': 'Проверь название комнаты и своё имя.',
   'Already connected': 'Уже подключено',
   'This tab is already in a room. Reload the page and try again.': 'Эта вкладка уже в комнате. Обнови страницу и попробуй снова.',
+
+  // room v2: room
+  'Just you': 'Только ты',
+  'Just you for now. Tell your friends the word:': 'Пока только ты. Скажи друзьям название комнаты:',
+  'Just you for now. Send your friends the link:': 'Пока только ты. Отправь друзьям ссылку:',
+  'Copy the link to {word}': 'Скопировать ссылку на {word}',
+  'Show QR code': 'Показать QR-код',
+  'Weak connection': 'Слабая связь',
+  'New message. Open chat': 'Новое сообщение. Открыть чат',
+  'Hold to talk ({key})': 'Держи, чтобы говорить ({key})',
+  'Hold to talk': 'Держи, чтобы говорить',
+  'Chat and sounds': 'Чат и звуки',
+  'Panel': 'Панель',
+  'Close panel': 'Закрыть панель',
+  'Their seat': 'Место голоса',
+  'Where you hear them': 'Откуда слышен голос',
+  'Say it out loud. Friends type it on Callout.': 'Скажи вслух. Друзья вводят его в Callout.',
+  'Send your friends the link, or let them scan the code.': 'Отправь друзьям ссылку или дай отсканировать код.',
+  'Change the word': 'Сменить название',
 }

@@ -1,16 +1,16 @@
 // How a room is shared: its link (the system share sheet where there is one, the clipboard otherwise) and its word
 // name, which is easy to say aloud ("billz", "squad of tash"). The name needs a server with the name API (the Worker and
 // the Go server have it); without it the name UI stays hidden. Old six-digit codes still open rooms from the join field.
+// The invite itself (the word, Copy link, Share, the QR) is the invite step in tray/steps.tsx.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import '@/ui/screens/home.css'
 import { Btn, IconButton, Note, TextField } from '@/ui/kit'
 import { api } from '@/lib/account'
 import { spaceTitle } from '@/lib/identity'
 import { t } from '@/lib/i18n'
-import { tap } from '@/lib/haptics'
 import { SPACE_RE } from '@/lib/router'
 import { readJoinInput, type Typed } from '@/lib/names-core'
-import { changeName, checkName, lookupName, nameHost, useRoomName, type NameCheck } from '@/lib/names'
+import { changeName, checkName, lookupName, type NameCheck } from '@/lib/names'
 
 export { readJoinInput, type Typed }
 
@@ -63,42 +63,8 @@ export function useNameJoin(onRoom: (space: string) => void) {
   return { state, check, resolve }
 }
 
-/** The room's name, big, to read out loud. A tap copies it. Where there is no name server it is not shown. */
-export function RoomName({ space }: { space: string }) {
-  const [name, setName] = useRoomName(space)
-  const [copied, setCopied] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const timer = useRef(0)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  if (!name) return null
-  const copy = async () => {
-    tap()
-    try {
-      await navigator.clipboard.writeText(nameHost(name))
-      setCopied(true)
-      window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      setCopied(false)
-    }
-  }
-  return (
-    <>
-      <button type="button" className="hm-code" aria-label={t('Room name {name}. Tap to copy', { name: name.replace(/-/g, ' ') })} onClick={() => void copy()}>
-        <span className="hm-code-n" data-word aria-hidden="true">{name.replace(/-/g, ' ')}</span>
-        <span className="hm-code-h" aria-live="polite">{copied ? t('Copied') : nameHost(name)}</span>
-      </button>
-      {editing ? (
-        <NameEditor space={space} name={name} onDone={(n) => { if (n) setName(n); setEditing(false) }} />
-      ) : (
-        <Btn inline size="md" tone="quiet" label={t('Change name')} onClick={() => setEditing(true)} />
-      )}
-    </>
-  )
-}
-
-/** Type a new name: it says as you type whether it is free (a name the room already has counts as free). */
-function NameEditor({ space, name, onDone }: { space: string; name: string; onDone: (name?: string) => void }) {
+/** Type a new word: it says as you type whether it is free (a word the room already has counts as free). */
+export function NameEditor({ space, name, onDone, className }: { space: string; name: string; onDone: (name?: string) => void; className?: string }) {
   const [text, setText] = useState(name.replace(/-/g, ' '))
   const [check, setCheck] = useState<NameCheck | 'wait'>('mine')
   const [busy, setBusy] = useState(false)
@@ -130,7 +96,7 @@ function NameEditor({ space, name, onDone }: { space: string; name: string; onDo
     : check === 'error' || failed ? t('Could not reach the server. Try again.')
     : ''
   return (
-    <form onSubmit={(e) => void save(e)} style={{ display: 'grid', gap: 'var(--s-3)', width: '100%' }}>
+    <form className={className} onSubmit={(e) => void save(e)} style={{ display: 'grid', gap: 'var(--s-3)', width: '100%' }}>
       <TextField label={t('Room name')} placeholder={t('Room name')} maxLength={40} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="done" autoFocus value={text} invalid={check === 'taken' || check === 'bad'} onChange={(e) => type(e.target.value)} />
       {msg && <Note small tone={check === 'free' ? 'good' : 'bad'} role="status">{msg}</Note>}
       <div style={{ display: 'flex', gap: 'var(--s-3)', justifyContent: 'center' }}>

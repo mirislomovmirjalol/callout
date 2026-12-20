@@ -14,9 +14,20 @@ import { useStore } from '@/lib/store'
 const PANEL = [{ id: 'panel' }]
 const NONE: typeof PANEL = []
 
+/** Back to the dock's Chat button (the button that opens what was just closed). */
+const toDock = () => (document.querySelector<HTMLElement>('.dockwrap .dbtn[aria-keyshortcuts="c"]') ?? document.querySelector<HTMLElement>('.dockwrap .dbtn'))?.focus()
+
+/** Escape closes it at once: keyboard actions have no motion (SPEC-room-v2, Motion). */
+function closeNow() {
+  const root = document.documentElement
+  root.dataset.kb = ''
+  closePanel()
+  requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.kb))
+}
+
 /**
  * Chat and Sounds next to every page of a call (the room, Moments, Plans), in wide windows. One card, a two-way switch, and a close button: it can always be
- * closed, by that button, by the dock button of the tab showing, and by Escape while the focus is inside it.
+ * closed, by that button, by the dock button of the tab showing, and by Escape (in the room: wherever the focus is).
  * Closed, the room takes the whole width. Remembered.
  */
 export function SidePanel() {
@@ -43,6 +54,20 @@ export function SidePanel() {
     }
   }, [lay])
 
+  // Escape with the focus anywhere on the page (no tray open, no field that uses Escape itself) closes it too.
+  useEffect(() => {
+    if (!shown) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || trayState.get().open) return
+      const a = document.activeElement
+      if (a && a !== document.body && !a.closest('.pg-room')) return
+      e.preventDefault()
+      closeNow()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [shown])
+
   const chatOn = shown && tab === 'chat'
   useEffect(() => {
     if (!chatOn) return
@@ -56,18 +81,18 @@ export function SidePanel() {
       className="rm-panel"
       data-leaving={!shown || undefined}
       inert={!shown}
-      aria-label="Chat and sounds"
+      aria-label={t('Chat and sounds')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return
         e.preventDefault()
-        closePanel()
-        document.querySelector<HTMLElement>('.dockwrap .dbtn')?.focus()
+        closeNow()
+        toDock()
       }}
     >
       <div className="rm-panel-head">
         <div className="rm-panel-switch">
           <Segment<PanelTab>
-            label="Panel"
+            label={t('Panel')}
             value={tab}
             options={[
               { value: 'chat', label: t('Chat') },
@@ -76,10 +101,10 @@ export function SidePanel() {
             onChange={(tab) => panelStore.patch({ tab })}
           />
         </div>
-        <IconButton icon="x" iconSize={18} label="Close panel" onClick={closePanel} />
+        <IconButton icon="x" iconSize={18} label={t('Close panel')} onClick={closePanel} />
       </div>
       <div className="rm-panel-body" key={tab}>
-        {tab === 'chat' ? <ChatBody inTray={false} onEscape={() => document.querySelector<HTMLElement>('.dockwrap .dbtn')?.focus()} /> : <div className="rm-panel-scroll"><SoundsBody /></div>}
+        {tab === 'chat' ? <ChatBody inTray={false} onEscape={toDock} /> : <div className="rm-panel-scroll"><SoundsBody /></div>}
       </div>
     </aside>
   )

@@ -58,96 +58,62 @@
 }
 .rc-tile svg { width: 58%; height: 58%; }
 
-/* ======================================================================================== the header */
-.rcard.hdr { height: 100%; }
+/* ======================================================================================== the header
+   SPEC-room-v2, Room: the glyph, the name and "5 here" (it opens Channels), Invite and Settings as glass buttons on
+   the right, the voice line along the bottom. Several channels: their pills under the name. A new chat message shows
+   for 4 seconds as a glass pill in the lower band. Values: design/prototype-room/css/app.css (.hdr).
+   Keyed to .l-room and the <html> flags only: the face also flies as a clone (lib/travel.ts). */
+.rcard.hdr { height: 100%; border-radius: var(--r-xl); }
+:root[data-short] .rcard.hdr { border-radius: 28px; }
+:root[data-layout=side] .rcard.hdr:not(.narrow) { border-radius: 26px; }
 /* In a tray: what the new room will look like. */
-.rcard.hdr.narrow { height: 96px; }
-.rcard.hdr.narrow .rc-head { align-content: center; }
+.rcard.hdr.narrow { height: 96px; border-radius: 28px; }
 
-.rc-head {
-  --ts: 44px;
-  --tr: 14px;
-  display: grid;
-  box-sizing: border-box;
-  grid-template: "g t i" auto "c c c" auto / auto minmax(0, 1fr) auto;
-  align-content: start;
-  align-items: center;
-  column-gap: 12px;
-  row-gap: 12px;
-  height: 100%;
-  padding: 16px;
-}
-.rc-head > .rc-tile { grid-area: g; }
-.rc-id { grid-area: t; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-.rc-name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--t-title);
-  line-height: var(--lh-title);
-  font-weight: 600;
-  letter-spacing: var(--track-title);
-}
-.rc-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-color-2); font-size: var(--t-md); line-height: var(--lh-md); font-weight: 500; }
+.rc-head { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 14px; box-sizing: border-box; padding: 18px 18px 0 22px; }
+:root[data-layout=regular] .rc-head, :root[data-layout=wide] .rc-head { padding: 22px 22px 0 26px; }
+:root[data-short] .rc-head, .rcard.narrow .rc-head { padding: 14px 14px 0 18px; }
+.rc-gl { flex: none; display: grid; place-items: center; width: 32px; height: 36px; }
+:root[data-short] .rc-gl, .rcard.narrow .rc-gl { height: 30px; }
+.rc-id { flex: 1; min-width: 0; }
+.rc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-title); line-height: 26px; font-weight: 600; letter-spacing: var(--track-title); }
+:root[data-layout=wide]:not([data-short]) .rc-name, :root[data-layout=regular]:not([data-short]) .rc-name { font-size: var(--t-h2); line-height: 30px; }
+.rc-sub { display: flex; align-items: center; height: 22px; margin-top: 2px; overflow: hidden; color: var(--on-color-2); font-size: var(--t-md); line-height: 22px; font-weight: 500; white-space: nowrap; }
+/* "5 here": it opens Channels. */
+.rcard .chan { position: relative; display: inline-flex; align-items: center; max-width: 100%; height: 22px; color: inherit; font: inherit; transition: color var(--d-fast) ease, opacity var(--d-press) var(--ease-out); }
+.rcard .chan > span { overflow: hidden; text-overflow: ellipsis; }
+.rcard .chan::before { content: ""; position: absolute; inset: -11px -10px; }
+.rcard .chan:active { opacity: .6; }
+:root[data-input=mouse] .rcard .chan:hover { color: var(--on-color); }
 
-/* One channel: "3 here" under the name, it opens Channels. */
-.rcard .rc-id .chan {
+/* Invite and Settings: glass on the room colour. */
+.rc-acts { flex: none; display: flex; gap: 8px; }
+.rc-glass {
   position: relative;
-  left: auto;
-  top: auto;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  max-width: 100%;
-  height: 22px;
-  padding: 0;
-  border-radius: var(--r-full);
-  color: var(--on-color-2);
-  font-size: var(--t-md);
-  line-height: var(--lh-md);
-  font-weight: 500;
-  transition: color var(--d-fast) var(--ease-out), opacity var(--d-press) var(--ease-out);
-}
-.rcard .rc-id .chan::before { content: ""; position: absolute; inset: -11px -10px; }
-.rcard .rc-id .chan > span { opacity: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rcard .rc-id .chan .ic { flex: none; opacity: 1; }
-.rcard .rc-id .chan:active { background: none; opacity: .6; }
-:root[data-input=mouse] .rcard .rc-id .chan:hover { color: var(--on-color); }
-
-.rc-invite {
-  position: relative;
-  grid-area: i;
-  z-index: 1;
+  justify-content: center;
+  gap: 6px;
   height: 36px;
-  padding: 0 16px;
+  min-width: 36px;
+  padding: 0 14px;
   border-radius: var(--r-full);
-  background: #fff;
-  color: #000;
+  background: rgb(255 255 255 / .2);
+  color: var(--on-color);
   font-size: var(--t-md);
   line-height: 1;
   font-weight: 600;
   white-space: nowrap;
-  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
 }
-.rc-invite::before { content: ""; position: absolute; inset: -4px; }
-.rc-invite:active { transform: scale(.96); }
-:root[data-input=mouse] .rc-invite:hover { background: rgba(255, 255, 255, .9); }
+.rc-glass.round { width: 36px; padding: 0; }
+.rc-glass::before { content: ""; position: absolute; inset: -4px; }
+.rc-glass:active { transform: scale(.96); }
+:root[data-input=mouse] .rc-glass:hover { background: rgb(255 255 255 / .28); }
 
-/* Several channels: one row of pills that scrolls under the card's edges. */
-.rc-chans {
-  grid-area: c;
-  z-index: 1;
-  position: relative;
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  margin: -6px -16px;
-  padding: 6px 16px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
+/* Several channels: one row of pills under the name that scrolls under the card's edges. */
+.rc-chans { position: relative; z-index: 1; display: flex; gap: 6px; min-width: 0; margin-top: 6px; padding: 6px 18px 6px 22px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+:root[data-layout=regular] .rc-chans, :root[data-layout=wide] .rc-chans { padding-inline: 26px 22px; }
+:root[data-short] .rc-chans { margin-top: 2px; padding-inline: 18px 14px; }
 .rc-chans::-webkit-scrollbar { display: none; }
 .rc-chans button {
   position: relative;
@@ -178,57 +144,50 @@
 .rc-chans button.add::before { inset: -6px; }
 :root[data-input=mouse] .rc-chans button:not(.on):not(:disabled):hover { background: color-mix(in srgb, #fff 28%, var(--room)); }
 
-/* Everybody's voices as one line along the bottom (lib/voice-line.ts draws it 31 px above the canvas's end). */
-.rcard .vline {
+/* A new message while the chat is closed: it shows in the card's lower band, over the voice line, then goes. */
+.rc-peek {
   position: absolute;
-  z-index: 0;
-  left: 0;
-  bottom: -14px;
-  width: 100%;
-  height: 56px;
-  pointer-events: none;
-  transition: opacity 400ms var(--ease-out);
+  z-index: 2;
+  left: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  height: 32px;
+  padding: 0 14px 0 5px;
+  border-radius: var(--r-full);
+  background: rgb(255 255 255 / .2);
+  color: var(--on-color);
+  font-size: var(--t-md);
+  line-height: 1;
+  white-space: nowrap;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
 }
+.rc-peek .pc { flex: none; }
+.rc-peek b { flex: none; font-weight: 600; }
+.rc-peek span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rc-peek:active { transform: scale(.97); }
+:root[data-input=mouse] .rc-peek:hover { background: rgb(255 255 255 / .28); }
+:root[data-short] .rc-peek { bottom: 10px; height: 28px; }
+:root[data-layout=side] .rcard:not(.narrow) .rc-peek { bottom: 66px; left: 12px; max-width: calc(100% - 24px); }
 
-/* Short windows: a lower header. With several channels there is no room left for the line. */
-@media (max-height: 699px) {
-  .rc-head { --ts: 36px; --tr: 12px; padding: 12px 16px; row-gap: 8px; }
-  .rc-name { font-size: var(--t-lg); line-height: 20px; }
-  .rcard .rc-id .chan { height: 18px; }
-  .rcard .rc-id .chan::before { inset: -13px -10px; }
-  .rc-head:has(.rc-chans) ~ .vline { display: none; }
-}
-/* Room to spare: a larger name and tile. */
-@media (min-height: 700px) {
-  @container rc-room (min-width: 480px) {
-    .rc-head { --ts: 52px; --tr: 16px; padding: 20px; column-gap: 14px; row-gap: 14px; }
-    .rc-name { font-size: var(--t-h2); line-height: var(--lh-h2); }
-    .rc-invite { height: 40px; padding: 0 20px; }
-    .rc-chans { margin-inline: -20px; padding-inline: 20px; }
-  }
-}
+/* Everybody's voices as one line along the bottom (lib/voice-line.ts draws it 31 px above the canvas's end). */
+.rcard .vline { position: absolute; z-index: 0; left: 0; bottom: 0; width: 100%; height: 72px; pointer-events: none; transition: opacity 200ms var(--ease-out); }
+:root[data-short] .rcard .vline { bottom: -14px; height: 56px; }
+.l-room:has(> .rc-peek:not([data-out])) > .vline { opacity: .22; }
+/* With channel pills there is no room left for the line (but for the tall card of a phone on its side). */
+.l-room:has(.rc-chans) > .vline { display: none; }
 
-/* A phone on its side: the header is a tall card at the leading edge. */
-:root[data-layout=side] .rcard:not(.narrow) .rc-head {
-  --ts: 40px;
-  --tr: 13px;
-  grid-template: "g i" auto "t t" auto "c c" minmax(0, 1fr) / minmax(0, 1fr) auto;
-  align-content: stretch;
-  row-gap: 10px;
-  padding: 14px;
-}
-:root[data-layout=side] .rcard:not(.narrow) .rc-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: var(--t-title); line-height: var(--lh-title); }
-:root[data-layout=side] .rcard:not(.narrow) .rc-chans {
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-self: stretch;
-  gap: 12px 6px;
-  margin: -6px -14px 28px;
-  padding: 6px 14px;
-  overflow: hidden auto;
-}
+/* A phone on its side: the header is a tall card at the leading edge, Invite and Settings at its foot. */
+:root[data-layout=side] .rcard:not(.narrow) .rc-head { position: static; flex-direction: column; gap: 10px; padding: 16px; }
+:root[data-layout=side] .rcard:not(.narrow) .rc-id { width: 100%; }
+:root[data-layout=side] .rcard:not(.narrow) .rc-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; font-size: var(--t-lg); line-height: 22px; }
+:root[data-layout=side] .rcard:not(.narrow) .rc-acts { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 16px; }
+:root[data-layout=side] .rcard:not(.narrow) .rc-glass:not(.round) { flex: 1; }
+:root[data-layout=side] .rcard:not(.narrow) .rc-chans { flex-wrap: wrap; align-content: flex-start; gap: 8px 6px; max-height: 88px; margin: 0; padding: 0 16px; overflow: hidden auto; }
 :root[data-layout=side] .rcard:not(.narrow) .rc-chans button { max-width: 100%; }
-:root[data-layout=side] .rcard:not(.narrow) .vline { display: block; }
+:root[data-layout=side] .rcard:not(.narrow) .vline { display: block; bottom: 54px; height: 88px; }
 
 /* ======================================================================================== Home: the big card */
 .rcard.big { height: var(--bh, var(--rc-bh, clamp(200px, 34dvh, 300px))); border-radius: var(--r-xl); }

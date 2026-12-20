@@ -63,9 +63,9 @@ export default function App() {
   else if (phase === 'room' && !solo) page = <Room />
   else page = <Lobby key={route.space} room={route.space} />
 
-  // The bar is there on Home, in Moments and Plans, and in the room; not on the pages that ask one question (lobby, links).
+  // The room has its own dock and Home its own top bar. Moments and Plans keep a running call: their bar has the chat and the mic.
   const calling = phase === 'room' && !solo
-  const bar = route.page === 'home' || route.page === 'moments' || stayHome || (route.page === 'room' && calling)
+  const bar = route.page === 'moments' && calling
 
   return (
     <div id="app">

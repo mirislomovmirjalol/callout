@@ -17,6 +17,8 @@
   min-height: 0;
 }
 .mo-bar { flex-wrap: wrap; row-gap: var(--s-2); column-gap: var(--s-3); }
+/* Back to the room: the arrow lines up with the page's edge. */
+.mo-back { margin-left: -10px; margin-right: calc(-1 * var(--s-2)); }
 .mo-name { font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; letter-spacing: var(--track-title); white-space: nowrap; margin-right: var(--s-2); }
 :root[data-layout=side] .mo-name { font-size: var(--t-title); line-height: var(--lh-title); }
 /* The scrolling part. On phones it clears the floating tab bar; on the Duo rail the page padding clears the rail. */

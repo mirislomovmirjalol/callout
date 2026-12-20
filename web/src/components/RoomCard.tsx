@@ -116,11 +116,15 @@ interface HeaderProps extends CardProps {
   onChannels?: () => void
   onNewChannel?: () => void
   onInvite?: () => void
-  /** What the pill says: "Invite" for a temporary room, "Squad" for a squad. */
+  /** What the invite button says: "Invite" (with a plus) for a room, "Squad" for a squad. */
   inviteLabel?: string
+  /** The settings button next to Invite (the room only, not the preview). */
+  onSettings?: () => void
   /** The live voice line (canvas) or any decoration that belongs at the bottom of the card. */
   children?: ReactNode
-  /** One channel: the sub line, such as "3 here". It opens Channels. */
+  /** The new-message pill in the lower band (components/ChatPeek.tsx). */
+  peek?: ReactNode
+  /** One channel: the sub line, such as "5 here". It opens Channels. */
   here?: string
   /** Subtitle under the name when there are no channels (the lobby). */
   sub?: string
@@ -130,13 +134,17 @@ interface HeaderProps extends CardProps {
   look?: RoomLook
 }
 
-/** The room's header card: glyph, name, channel pills (the narrow form is one pill that opens the list), invite. */
+/**
+ * The room's header card (SPEC-room-v2, Room): glyph, name and "5 here" (it opens Channels); Invite and Settings on
+ * the right; the voice line along the bottom. Several channels show as pills under the name. Styles: cards.css.
+ */
 export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomHeader(
-  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, inviteLabel, children, sub, here, preview, look, className, style },
+  { space, channels, onMove, canMove = true, onChannels, onNewChannel, onInvite, inviteLabel, onSettings, children, peek, sub, here, preview, look, className, style },
   ref,
 ) {
   const { l, style: s } = useLook(space, look)
   const active = channels?.find((c) => c.active)
+  const many = !!channels && channels.length > 1
   return (
     <div
       ref={ref}
@@ -148,49 +156,65 @@ export const RoomHeader = forwardRef<HTMLDivElement, HeaderProps>(function RoomH
     >
       <div className="l-room">
         <div className="rc-head">
-          <span className="rc-tile">
+          <span className="rc-gl" aria-hidden="true">
             <Glyph name={l.glyph} size={28} />
           </span>
           <div className="rc-id">
             <h1 className="rc-name">{spaceTitle(space)}</h1>
-            {channels && channels.length > 1 ? null : channels && channels.length === 1 ? (
-              <button type="button" className="chan" aria-haspopup="dialog" aria-label={`${here ?? ''}. ${t('Channels')}`} onClick={onChannels}>
-                <span>{here ?? active?.name}</span>
-                <Icon name="chevd" size={16} stroke={2} />
-              </button>
+            {many ? null : channels && channels.length === 1 ? (
+              <div className="rc-sub">
+                <button type="button" className="chan" aria-haspopup="dialog" aria-label={`${here ?? active?.name ?? ''}. ${t('Channels')}`} onClick={onChannels}>
+                  <span>{here ?? active?.name}</span>
+                </button>
+              </div>
             ) : (
-              sub && <span className="rc-sub">{sub}</span>
+              sub && (
+                <div className="rc-sub">
+                  <span>{sub}</span>
+                </div>
+              )
             )}
           </div>
-          {channels && channels.length > 1 && (
-            <div className="rc-chans" role="group" aria-label={t('Channels')}>
-              {channels.map((c, i) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={c.active ? 'on' : undefined}
-                  aria-pressed={c.active}
-                  aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
-                  disabled={!canMove || (c.full && !c.active)}
-                  onClick={() => onMove?.(c.id)}
-                >
-                  <span>{c.name}</span>
-                  {c.count > 0 && <i>{c.count}</i>}
+          {(onInvite || onSettings) && (
+            <div className="rc-acts">
+              {onInvite && (
+                <button type="button" className="rc-glass rc-invite" onClick={onInvite}>
+                  {!inviteLabel && <Icon name="plus" size={16} stroke={2.2} />}
+                  {inviteLabel ?? t('Invite')}
                 </button>
-              ))}
-              {onNewChannel && (
-                <button type="button" className="add" aria-label={t('New channel')} disabled={!canMove} onClick={onNewChannel}>
-                  <Icon name="plus" size={16} stroke={2} />
+              )}
+              {onSettings && (
+                <button type="button" className="rc-glass round" aria-label={t('Settings')} aria-haspopup="dialog" onClick={onSettings}>
+                  <Icon name="sliders" size={18} stroke={2} />
                 </button>
               )}
             </div>
           )}
-          {onInvite && (
-            <button type="button" className="rc-invite" onClick={onInvite}>
-              {inviteLabel ?? t('Invite')}
-            </button>
-          )}
         </div>
+        {many && (
+          <div className="rc-chans" role="group" aria-label={t('Channels')}>
+            {channels.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                className={c.active ? 'on' : undefined}
+                aria-pressed={c.active}
+                aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
+                disabled={!canMove || (c.full && !c.active)}
+                onClick={() => onMove?.(c.id)}
+              >
+                <span>{c.name}</span>
+                {c.count > 0 && <i>{c.count}</i>}
+              </button>
+            ))}
+            {onNewChannel && (
+              <button type="button" className="add" aria-label={t('New channel')} disabled={!canMove} onClick={onNewChannel}>
+                <Icon name="plus" size={16} stroke={2} />
+              </button>
+            )}
+          </div>
+        )}
+        {peek}
         {children}
       </div>
     </div>

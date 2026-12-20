@@ -47,13 +47,15 @@ try {
   const roomId = new URL(anna.url()).pathname.replace('/r/', '');
   await anna.waitForFunction(() => window.__callout?.channels().length > 0, null, { timeout: 15_000 }).catch(() => undefined);
   await anna.getByRole('button', { name: /qr code/i }).first().click();
-  const nameEl = anna.locator('.hm-code-n');
+  const nameEl = anna.locator('.iv-w');
   await nameEl.waitFor({ state: 'visible', timeout: 10_000 });
   const spoken = (await nameEl.textContent()).trim();
   const name = spoken.replace(/ /g, '-');
   check('the room has a word name made of letters', /^[a-z]+( [a-z]+)*$/.test(spoken), spoken);
   check("the name is the room's own name (Anna's room)", name === 'annas-room', name);
-  check('the invite shows the short link', (await anna.locator('.hm-code-h').textContent()).includes(`/${name}`));
+  // The invite shows the short link as the host in small type over the word.
+  const shortLink = (await anna.locator('.iv-host').textContent()).trim() + name;
+  check('the invite shows the short link', shortLink === `${new URL(BASE_URL).host}/${name}`, shortLink);
 
   // ---- Ben types the words on Home.
   const ben = await person('Ben');
@@ -91,14 +93,14 @@ try {
   check('a reserved name is refused', s4 === 400);
 
   // ---- Anna changes the name in the invite card.
-  await anna.getByRole('button', { name: /change name/i }).click();
+  await anna.getByRole('button', { name: /change the word/i }).click();
   const edit = anna.getByRole('textbox', { name: /room name/i }).last();
   await edit.fill('Mirage Fox');
   check('the editor says a taken name is not available', await anna.getByText(/not available/i).waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
   await edit.fill('Billz Club');
   check('the editor says a free name is free', await anna.getByText(/is free/i).waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false));
   await anna.getByRole('button', { name: /^save$/i }).click();
-  await anna.locator('.hm-code-n', { hasText: /billz club/i }).waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
+  await anna.locator('.iv-w', { hasText: /billz club/i }).waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined);
   const [s5, b5] = await api('GET', '/name/billz-club');
   check('the new name works and the old one is free', s5 === 200 && b5.room === roomId && (await api('GET', `/name/${name}`))[0] === 404);
 
