@@ -4,12 +4,15 @@ import { tray } from '@/components/tray/tray-store'
 import { Label } from '@/components/settings-parts'
 import { Btn, PillSlider, Row, Segment, ToggleRow } from '@/components/tray/ui'
 import { assistantVoiceName, previewAssistant } from '@/lib/assistant'
-import { ASSISTANT_EVENTS, setAssistantEvent, setPosition, updateFeatures, useFeature } from '@/lib/features-settings'
+import { Segmented } from '@/components/Segmented'
+import { ASSISTANT_EVENTS, setAssistantEvent, setPosition, setSide, setSides, updateFeatures, useFeature } from '@/lib/features-settings'
 import type { AssistantSwitch, Lang } from '@/lib/assistant-core'
 import { select } from '@/lib/haptics'
 import { t } from '@/lib/i18n'
-import { clampPosition, layout, POSITION_MAX, POSITION_MIN_PEOPLE } from '@/lib/positions-core'
+import { clampPosition, flipSides, placeAll, POSITION_MAX, type Placement, type Side } from '@/lib/positions-core'
+import { meOf, seatStore } from '@/lib/positions'
 import { sessionStore } from '@/lib/session-state'
+import { useStore } from '@/lib/store'
 import { clamp, OPEN, Spring } from '@/lib/spring'
 import { sameFields, useSelect } from '@/lib/ui-store'
 import '@/ui/screens/settings.css'
@@ -78,19 +81,29 @@ interface Who {
   id: string
   name: string
   color: number
+  /** In the same club as me (the call stays on the local network). */
+  lan: boolean
 }
 
 const sameWho = (a: Who[], b: Who[]) => a.length === b.length && a.every((w, i) => sameFields(w, b[i]))
 
 function useChannelPeople(): Who[] {
-  return useSelect(sessionStore, (s) => s.peers.map((p) => ({ id: p.id, name: p.name, color: p.color })), sameWho)
+  return useSelect(sessionStore, (s) => s.peers.map((p) => ({ id: p.id, name: p.name, color: p.color, lan: p.type === 'lan' })), sameWho)
 }
 
-/** Where everybody sits right now: the saved spot by name, else the even spread over the whole channel. */
-function usePositions(people: Who[]): Record<string, number> {
+/** Where everybody sits right now, by the same rules the call uses (positions.ts). */
+function usePlacement(people: Who[]): Placement {
   const saved = useFeature('positionMap')
-  return layout(people, saved)
+  const sides = useFeature('sides')
+  const row = useStore(seatStore, (s) => s.row)
+  const me = useSelect(sessionStore, meOf, sameFields)
+  return placeAll(people, me, { saved, sides, row })
 }
+
+const SIDE_OPTIONS: Array<{ value: Side; label: string }> = [
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+]
 
 const DOT = 36
 
@@ -120,7 +133,7 @@ function Dot({ who, pan, dragging, onDrag, onEnd, track }: { who: Who; pan: numb
     const f = clamp((e.clientX - r.left - DOT / 2) / usable, 0, 1)
     let next = clampPosition(f * 2 * POSITION_MAX - POSITION_MAX)
     // Sticks to the middle.
-    if (Math.abs(next) < 0.03) next = 0
+    if (Math.abs(next) < 0.06) next = 0
     return next
   }
   const lastMid = useRef(false)
@@ -131,11 +144,11 @@ function Dot({ who, pan, dragging, onDrag, onEnd, track }: { who: Who; pan: numb
     onDrag(next)
   }
   const onKey = (e: KeyboardEvent) => {
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.05 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.05 : 0
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.1 : 0
     if (!d) return
     e.preventDefault()
-    const next = clampPosition(Math.round((pan + d) / 0.05) * 0.05)
-    move(Math.abs(next) < 0.025 ? 0 : next)
+    const next = clampPosition(Math.round((pan + d) / 0.1) * 0.1)
+    move(Math.abs(next) < 0.05 ? 0 : next)
     onEnd()
   }
   const side = pan < -0.02 ? 'left' : pan > 0.02 ? 'right' : 'centre'
@@ -172,9 +185,8 @@ function Dot({ who, pan, dragging, onDrag, onEnd, track }: { who: Who; pan: numb
 }
 
 /** A strip with one dot per person. Drag a dot to move that voice; it is saved under the person's name. */
-export function PositionStrip({ people, only }: { people: Who[]; only?: string }) {
+export function PositionStrip({ people, pans, only }: { people: Who[]; pans: Record<string, number>; only?: string }) {
   const track = useRef<HTMLDivElement>(null)
-  const pans = usePositions(people)
   const [drag, setDrag] = useState<string | null>(null)
   return (
     <div className="st-pos" data-positions>
@@ -202,24 +214,53 @@ export function PositionStrip({ people, only }: { people: Who[]; only?: string }
   )
 }
 
+/** "Bobur is on my left / right": one tap, remembered by name. */
+function SidePick({ who, side, labelHidden }: { who: Who; side: Side; labelHidden?: boolean }) {
+  return (
+    <Segmented
+      className="st-side"
+      label={labelHidden ? t('Where {name} sits', { name: who.name }) : who.name}
+      labelHidden={labelHidden}
+      value={side}
+      options={SIDE_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
+      onChange={(v) => setSide(who.name, v)}
+    />
+  )
+}
+
 /** The "Voice positions" step. */
 export function PositionsBody() {
   const on = useFeature('positions')
   const map = useFeature('positionMap')
+  const sides = useFeature('sides')
   const people = useChannelPeople()
-  const total = people.length + 1
-  const active = on && total >= POSITION_MIN_PEOPLE
-  const saved = Object.keys(map).length
+  const placement = usePlacement(people)
+  const seats = useStore(seatStore, (s) => s.status)
+  const club = people.filter((p) => p.lan)
+  const found = placement.source === 'sound'
+  const changed = Object.keys(map).length + Object.keys(sides).length > 0
+  const state = people.length === 0 ? 'idle' : club.length === 0 ? 'on' : found ? 'found' : seats === 'listening' ? 'listening' : 'club'
+  const status = {
+    idle: t('Join a channel with friends to place them.'),
+    on: t('Active. Drag a friend to move them.'),
+    found: t('Seats found in this club.'),
+    listening: t('Finding the seats in this club by sound. Talk as usual.'),
+    club: t('In this club with you: {names}. Tap the side they sit on.', { names: club.map((w) => w.name).join(', ') }),
+  }[state]
   return (
     <div className="ui-stack">
-      <ToggleRow icon="users" tint="var(--violet)" label={t('Voice positions')} hint={t('Friends sit a little left or right, so you can tell who is talking. While it is active it adds about 15 ms of delay. It is off in 1:1 calls.')} on={on} onChange={(v) => updateFeatures({ positions: v })} />
+      <ToggleRow icon="users" tint="var(--violet)" label={t('Voice positions')} hint={t('Each voice comes from where that friend sits: friends in your club from their side. A placed voice comes about 16 ms later.')} on={on} onChange={(v) => updateFeatures({ positions: v })} />
       {on && (
         <div className="st-body">
-          <p className="st-note" role="status" data-positions-state={active ? 'on' : 'idle'}>
-            {total < POSITION_MIN_PEOPLE ? t('Starts with 3 or more people.') : t('Active. Drag a friend to move them.')}
+          <p className="st-note" role="status" data-positions-state={state === 'idle' ? 'idle' : 'on'} data-seats={state}>
+            {status}
           </p>
-          {people.length > 0 ? <PositionStrip people={people} /> : <p className="st-note">{t('Join a channel with friends to place them.')}</p>}
-          {saved > 0 && <Btn tone="quiet" label={t('Back to the automatic spread')} onClick={() => updateFeatures({ positionMap: {} })} />}
+          {people.length > 0 && <PositionStrip people={people} pans={placement.pos} />}
+          {club.map((w) => (
+            <SidePick key={w.id} who={w} side={placement.sides[w.id] ?? 'right'} />
+          ))}
+          {club.length > 0 && <Btn tone="quiet" label={t('Flip sides')} onClick={() => setSides(flipSides(placement, club, sides))} />}
+          {changed && <Btn tone="quiet" label={t('Back to the automatic spread')} onClick={() => updateFeatures({ positionMap: {}, sides: {} })} />}
         </div>
       )}
     </div>
@@ -231,15 +272,16 @@ export function PersonPosition({ id }: { id: string }) {
   const on = useFeature('positions')
   const map = useFeature('positionMap')
   const people = useChannelPeople()
-  const me = people.find((p) => p.id === id)
-  if (!me) return null
+  const placement = usePlacement(people)
+  const who = people.find((p) => p.id === id)
+  if (!who) return null
   if (!on) return <Row icon="users" tint="var(--violet)" label={t('Voice position')} value={t('Off')} onClick={() => tray.go('settings.positions')} />
-  const total = people.length + 1
   return (
     <div className="st-mt">
-      <Label title="Voice position" info={total < POSITION_MIN_PEOPLE ? 'Used when 3 or more people are in the channel.' : undefined} />
-      <PositionStrip people={people} only={id} />
-      {map[me.name] !== undefined && <Btn tone="quiet" small label={t('Automatic')} onClick={() => setPosition(me.name, null)} />}
+      <Label title="Voice position" info={who.lan ? 'In the same club as you: tap the side this friend sits on.' : undefined} />
+      {who.lan && <SidePick who={who} side={placement.sides[id] ?? 'right'} labelHidden />}
+      <PositionStrip people={people} pans={placement.pos} only={id} />
+      {map[who.name] !== undefined && <Btn tone="quiet" small label={t('Automatic')} onClick={() => setPosition(who.name, null)} />}
     </div>
   )
 }

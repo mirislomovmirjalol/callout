@@ -6,6 +6,7 @@ import { watchStore } from './mic-watch'
 import { deckStore, disconnectPhones, openDeck } from './deck-host'
 import type { ChatMessage } from './protocol'
 import { replayStore, requestReplay } from './replay'
+import { seatDebug, type SeatDebug } from './seats'
 import { noticeStore } from './notices'
 import { getPlacements, leaveRoom, moveToChannel, sessionStore } from './session'
 import { settingsStore, updateSettings, type Settings } from './settings'
@@ -52,6 +53,8 @@ declare global {
       sounds(): SoundEvent[]
       /** Voice positions: pan of each remote voice by peer id, null when it plays untouched. */
       placements(): Record<string, number | null>
+      /** The seat finder: frames measured, whose voices it hears, my row and the rows the club sent. */
+      seats(): SeatDebug
       /** Voice assistant: pretend something happened. */
       announce(kind: AssistantEvent, name?: string): void
       /** Kind of the mic doctor's issue shown right now, or null. */
@@ -117,6 +120,7 @@ window.__callout = {
   watch: () => watchStore.get().issue?.kind ?? null,
   announce: (kind, name) => announce(kind, name),
   placements: getPlacements,
+  seats: seatDebug,
   replay: {
     state: () => replayStore.get(),
     energies: (freqs) => import('./replay-impl').then((m) => m.replayEnergies(freqs)),

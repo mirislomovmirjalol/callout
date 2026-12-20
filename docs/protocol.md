@@ -24,7 +24,7 @@ JSON messages over the WebSocket at `/ws`. Types live in
 | `{t:'welcome', id, space, channel, locked, channels, iceServers, chat}` | The join worked. `chat` holds up to 50 recent messages, oldest first. |
 | `{t:'space', channels}` | Full list of channels and people, sent whenever anything changes. |
 | `{t:'moved', channel}` | Sent only to the person who moved. |
-| `{t:'signal', from, data}` | WebRTC data from another person. |
+| `{t:'signal', from, data}` | WebRTC data from another person. The server passes `data` on unchanged. Besides WebRTC data it can carry the seat finder's row for friends in the same club: `{seat: {<id>: {db, fit, peak, secs, lagMs}}, gen: -1}` (`seats.ts`). |
 | `{t:'chat', id, from, name, text, at}` | A text message, the sender's own included. `id` grows by one per space, `at` is unix ms. |
 | `{t:'sound', from, sound}` | Play this clip now (sent to the sender too). |
 | `{t:'error', code}` | `bad_request`, `bad_password`, `space_full`, `channel_full`, `already_joined` `too_many_channels` or `slow_down`. A phone can also get `deck_expired`, `deck_invalid` or `deck_full`. |

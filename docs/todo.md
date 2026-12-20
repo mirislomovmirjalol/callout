@@ -57,19 +57,20 @@ Not now: beating Discord on voice (keep voice for the crew), cheaters, Russia (C
 - **Uzbek voice clips** for the voice assistant: phrases are listed in `shared/sounds/voice/README.md`. Without them it uses the browser's speech voice or a tone.
 
 ## Needs a person to test
-- **iPhone Safari:** the chat tray above the keyboard, haptics (iOS 18+), dragging voice positions, scanning the sign-in QR, and whether an Uzbek speech voice exists.
+- **iPhone Safari:** the chat tray above the keyboard, haptics (iOS 18+), dragging voice positions, scanning the sign-in QR, and whether an Uzbek speech voice exists. For voice positions also: that a placed voice plays (WebKit passed on a Mac), that AirPods in call mode report one channel (then nothing is placed, by design), and the CPU with several friends.
+- **Voice positions in a real club:** whether friends side by side are seen as one club (a club network that keeps PCs apart makes everyone "not in the club"), whether the near/far ear sound is natural on club headsets, and whether the seat finder finds the row: with 3+ friends in the club, play a few minutes, then run `window.__callout.seats()` in the console (each row shows how loud each friend leaks into that mic, and how sure it is). The browser's echo canceller and loud keyboards were not simulated.
 - **Windows desktop app with CS2:** global hotkeys, the click-through overlay over the game, and the installer. Download it from https://callout.elsewise-web.workers.dev/download (latest GitHub Release). New releases: push a `desktop-vX.Y.Z` tag on `ci-release`.
 - **macOS:** hotkeys (needs Input Monitoring permission), tray, `callout://` links, rejoining the last space.
 - **Installers aren't signed.** Windows SmartScreen and the macOS Gatekeeper first-open warning will appear. Signing costs money, so decide later.
 
 ## Known gaps
-- Voice positions adds about 15 ms (WebAudio playout path), only while it is active (3+ people). Settings warns about it. A cheaper path wasn't found.
+- A placed voice comes about 16 ms later than a direct one (Chrome feeding a received voice into Web Audio; median of 6 headless runs, 8–22 ms). Voice positions are on by default, also with 2 people; a voice in the exact middle (one friend who is not in your club) stays direct. Settings says so. A cheaper path wasn't found.
 - Other people see a signed-in person's glyph from their name, not the one they chose.
 - On a phone, after typing in chat and then opening the squad tray, the stage can shift about 34 px left.
 - Speech voices ignore the chosen output device (browser limit); clips and tones follow it.
 
 ## Delay
-- Today about 85–88 ms mouth to ear with default settings when the receive buffer settles at 20 ms. A call that starts quiet keeps 30–37 ms instead and measures about 96 ms (`e2e/latency.mjs` with `QUIET_MS=3000`).
+- Today about 85–88 ms mouth to ear with default settings when the receive buffer settles at 20 ms. A friend in your club now plays placed (voice positions are on by default): about 16 ms more. A call that starts quiet keeps 30–37 ms instead and measures about 96 ms (`e2e/latency.mjs` with `QUIET_MS=3000`).
 - **Why it sticks:** for its first half second Chrome's receive buffer aims at 80 ms and stretches silent packets to get there. Afterwards it only speeds up above its target + 20 ms, so the extra 10–17 ms stays for the whole call.
 - **Tried, not shipped (2026-12-19):** Opus DTX (`usedtx=1` in `sdp.ts`) stops the stretching: 96 → 85 ms on localhost. Through a 0–25 ms jitter relay (`JITTER=25`) it concealed audio in 2 of 24 quiet-start runs and sped it up in 1, against 0 of 35 for either with `usedtx=0`. With DTX, `stats.ts` must also count frame length per packet, not per second. A receive-side trim isn't possible in Chrome 159: it can't retime received frames, and it drops frames a script builds.
 - **Untested:** the automatic switch back from low-latency output on slow PCs.

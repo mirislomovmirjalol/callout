@@ -74,6 +74,11 @@ export class Mesh {
     this.links.forEach((link) => link.setOutputDevice(deviceId))
   }
 
+  /** One peer's received voice, null before it arrives. */
+  streamOf(id: string): MediaStream | null {
+    return this.links.get(id)?.stream() ?? null
+  }
+
   /** Where each connected voice sits right now (-1..1), null when it plays untouched. */
   placements(): Record<string, number | null> {
     const out: Record<string, number | null> = {}

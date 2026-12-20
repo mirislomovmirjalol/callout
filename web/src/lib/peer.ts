@@ -96,6 +96,11 @@ export class PeerLink {
     this.audio?.setLevel(gain, boost, fadeMs, pan)
   }
 
+  /** The received voice, null before it arrives (the seat finder listens to a copy). */
+  stream(): MediaStream | null {
+    return this.audio?.media ?? null
+  }
+
   placement(): number | null {
     return this.audio?.placement() ?? null
   }

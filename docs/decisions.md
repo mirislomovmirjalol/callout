@@ -76,6 +76,21 @@ whether its reason still holds.
 - **Why:** the browser's direct playback cannot go above 100%. Only boosted people pay the extra delay, not everyone.
 - **Cost:** boosting adds delay, and the app says so. It is better if the quiet person raises their mic volume.
 
+### Voice positions: a simple head model, not the browser's HRTF
+
+- **Why:** a friend's voice should come from where they sit. The near ear gets the voice untouched. The far ear gets it up to 0.6 ms later, darker (up to -10 dB above 1.6 kHz) and a little quieter (up to -4 dB), like behind a real head. It adds nothing to the near ear and costs about 1% of one CPU core for 9 voices. The browser's HRTF panner added about 6 ms to both ears.
+- **Cost:** a placed voice plays through Web Audio, which Chrome feeds about 16 ms later than its direct playback (8–22 ms over 6 headless runs). A voice in the exact middle stays direct.
+
+### The same club is the same network
+
+- **Why:** WebRTC already knows when two PCs reach each other inside one local network (`stats.ts`). No server change and no location data. Without a seat order the row goes by name, the same on every PC, so if Bobur hears me on his left, I hear him on my right.
+- **Cost:** a club network that keeps PCs apart looks like "not in the club". Sound cannot tell left from right, so the row may be mirrored: one tap ("Flip sides", or the side of one friend) turns it round, remembered by name.
+
+### Seats from sound
+
+- **Why:** with 3 or more friends in a club, each mic hears its neighbours a little before their voice arrives over the network, and the nearer the seat, the louder. Each PC measures its row, shares it with the club, and every PC solves the same order. It listens to copies of the audio, so it adds no delay, and it answers only when it is sure.
+- **Cost:** it needs a few minutes of normal talking. In a simulated club (`web/scripts/seat-bench.mjs`) the settings were chosen on runs 1–16 and then checked on runs 25–32, which had not been looked at: no wrong order in 480 checks, and after 4 minutes it knew the row in 6–8 of 8 runs in every case (3 or 5 friends; a calm club, a loud club, a loud club with quiet talkers). It fits how loudly each person talks: without that, a quiet talker next to a loud one gave wrong orders. A real club has not been measured yet; the browser's echo canceller on the mic is the biggest unknown.
+
 ## Code
 
 ### Go for the server
