@@ -75,7 +75,8 @@ try {
   await cleo.goto(`${BASE_URL}/nobody-has-this`, { waitUntil: 'domcontentloaded' });
   check('a name nobody has says so', await cleo.getByText(/no room with that name/i).first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false));
   await cleo.goto(`${BASE_URL}/download`, { waitUntil: 'domcontentloaded' });
-  check('a reserved name is still its page', new URL(cleo.url()).pathname === '/download' && !(await cleo.getByText(/no room with that name/i).count()));
+  // A server whose build has the download folder (the helper .exe) redirects /download to /download/; both are the page.
+  check('a reserved name is still its page', ['/download', '/download/'].includes(new URL(cleo.url()).pathname) && !(await cleo.getByText(/no room with that name/i).count()), new URL(cleo.url()).pathname);
 
   // ---- The API, both ways.
   const api = (method, path, body) =>
