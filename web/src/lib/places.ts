@@ -87,10 +87,10 @@ export function useCurrentPlace(): Current | null {
 }
 
 /**
- * Should the room's mic check start by itself? Signed in, it waits up to 10 s for the account to say which network
- * you are on (a place saved for it means no check). A hook: call it at the top of a component.
+ * Should the room's mic check start by itself? Until the account has answered (and, signed in, said which network you
+ * are on: a place saved for it means no check) it waits, at most 10 s. A hook: call it at the top of a component.
  */
-export function useMicCheckDue(signedIn: boolean): CheckDue {
+export function useMicCheckDue(account: { loaded: boolean; signedIn: boolean }): CheckDue {
   const flags = useCheckFlags()
   const here = useStore(placesStore, (s) => s.here)
   const netKnown = useStore(placesStore, (s) => s.netKnown)
@@ -99,7 +99,8 @@ export function useMicCheckDue(signedIn: boolean): CheckDue {
     const id = window.setTimeout(() => setLate(true), 10_000)
     return () => window.clearTimeout(id)
   }, [])
-  return checkDue({ here, netPending: signedIn && !netKnown && !late, placeHere: flags.placeHere, netChecked: flags.nets, deviceDone: flags.done })
+  const netPending = (!account.loaded || account.signedIn) && !netKnown && !late
+  return checkDue({ here, netPending, placeHere: flags.placeHere, netChecked: flags.nets, deviceDone: flags.done })
 }
 
 /** Uses a saved place or a ready-made one now. */

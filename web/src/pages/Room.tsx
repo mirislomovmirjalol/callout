@@ -11,6 +11,7 @@ import { Btn } from '@/ui/kit'
 import { t } from '@/lib/i18n'
 import { useMicCheckDue } from '@/lib/places'
 import { useAccount } from '@/lib/account'
+import { useSetting } from '@/lib/settings'
 import { tray } from '@/components/tray/tray-store'
 import { useHotkeys } from '@/hooks/use-hotkeys'
 import { spaceTitle } from '@/lib/identity'
@@ -254,8 +255,11 @@ const MicCheckCard = lazy(() => import('@/components/MicDoctor').then((m) => ({ 
  * until it is closed, so its result and Undo outlive the place it saves.
  */
 function MicCheckSlot() {
+  const loaded = useAccount((s) => s.loaded)
   const signedIn = useAccount((s) => s.user !== null)
-  const due = useMicCheckDue(signedIn) === 'due'
+  // Voice off: you came for the deck and the plans, not to talk.
+  const voiceOff = useSetting('voiceOff')
+  const due = useMicCheckDue({ loaded, signedIn }) === 'due' && !voiceOff
   const issue = useStore(watchStore, (s) => s.issue !== null)
   const [shown, setShown] = useState(false)
   const [closed, setClosed] = useState(false)

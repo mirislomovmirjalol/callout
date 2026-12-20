@@ -48,12 +48,17 @@ export function MicCheckCard({ quiet, onClose }: { quiet: boolean; onClose: () =
   const started = useRef(false)
   // When it cannot start by itself, the card with its Start button is there at once (no late jump of the page).
   const [ready, setReady] = useState(() => !canStartAlone())
+  // No longer due (a sound place for this network turned up meanwhile): it must not start and overwrite it.
+  const stillQuiet = useRef(quiet)
+  useEffect(() => {
+    stillQuiet.current = quiet
+  }, [quiet])
 
   useEffect(() => {
     if (!canStartAlone()) return
     const id = window.setTimeout(() => {
       setReady(true)
-      if (started.current || doctorStore.get().phase !== 'idle' || !canStartAlone()) return
+      if (started.current || stillQuiet.current || doctorStore.get().phase !== 'idle' || !canStartAlone()) return
       started.current = true
       void startDoctor({ auto: true })
     }, 2500)
