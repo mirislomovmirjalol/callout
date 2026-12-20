@@ -222,12 +222,12 @@
   }
 
   /* ---------- keys: no motion on keyboard actions (Emil). M and D change at once. ---------- */
-  const instant = () => { root.setAttribute('data-kb', ''); requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute('data-kb'))); };
+  const instant = C.instant;
   const isKey = (e, k) => e.key.toLowerCase() === String(k).toLowerCase();
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if ($('.words')) return R.closeWords();
-      if (T.isOpen()) { e.preventDefault(); T.close(); }
+      if (T.isOpen()) { e.preventDefault(); instant(); T.close(); }
       return;
     }
     if (e.target.closest?.('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey || $('.home')) return;
@@ -238,16 +238,17 @@
     const k = e.key.toLowerCase();
     if (k === 'm') { instant(); App.act('mute'); }
     else if (k === 'd') { instant(); App.act('deafen'); }
-    else if (k === 'c') App.act('chat');
-    else if (k === 's') App.act('sounds');
+    else if (k === 'c') { instant(); App.act('chat'); }
+    else if (k === 's') { instant(); App.act('sounds'); }
     else if (k === 'r') App.replay();
     else if (k === 't' || (e.key === 'Enter' && document.activeElement === document.body)) {
       e.preventDefault();
+      instant();
       if (W.wide()) { if (S.panel !== 'chat') togglePanel('chat'); }
       else if (!T.isOpen() || T.current().step !== 'chat') T.open('chat');
       setTimeout(() => $('.chat .field input')?.focus(), 30);
     }
-    else if (e.key === '?') App.openSettings('app', 'keys');
+    else if (e.key === '?') { instant(); App.openSettings('app', 'keys'); }
   });
   addEventListener('keyup', (e) => {
     if (S.ptt && S.held && isKey(e, App.settings.pttKey)) { instant(); S.held = false; S.youTalk = false; R.refreshDock(); R.layout(); }

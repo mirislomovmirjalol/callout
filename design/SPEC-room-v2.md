@@ -8,7 +8,7 @@ The old rule still wins every argument: your voice reaches your team fast and no
 exception asked for here is Voice positions (about 15 ms). The owner decides that one (see Open questions).
 
 - **Prototype:** open `design/prototype-room/index.html` straight from the disk. It needs no server and no build. Pick a screen, the number of people, a state and a size.
-  `app.html#screen=settings&n=5&size=393x852` opens one screen on its own.
+  `app.html#s=settings&n=5&inset=iphone` opens one screen on its own, at the size of the browser window (`inset=iphone` adds the iPhone's notch and home bar). The address keys are listed at the top of `js/app.js`.
 - **Screenshots:** `design/prototype-room/shots/<size>-<screen>.png`. The app as it is today: `shots/before/before-<size>-<screen>.png`.
   To take them again run `node design/prototype-room/shots.mjs` (it uses Playwright from `e2e/`, so run `cd e2e && pnpm install` once first).
   The script also checks that nothing overlaps or is cut off.
@@ -216,9 +216,13 @@ The level is the screen you reach it on. 1 is the settings list, 2 is a page ope
 | Account: name and look, friends, devices, password, sign out | Account | 2 (forms 3) | Account | 2 (forms 3) |
 | Appear offline | Account, Friends | 3 | Account | 2 |
 | Sign out everywhere | Account, Devices | 3 | Account | 2 |
-| Per person: volume, Mute for me, Mute their sounds, Priority, Away | Person tray | – | Person tray (no change), plus Quick words and their seat | – |
+| Per person: volume, Mute for me, Mute their sounds, Priority, Connection details, Remove from squad (host) | Person tray | – | Person tray (no change), plus Quick words and their seat | – |
+| Your own tray: Away, Microphone | Your person tray | – | Your person tray: Away. The mic lives in My voice | – |
+| Sound place: Update, rename, delete | Sound: hold a saved place, or its dots | 2 | My voice, Sound place: the same hold or dots. "Update" shows on the place after a change | 2 |
+| Channels: move, create | "3 here" on the room card | – | No change: "5 here" on the room card | – |
+| Squad: lock, invite link, make host, remove, leave, delete | The squad's own tray, from Home | – | No change (not drawn) | – |
 
-The prototype draws only the main rows of Recording, and of the helper's port. The rest go where the table says.
+The prototype does not draw every row: Recording shows only its main switches, and the helper port, place Update, rename and delete, and the squad tray are not drawn. They go where the table says.
 
 ## Trays and the settings window
 
@@ -241,7 +245,7 @@ What holds for all of them:
 The rules:
 - Short, spring-like and interruptible. Only transform and opacity move, except a sheet's height.
 - Nothing grows from zero: the smallest start is 0.6.
-- Keyboard actions (M, D, the push-to-talk key, C, S, Esc) have **no** animation.
+- Keyboard actions (M, D, the push-to-talk key, C, S, T, ?, Esc) have **no** animation: trays open and close at once and people do not glide.
 - Buttons shrink to 0.94–0.98 while pressed (120 ms).
 - With reduced motion, everything below becomes a 200 ms crossfade, and the drags still follow the finger.
 

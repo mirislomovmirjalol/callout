@@ -788,7 +788,6 @@
       const t = e.target.closest('[data-snd]');
       if (t) {
         if (t.dataset.snd === 'replay') return App.replay();
-        ripple(t, e);
         if (W.wide()) R.react('you', D.sounds.find((s) => s.id === t.dataset.snd).label, 'you');
         return;
       }
@@ -801,15 +800,6 @@
       }
     });
   };
-  function ripple(t, e) {
-    if (C.RM() || C.still()) return;
-    const r = t.getBoundingClientRect();
-    const d = Math.hypot(r.width, r.height) * 2;
-    const x = (e.clientX || r.left + r.width / 2) - r.left, y = (e.clientY || r.top + r.height / 2) - r.top;
-    const n = el(`<span class="ripple" style="left:${x}px;top:${y}px;width:${d}px;height:${d}px;color:${t.style.getPropertyValue('--c')}"></span>`);
-    t.append(n);
-    n.animate([{ transform: 'scale(.05)', opacity: 0.32 }, { transform: 'scale(1)', opacity: 0 }], { duration: 650, easing: 'cubic-bezier(.23,1,.32,1)' }).onfinish = () => n.remove();
-  }
   Steps.sounds = {
     title: 'Sounds',
     render(pane) {

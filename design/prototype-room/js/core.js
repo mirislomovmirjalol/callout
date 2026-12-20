@@ -16,6 +16,9 @@
   /** Reduced motion: the OS setting, or ?rm=1 to try it. Springs jump, movement becomes crossfades. */
   C.RM = () => document.documentElement.hasAttribute('data-rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
   C.still = () => document.documentElement.hasAttribute('data-still');
+  /** A keyboard action is happening: it gets no motion at all (Emil: things done 100 times a day never animate). */
+  C.kb = () => document.documentElement.hasAttribute('data-kb');
+  C.instant = () => { const r = document.documentElement; r.setAttribute('data-kb', ''); requestAnimationFrame(() => requestAnimationFrame(() => r.removeAttribute('data-kb'))); };
 
   /* ---------- a small seeded random, so "still" frames are the same every time ---------- */
   let seed = 7;

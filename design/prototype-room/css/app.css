@@ -380,7 +380,6 @@ button.row:active { transform: scale(.985); background: var(--tile-2); }
 :root[data-input=touch] .tile .k { display: none; }
 .tile.replay { grid-column: 1 / -1; height: 64px; }
 .tile.replay small { display: block; font-size: var(--t-sm); line-height: 18px; color: var(--fg-2); font-weight: 400; }
-.ripple { position: absolute; border-radius: 50%; background: currentColor; pointer-events: none; translate: -50% -50%; }
 .voices { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--pane-x, 16px); scrollbar-width: none; margin: 0 calc(-1 * var(--pane-x, 16px)); padding: 2px var(--pane-x, 16px) 4px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent); }
 .voices::-webkit-scrollbar { display: none; }
 .voice { flex: none; scroll-snap-align: start; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: var(--t-xs); line-height: 16px; color: var(--fg-2); font-weight: 500; }
@@ -476,7 +475,7 @@ button.row:active { transform: scale(.985); background: var(--tile-2); }
 .joining .hdr, .joining .person, .joining .dock, .joining .panel, .joining .check { will-change: transform, opacity; }
 
 /* Keyboard actions change instantly (M, D). */
-:root[data-kb] .db, :root[data-kb] .pc .rng, :root[data-kb] .db .rng { transition: none !important; }
+:root[data-kb] .db, :root[data-kb] .pc .rng, :root[data-kb] .db .rng, :root[data-kb] .scrim { transition: none !important; }
 
 /* Reduced motion: crossfades only. */
 :root[data-rm] *, :root[data-rm] *::before, :root[data-rm] *::after { transition-property: opacity, background-color, color !important; }

@@ -22,6 +22,7 @@
         e.stopPropagation();
         const q = e.target.closest?.('.search input');
         if (q && q.value) { e.preventDefault(); q.value = ''; q.dispatchEvent(new Event('input')); return; } // first Esc clears the search
+        C.instant(); // a key: the tray steps back or closes with no motion
         stack.length > 1 && mode !== 'window' ? T.back() : T.close();
       }
       if (e.key === 'Tab') trapFocus(e);
@@ -68,7 +69,7 @@
     scrim.classList.toggle('show', mode !== 'pop');
     if (mode === 'pop') place(opts.anchor);
     // Arrive.
-    if (C.still()) { ySpring.set(0); return focusIn(); }
+    if (C.still() || C.kb()) { ySpring.set(0); return focusIn(); }
     if (C.RM()) { tray.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); return focusIn(); }
     if (mode === 'sheet' || mode === 'side') {
       const off = (mode === 'side' ? tray.offsetWidth + 16 : tray.offsetHeight + 16);
@@ -107,7 +108,7 @@
     closing = true;
     scrim.classList.remove('show');
     const done = () => { hardClose(); Steps[leaving?.step]?.leave?.(); opener && opener.focus?.({ preventScroll: true }); };
-    if (C.still() || C.RM()) return done();
+    if (C.still() || C.RM() || C.kb()) return done();
     if (mode === 'sheet' || mode === 'side') {
       const from = ySpring.x;
       const to = mode === 'side' ? tray.offsetWidth + 24 : tray.offsetHeight + 24;
@@ -147,7 +148,7 @@
     s.render(pane, params);
     pane.addEventListener('scroll', () => pane.toggleAttribute('data-scrolled', pane.scrollTop > 2), { passive: true });
     const target = targetHeight(pane, s);
-    if (!old || !morph || C.still() || C.RM()) {
+    if (!old || !morph || C.still() || C.RM() || C.kb()) {
       old && old.remove();
       if (mode === 'side' || mode === 'window') stage.style.height = '';
       else hSpring.set(target);
@@ -167,7 +168,7 @@
     const old = titleEl.firstElementChild;
     if (old && old.textContent === t) return;
     titleEl.innerHTML = `<span>${esc(t || '')}</span>`;
-    if (morph && old && !C.still()) titleEl.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+    if (morph && old && !C.still() && !C.kb()) titleEl.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
   }
   function maxStage() {
     const head = $('.tray-head', tray).offsetHeight;

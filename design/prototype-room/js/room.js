@@ -196,7 +196,7 @@
     // FLIP: glide from where they were, unless the window itself is changing size.
     const calm = Date.now() - resizing > 400;
     const now = new Map($$('.person:not([data-leaving])', box).map((p) => [p.dataset.p, p.getBoundingClientRect()]));
-    if (!first && calm && !C.RM() && !C.still()) {
+    if (!first && calm && !C.RM() && !C.still() && !C.kb()) {
       now.forEach((r, id) => {
         const a = lastRects.get(id);
         const node = $(`.person[data-p="${id}"]`, box);
