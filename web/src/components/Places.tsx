@@ -1,9 +1,9 @@
 import '@/ui/screens/settings.css'
 import { useRef, useState, type FormEvent } from 'react'
-import { Icon } from '@/components/Icon'
+import { Icon, type IconName } from '@/components/Icon'
 import { tray, trayState } from '@/components/tray/tray-store'
 import { Label } from '@/components/settings-parts'
-import { Btn, TextField } from '@/components/tray/ui'
+import { Btn, Sq, TextField } from '@/components/tray/ui'
 import { t } from '@/lib/i18n'
 import { useAccount } from '@/lib/account'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
@@ -22,6 +22,7 @@ import {
   useCurrentPlace,
   usePlaces,
 } from '@/lib/places'
+import type { SoundSettings } from '@/lib/places-core'
 import { useStore } from '@/lib/store'
 
 const HOLD_MS = 480
@@ -36,12 +37,25 @@ function Dots() {
   )
 }
 
-/** A chip for a saved place or a ready-made one. Tap to use it, hold (or the dots) to rename or delete a saved one. */
-function Tile({ id, name, saved, selected, dirty }: { id: string; name: string; saved: boolean; selected: boolean; dirty: boolean }) {
+const FILTER_NAME: Record<string, string> = { off: 'No filter', browser: 'Browser filter', rnnoise: 'AI filter', gtcrn: 'Max filter' }
+const PRESET_LOOK: Record<string, { icon: IconName; tint: string }> = {
+  'preset:quiet': { icon: 'moonl', tint: 'var(--indigo)' },
+  'preset:loud': { icon: 'users', tint: 'var(--orange)' },
+  'preset:delay': { icon: 'wave', tint: 'var(--green)' },
+}
+
+/** The line under a place's name: its filter, and what else it switches on ("Max filter, Only my voice"). */
+function hint(s: Partial<SoundSettings>): string {
+  return [s.suppression && t(FILTER_NAME[s.suppression]), s.onlyMe && t('Only my voice'), s.instantGate && t('Instant gate')].filter(Boolean).join(', ')
+}
+
+/** A tile for a saved place or a ready-made one. Tap to use it, hold (or the dots) to rename or delete a saved one. */
+function Tile({ id, name, about, saved, selected, dirty }: { id: string; name: string; about: string; saved: boolean; selected: boolean; dirty: boolean }) {
   const timer = useRef(0)
   const held = useRef(false)
   const menu = () => tray.go('settings.place', { id })
   const cancel = () => window.clearTimeout(timer.current)
+  const look = PRESET_LOOK[id] ?? { icon: 'star' as IconName, tint: 'var(--blue)' }
   return (
     <div className="st-place" data-on={selected} data-place={id}>
       <button
@@ -67,7 +81,11 @@ function Tile({ id, name, saved, selected, dirty }: { id: string; name: string; 
         onPointerCancel={cancel}
         onContextMenu={(e) => saved && e.preventDefault()}
       >
-        <b>{name}</b>
+        <Sq icon={look.icon} color={look.tint} />
+        <span className="tx">
+          <b>{name}</b>
+          <small>{about}</small>
+        </span>
       </button>
       {saved && selected && dirty && (
         <button
@@ -90,29 +108,27 @@ function Tile({ id, name, saved, selected, dirty }: { id: string; name: string; 
   )
 }
 
-/** The places as one row of chips: yours first, then the ready-made ones, then "+" to save this place. */
+/** The places as tiles: yours first, then the ready-made ones, then "Save this place". */
 export function Places() {
   const places = usePlaces()
   const cur = useCurrentPlace()
   return (
-    <section className="ui-section">
-      <Label title="Sound places" info="One tap sets the noise filter, the gate and the mic for a room. Hold a saved place to rename or delete it." />
-      <div className="st-places ui-noscrollbar" role="group" aria-label={t('Sound places')} data-nodrag>
-        {places.map((p) => (
-          <Tile key={p.id} id={p.id} name={p.name} saved selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
-        ))}
-        {PRESETS.map((p) => (
-          <Tile key={p.id} id={p.id} name={t(p.name)} saved={false} selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
-        ))}
-        {places.length < MAX_PLACES && (
-          <div className="st-place" data-add>
-            <button type="button" className="st-place-main" aria-label={t('Save this place')} onClick={() => tray.go('settings.place', {})}>
-              <Icon name="plus" size={20} />
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
+    <div className="st-places" role="group" aria-label={t('Sound place')} data-nodrag>
+      {places.map((p) => (
+        <Tile key={p.id} id={p.id} name={p.name} about={hint(p)} saved selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
+      ))}
+      {PRESETS.map((p) => (
+        <Tile key={p.id} id={p.id} name={t(p.name)} about={hint(p.set)} saved={false} selected={cur?.id === p.id} dirty={cur?.id === p.id && cur.dirty} />
+      ))}
+      {places.length < MAX_PLACES && (
+        <div className="st-place" data-add>
+          <button type="button" className="st-place-main" onClick={() => tray.go('settings.place', {})}>
+            <Icon name="plus" size={20} />
+            <span>{t('Save this place')}</span>
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
