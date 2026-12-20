@@ -8,6 +8,7 @@
     "test:basic": "node e2e.mjs",
     "test:channels": "node channels.mjs",
     "test:chat": "node chat.mjs",
+    "test:wordlink": "node wordlink.mjs",
     "test:lan": "node lan.mjs",
     "screens": "node screens.mjs",
     "install-browser": "playwright install chromium"

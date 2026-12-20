@@ -383,6 +383,7 @@ button.hm-fr:active { transform: scale(.96); }
 .hm-code:active { transform: scale(.985); background: var(--tile-2); }
 :root[data-input=mouse] .hm-code:hover { background: var(--tile-2); }
 .hm-code-n { font-size: 44px; line-height: 48px; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.hm-code-n[data-word] { font-size: 30px; line-height: 36px; letter-spacing: 0; max-width: 100%; overflow-wrap: anywhere; text-align: center; text-transform: lowercase; }
 .hm-code-h { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
 @media (prefers-reduced-motion: no-preference) { .hm-code { animation: ui-rise 360ms var(--ease-out) both; } }
 .hm-share { display: flex; align-items: center; gap: var(--s-2); }
@@ -427,15 +428,14 @@ button.hm-fr:active { transform: scale(.96); }
 :root[data-layout=wide] .hm-dash .hm-newb,
 :root[data-layout=side] .hm-dash .hm-newb { position: static; margin-top: 0; padding: 0; background: none; }
 
-/* Join with a code: the digits are the point, so they are big. */
+/* Join a room: a name, a link or an old code, set big. */
 .hm-join { display: flex; flex-direction: column; gap: var(--s-2); }
 .hm-joinf { position: relative; }
 .hm-joinf input {
   font-size: var(--t-h2);
   line-height: var(--lh-h2);
   font-weight: 600;
-  letter-spacing: .08em;
-  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
-.hm-joinf input::placeholder { color: var(--fg-3); font-weight: 500; letter-spacing: .08em; }
+.hm-joinf input::placeholder { color: var(--fg-3); font-weight: 500; }
 .hm-joinw { position: absolute; top: 50%; right: 16px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--accent); animation: ui-pulse 1s var(--ease-in-out) infinite; }

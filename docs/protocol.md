@@ -48,7 +48,7 @@ JSON messages over the WebSocket at `/ws`. Types live in
 
 ## Accounts, saved data and who is in a room (HTTP, Cloudflare Worker only)
 
-All under `/api`, JSON in and out, errors `{"error": code}`. Every route that changes something checks `Origin` (403 `bad_origin`). The Go server has none of these:
+All under `/api`, JSON in and out, errors `{"error": code}`. Every route that changes something checks `Origin` (403 `bad_origin`). The Go server has none of these except the room names (next section):
 `GET /api/config` is a 404 there, which is how the web app knows to hide accounts. The session is the cookie `callout_sid` (HttpOnly, SameSite=Lax, Secure over https).
 
 | Route | Body, answer |
@@ -67,6 +67,28 @@ All under `/api`, JSON in and out, errors `{"error": code}`. Every route that ch
 - `data`: `rooms` and `places` are arrays whose items have `id` (rooms: `space`), `at` and, when deleted, `gone: true`; the client merges them item by item. The server stores one JSON document per key and only compares `base` with the stored `at` in one statement (`at` is the server clock in ms and always moves forward).
 - `here` is the first 16 hex characters of SHA-256 over the user id and the network (the whole IPv4 address, or the /48 of an IPv6 address). It is computed per request, never logged and never stored.
 - `peek` asks each room's Durable Object, which answers from its open sockets. It writes nothing and does not read storage for an empty room.
+
+## Room names (word links)
+
+A room can be said aloud and typed by a word instead of a code: `billz`, `squad-of-tash`. Its short link is `https://<host>/billz`;
+the page looks the name up and replaces itself with `/r/<id>`. Old `/r/<id>` links, saved rooms, squad (`/q`, `/s`, `/f`) and friend
+links keep working, and so do the old six-digit codes (`POST /api/code`, `GET /api/code/:code`, Worker only; the app no longer shows them
+but the join field still reads them). **Both servers** answer these routes with the same bodies (the Worker in `cloud/src/api/names.rs`
+on D1, the Go server in `server/roomnames.go` in memory):
+
+| Route | Body, answer |
+|---|---|
+| `POST /api/name` | `{room, want: [name, …]}` gives `{name}`. A room that has a name keeps it and it is extended 24 hours. A room with none gets the first free name of `want` (at most 8 are tried). `409 taken` when all are taken, `400 bad_name` when none is a valid name, `400 bad_request` for a bad room (squad `sq-…` and solo rooms get no name) |
+| `PUT /api/name` | `{room, name}` gives `{name}`: the room takes this name and gives up its old one. `409 taken`, `400 bad_name` |
+| `GET /api/name/:name` | `{room}`, or `404 not_found` for a name nobody has (or one that expired) |
+
+- **A name** is lower case letters and single hyphens, 3 to 30 characters, **no digits**, not reserved. Digits stay for room ids (`billz-7kxm`) and the old codes, so what a person types is never two things at once. The app turns what people type ("Squad of Tash", "Билз") into a name with `slugify` (Cyrillic becomes Uzbek Latin).
+- **Which name a room gets.** The app asks with `want`: the room's own name ("squad-of-tash-7kxm" is `squad-of-tash`); then that name with a CS2 word (`squad-of-tash-smoke`); then two easy words (`flash-wolf`, `mirage-fox`, `awp-eagle`) from short lists of map names, CS2 words and animals. The servers know none of these lists; they only check the shape and claim the first free one.
+- **Who owns a name.** The room, while it is in use, and for 24 hours after. The app asks again when somebody arrives and every 3 hours while somebody is in the room; every ask extends the name to 24 hours from then. A name that was not asked for in 24 hours is free for anybody. A name changes hands only that way: nobody can take a name that a room still owns.
+- **What a name does not protect.** A plain room has no host or account, and its id is the only key. Anybody who knows a room's id can change its name (`PUT`); that is a nuisance, not a way in, because a room with a password still asks for it. And anybody who guesses a name reaches the room's page, as with a code: a room that must stay closed needs its password (set it when joining, send it separately; the invite card says so). Lookups are limited per visitor (burst of 20, then one every 2 s, the same bucket as code lookups, so mixing digits and words gains nothing); a club shares one address, so the burst is generous.
+- **Reserved names.** `/<name>` is a path on the site, so a name can never be a page or a file: `download`, `moments`, `deck`, `deck-tab`, `d`, `r`, `q`, `s`, `f`, `j`, `api`, `assets`, `worklets`, `fonts`, `icons`, `radar`, `splash`, `sw`, `manifest`, `favicon`, `og`, `healthz`, `index`, `live`, `settings`, `plans`, `clips`, `ws`, and a few words kept for later (`admin`, `app`, `help`, `home`, `join`, `login`, `new`, `privacy`, `room`, `terms`). The list is in three files that a test (`web/tests/names.test.ts`) keeps equal: `web/src/lib/names-core.ts`, `cloud/src/api/names.rs`, `server/roomnames.go`. The same test fails when a new file appears in `web/public` or a new top-level page without a reserved name. The short link needs no server routing: both servers already send any unknown path to the web app, which does the lookup.
+- **Why `/<name>` and not `/j/<name>`.** It is shorter to say and to type, names have no digits or dots so they cannot be files, and the web app already owns every other path. If a path is ever added, it goes on the reserved list first.
+- The QR code and the share button use `/r/<id>` (it never changes); the name is for saying and typing. D1: `room_names (name PK, room UNIQUE, expires_at)`, migration `0007_room_names.sql`; expired rows are removed on every write.
 
 ## Phone deck
 

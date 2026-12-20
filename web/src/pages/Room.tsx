@@ -7,6 +7,7 @@ import { PersonCircle } from '@/components/PersonCircle'
 import { RoomHeader } from '@/components/RoomCard'
 import { VoiceLine } from '@/components/VoiceLine'
 import { InviteLink } from '@/components/InviteLink'
+import { keepRoomName } from '@/lib/names'
 import { Btn, IconButton } from '@/ui/kit'
 import { t } from '@/lib/i18n'
 import { tap } from '@/lib/haptics'
@@ -282,6 +283,9 @@ export function Room() {
   const channel = useStore(sessionStore, (s) => s.channel)
   const online = useStore(sessionStore, (s) => s.socket === 'open')
   const view = useRef<HTMLElement>(null)
+
+  // The room's word name stays the room's while somebody is in it.
+  useEffect(() => keepRoomName(space), [space])
 
   useEffect(() => {
     document.title = `${spaceTitle(space)}, Callout`

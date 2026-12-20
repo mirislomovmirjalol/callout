@@ -7,6 +7,7 @@ mod data;
 mod devices;
 mod friends;
 pub mod gsi;
+mod names;
 mod oidc;
 mod password;
 mod peek;
@@ -171,6 +172,9 @@ async fn route(ctx: &mut Ctx, path: &str, method: Method) -> R {
         (Method::Get, ["peek"]) => peek::peek(ctx).await,
         (Method::Post, ["code"]) => codes::make(ctx).await,
         (Method::Get, ["code", code]) => codes::lookup(ctx, code).await,
+        (Method::Post, ["name"]) => names::make(ctx).await,
+        (Method::Put, ["name"]) => names::change(ctx).await,
+        (Method::Get, ["name", name]) => names::lookup(ctx, name).await,
         (Method::Patch, ["me"]) => session::update_me(ctx).await,
         (Method::Post, ["logout"]) => session::logout(ctx).await,
         (Method::Get, ["devices"]) => devices::list(ctx).await,

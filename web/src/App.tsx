@@ -20,6 +20,7 @@ const PlanSheet = lazy(() => import('@/components/tactics/PlanSheet').then((m) =
 const PlanBuilderHost = lazy(() => import('@/components/tactics/PlanBuilderHost').then((m) => ({ default: m.PlanBuilderHost })))
 const Download = lazy(() => import('@/pages/Download'))
 const LinkPage = lazy(() => import('@/pages/LinkPage'))
+const NamePage = lazy(() => import('@/pages/NamePage'))
 const Moments = lazy(loadMoments)
 
 export default function App() {
@@ -55,6 +56,7 @@ export default function App() {
 
   let page
   if (route.page === 'download') page = <Download />
+  else if (route.page === 'name') page = <NamePage key={route.name} name={route.name} />
   else if (route.page === 'link') page = <LinkPage key={route.kind + route.code} kind={route.kind} code={route.code} />
   else if (route.page === 'moments') page = <Moments tab={route.tab} />
   else if (route.page === 'home' || stayHome) page = <Home />

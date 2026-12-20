@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+import { isValidName } from './names-core.ts'
 
 export const SPACE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
 
@@ -10,6 +11,8 @@ export type Route =
   | { page: 'room'; space: string }
   /** The game side: `/moments` (record, the live match, clips) and `/moments/plans`. Old `/live` and `/settings` links open the first. */
   | { page: 'moments'; tab: MomentsTab }
+  /** `/billz`: a room's word name; the page looks it up and opens `/r/<id>`. */
+  | { page: 'name'; name: string }
   /** `/q/<code>` the phone approves a PC, `/s/<code>` a squad invite, `/f/<code>` a friend invite. */
   | { page: 'link'; kind: 'q' | 's' | 'f'; code: string }
 
@@ -88,6 +91,9 @@ function parse(pathname: string): Route {
     const space = finalizeSpace(safeDecode(match[1]))
     if (SPACE_RE.test(space)) return { page: 'room', space }
   }
+  // A short link: one word, or words joined by hyphens, and not a name a page or file already has (names-core.ts RESERVED).
+  const word = /^\/([A-Za-z]+(?:-[A-Za-z]+)*)\/?$/.exec(pathname)
+  if (word && isValidName(word[1].toLowerCase())) return { page: 'name', name: word[1].toLowerCase() }
   return { page: 'home' }
 }
 

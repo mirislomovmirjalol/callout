@@ -36,6 +36,7 @@ func main() {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	web := distFileSystem(*distDir)
 	mux.Handle("/download/callout-ptt.exe", downloadHandler(web)) // /download itself is a page of the web app
+	newNameBook().register(mux)                                   // /api/name: word names for rooms (the numeric room code API is the Worker's only)
 	mux.Handle("/", spaHandler(web))
 
 	srv := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}

@@ -8,7 +8,7 @@ import { Setup } from '@/components/Setup'
 import { tray } from '@/components/tray/tray-store'
 import { Btn, IconButton, Info, Note, Row, Sq, ToggleRow } from '@/ui/kit'
 import { openPlanBuilder } from '@/components/tactics/open-builder'
-import { readJoinInput, useCodeJoin } from '@/components/InviteLink'
+import { readJoinInput, useNameJoin } from '@/components/InviteLink'
 import { momentsPath, navigate } from '@/lib/router'
 import { personIndex, useAccount, type Friend, type SquadSummary } from '@/lib/account'
 import { enterSpace } from '@/lib/enter'
@@ -232,7 +232,7 @@ export function Home() {
               </div>
               {hintLine}
               <Btn label={t('Start a room')} tone={canRecord() ? 'quiet' : undefined} onClick={newRoom} />
-              <Btn label={t('Join with a code')} tone="quiet" onClick={joinLink} />
+              <Btn label={t('Join a room')} tone="quiet" onClick={joinLink} />
             </section>
           </div>
         </div>
@@ -293,7 +293,7 @@ export function Home() {
               </div>
             </section>
 
-            <section className="hm-blk hm-r" style={{ ...at(2), '--o': 20 } as CSSProperties} aria-label={t('Join with a code')}>
+            <section className="hm-blk hm-r" style={{ ...at(2), '--o': 20 } as CSSProperties} aria-label={t('Join a room')}>
               <JoinCode onRoom={goRoom} />
             </section>
 
@@ -347,11 +347,11 @@ export function Home() {
   )
 }
 
-/** Type or paste a room code (six digits join by themselves) or a room link: straight to that room's page, where one tap joins. */
+/** Type a room name ("billz", "squad of tash"), paste a room link, or type an old six-digit code: straight to that room's page, where one tap joins. */
 function JoinCode({ onRoom }: { onRoom: (space: string) => void }) {
   const [text, setText] = useState('')
   const [bad, setBad] = useState(false)
-  const { state, check } = useCodeJoin(onRoom)
+  const { state, check, resolve } = useNameJoin(onRoom)
   const change = (v: string) => {
     setText(v)
     setBad(false)
@@ -364,24 +364,23 @@ function JoinCode({ onRoom }: { onRoom: (space: string) => void }) {
     e.preventDefault()
     const r = readJoinInput(text)
     if (r?.kind === 'room') onRoom(r.space)
-    else if (r?.kind === 'code') check(text)
-    else setBad(true)
+    else if (!resolve(text)) setBad(true)
   }
-  const msg = state === 'none' ? t('No room with that code. It lasts 24 hours.') : state === 'error' ? t('Could not reach the server. Try again.') : bad ? t('Type the 6 digits or paste a room link.') : ''
+  const msg = state === 'none' ? t('No room with that name. A name works for 24 hours after the room is used.') : state === 'error' ? t('Could not reach the server. Try again.') : bad ? t('Type the room name or paste a link.') : ''
   return (
     <form className="hm-join" onSubmit={submit}>
-      <h2 className="ui-label hm-eyebrow">{t('Join with a code')}</h2>
+      <h2 className="ui-label hm-eyebrow">{t('Join a room')}</h2>
       <div className="ui-field hm-joinf" data-invalid={!!msg || undefined}>
         <input
           type="text"
-          inputMode="numeric"
+          inputMode="text"
           enterKeyHint="go"
           autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="000 000"
-          aria-label={t('Room code or link')}
+          placeholder={t('Room name or link')}
+          aria-label={t('Room name or link')}
           aria-invalid={!!msg || undefined}
           value={text}
           onChange={(e) => change(e.target.value)}

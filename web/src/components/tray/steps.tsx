@@ -7,7 +7,7 @@ import { HeaderPreview } from '@/components/RoomPreview'
 import { ACCOUNT_STEPS } from '@/components/tray/account-defs'
 import { SETTINGS_STEPS, warmSettings } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
-import { InviteLink, RoomCode, readJoinInput, roomLink, useCodeJoin } from '@/components/InviteLink'
+import { InviteLink, RoomName, readJoinInput, roomLink, useNameJoin } from '@/components/InviteLink'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, type StepName } from '@/components/tray/tray-store'
 import { Btn, PillSlider, Row, Sq, TextField, ToggleRow } from '@/components/tray/ui'
@@ -183,7 +183,7 @@ function InviteBody({ space, locked }: { space: string; locked?: boolean }) {
   const color = look.color === 'graphite' ? 'violet' : look.color === 'gold' ? 'graphite' : look.color
   return (
     <div className="tr-body">
-      <RoomCode space={space} />
+      <RoomName space={space} />
       <QrDots text={link} color={colorVar(color)} label={t('QR code for {link}', { link })} intro />
       <div className="tr-link">
         <Icon name="link" size={18} />
@@ -280,7 +280,7 @@ function NewRoomBody() {
   )
 }
 
-/** A room code (six digits, joins by itself) or a room link. */
+/** A room name ("billz", "squad of tash"), a room link, or an old six-digit code. */
 function JoinBody() {
   const nick = useSetting('nickname')
   const [text, setText] = useState('')
@@ -292,7 +292,7 @@ function JoinBody() {
     tray.close({ noFocus: true })
     navigate(`/r/${room}`)
   }
-  const { state, check } = useCodeJoin(lobby)
+  const { state, check, resolve } = useNameJoin(lobby)
   const hasNick = nick.trim() !== ''
   const change = (v: string) => {
     setText(v)
@@ -300,15 +300,19 @@ function JoinBody() {
   }
   const go = (e?: FormEvent) => {
     e?.preventDefault()
-    if (!space) return
+    if (!space) {
+      // A name or an old code: look it up, then the room's page opens.
+      if (typed) resolve(text)
+      return
+    }
     if (!hasNick && !name.trim()) return setNeed(true)
     if (enterSpace(space, hasNick ? undefined : name)) tray.close({ noFocus: true })
   }
   return (
     <form className="tr-form" onSubmit={go}>
       <TextField
-        label={t('Room code or link')}
-        placeholder={t('Room code or link')}
+        label={t('Room name or link')}
+        placeholder={t('Room name or link')}
         autoComplete="off"
         autoCapitalize="none"
         autoFocus
@@ -317,10 +321,10 @@ function JoinBody() {
         invalid={state === 'none'}
         onChange={(e) => change(e.target.value)}
       />
-      {state === 'none' && <p className="ui-note" data-tone="bad" role="status">{t('No room with that code. It lasts 24 hours.')}</p>}
+      {state === 'none' && <p className="ui-note" data-tone="bad" role="status">{t('No room with that name. A name works for 24 hours after the room is used.')}</p>}
       {state === 'error' && <p className="ui-note" data-tone="bad" role="status">{t('Could not reach the server. Try again.')}</p>}
       {!hasNick && space && <NameField value={name} invalid={need && !name.trim()} onChange={(v) => { setName(v); setNeed(false) }} />}
-      <Btn label={state === 'looking' ? t('Looking') : t('Join')} type="submit" disabled={!space} />
+      <Btn label={state === 'looking' ? t('Looking') : t('Join')} type="submit" disabled={!typed || state === 'looking'} />
     </form>
   )
 }
