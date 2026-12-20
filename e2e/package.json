@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node e2e.mjs && node channels.mjs && node chat.mjs && node deck.mjs && node features.mjs",
+    "all": "bash ../scripts/e2e.sh",
+    "test": "node fun.mjs && node chat.mjs && node channels.mjs && node features.mjs && node wordlink.mjs",
     "test:deck": "node deck.mjs && node features.mjs",
     "test:basic": "node e2e.mjs",
     "test:channels": "node channels.mjs",

@@ -14,9 +14,10 @@ dev: ## Hot-reloading web app plus a local server, no tunnel
 
 check: lint test ## Lint, type-check and unit tests
 
-test: ## Go unit tests
+test: ## Go and web unit tests
 	cd server && go test -race ./...
 	cd ptt-helper && go test ./...
+	cd web && pnpm test
 
 lint: ## go vet, oxlint and TypeScript
 	cd server && go vet ./...

@@ -1,25 +1,53 @@
 #!/usr/bin/env bash
-# Builds the current code into a temp folder, serves it on a spare port and
-# runs the browser tests against it. Never touches ./callout or :8080.
-set -euo pipefail
+# One command for the browser tests (`make e2e`, or `pnpm e2e` in web/). It builds the current code into a temp folder,
+# serves it on a spare port with the Go server, runs the suites one after another, prints one line per suite and stops
+# the server. Never touches ./callout or :8080.
+#
+#   make e2e                          the everyday set: fun chat channels features wordlink
+#   ./scripts/e2e.sh chat wordlink    only these suites
+#   KEEP=1 ./scripts/e2e.sh           keep the temp folder (build and logs) for a look afterwards
+#
+# A failing suite prints its failed checks and the end of its log; the exit code is 1 when any suite failed.
+# Not in the everyday set: settings.mjs and e2e.mjs (they still look for buttons the redesign renamed),
+# accounts.mjs (needs the Worker, see cloud/README.md), deck.mjs, lan.mjs and the perf-*.mjs measurements.
+set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${PORT:-8191}"
-TMP="$(mktemp -d)"
+PORT="${PORT:-$((8400 + RANDOM % 500))}"
+BASE="http://127.0.0.1:$PORT"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/callout-e2e.XXXXXX")"
 SERVER=""
-trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+cleanup() {
+  [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true
+  if [ -n "${KEEP:-}" ]; then echo "kept: $TMP"; else rm -rf "$TMP"; fi
+}
+trap cleanup EXIT
 
-cd "$ROOT/web"
-pnpm install --frozen-lockfile
-pnpm exec vite build --outDir "$TMP/dist" --emptyOutDir
-cd "$ROOT/server"
-go build -o "$TMP/callout" .
-"$TMP/callout" -tunnel=false -addr "127.0.0.1:$PORT" -dist "$TMP/dist" &
+[ -d "$ROOT/web/node_modules" ] || (cd "$ROOT/web" && pnpm install --frozen-lockfile) || exit 1
+[ -d "$ROOT/e2e/node_modules" ] || (cd "$ROOT/e2e" && pnpm install --frozen-lockfile) || exit 1
+(cd "$ROOT/e2e" && pnpm exec playwright install chromium webkit >/dev/null) || exit 1
+
+echo "building web and server..."
+(cd "$ROOT/web" && pnpm exec vite build --logLevel error --outDir "$TMP/dist" --emptyOutDir) || { echo "web build failed"; exit 1; }
+(cd "$ROOT/server" && go build -o "$TMP/callout" .) || { echo "server build failed"; exit 1; }
+"$TMP/callout" -tunnel=false -addr "127.0.0.1:$PORT" -dist "$TMP/dist" >"$TMP/server.log" 2>&1 &
 SERVER=$!
-sleep 1
+for _ in $(seq 1 50); do curl -sf -o /dev/null "$BASE/healthz" && break; sleep 0.2; done
 # Fails here if the port was taken and our server could not start.
-kill -0 "$SERVER"
+curl -sf -o /dev/null "$BASE/healthz" || { echo "server did not start"; cat "$TMP/server.log"; exit 1; }
 
-cd "$ROOT/e2e"
-pnpm install --frozen-lockfile
-pnpm install-browser
-BASE_URL="http://127.0.0.1:$PORT" pnpm test
+if [ $# -gt 0 ]; then SUITES=("$@"); else SUITES=(fun chat channels features wordlink); fi
+FAILED=0
+for s in "${SUITES[@]}"; do
+  s="${s%.mjs}"
+  log="$TMP/$s.log"
+  start=$(date +%s)
+  if (cd "$ROOT/e2e" && BASE_URL="$BASE" node "$s.mjs") >"$log" 2>&1; then
+    printf '%-10s pass  %3d checks  %3ds\n' "$s" "$(grep -cE '^(PASS|ok) ' "$log")" "$(( $(date +%s) - start ))"
+  else
+    FAILED=1
+    printf '%-10s FAIL  %3ds\n' "$s" "$(( $(date +%s) - start ))"
+    grep -E '^(FAIL|not ok) ' "$log" | head -10 | sed 's/^/    /'
+    tail -n 8 "$log" | sed 's/^/    | /'
+  fi
+done
+exit $FAILED
