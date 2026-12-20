@@ -29,25 +29,21 @@
  *                    reaching g >= 0.5 (negative = already open when it starts: the look-ahead at work)
  * and the suppressors: RNNoise against GTCRN on the neighbour-only stretch.
  */
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import os from 'node:os'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CLASSIC_GATE, NEW_GATE, RATE, BLOCK, loadGate, rng, run } from '../tests/gate-host.ts'
+import { BANTER, CALLOUTS, NEIGHBOUR_VOICES, SEC, YOU_VOICE, activeRms, convolve, put, roomImpulse, speak, suppress } from '../tests/bench-audio.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
 const QUICK = args.includes('--quick')
 const jsonOut = args.includes('--json') ? args[args.indexOf('--json') + 1] : null
-const cache = process.env.GATE_BENCH_DIR || path.join(os.tmpdir(), 'callout-gate-bench')
-mkdirSync(cache, { recursive: true })
 
 const LOOKAHEAD = Math.round((5 * RATE) / 1000) // 240 samples
 const RELS = QUICK ? [-14] : [-10, -14, -18, -22]
 const THRESHOLDS = [-50, -38]
 const KS = [10, 12, 14, 18]
-const SEC = (s) => Math.round(s * RATE)
 const STRETCH = {
   quiet1: [0, 3],
   you1: [3, 14],
@@ -58,177 +54,7 @@ const STRETCH = {
 }
 const TOTAL = SEC(46)
 
-// ---- fixtures -----------------------------------------------------------------------------------------------
-
-function parseWav(file) {
-  const buf = readFileSync(file)
-  let at = 12
-  let fmt = null
-  while (at + 8 <= buf.length) {
-    const id = buf.toString('ascii', at, at + 4)
-    const size = buf.readUInt32LE(at + 4)
-    if (id === 'fmt ') fmt = { tag: buf.readUInt16LE(at + 8), channels: buf.readUInt16LE(at + 10), rate: buf.readUInt32LE(at + 12), bits: buf.readUInt16LE(at + 22) }
-    if (id === 'data') {
-      if (!fmt || fmt.tag !== 3 || fmt.bits !== 32 || fmt.channels !== 1 || fmt.rate !== RATE) throw new Error(`unexpected wav format in ${file}: ${JSON.stringify(fmt)}`)
-      const n = Math.min(size, buf.length - at - 8) >> 2
-      const out = new Float32Array(n)
-      for (let i = 0; i < n; i++) out[i] = buf.readFloatLE(at + 8 + i * 4)
-      return out
-    }
-    at += 8 + size + (size & 1)
-  }
-  throw new Error(`no data chunk in ${file}`)
-}
-
-function trimSilence(x, floor = 0.003) {
-  let a = 0
-  let b = x.length
-  while (a < b && Math.abs(x[a]) < floor) a++
-  while (b > a && Math.abs(x[b - 1]) < floor) b--
-  return x.slice(a, b)
-}
-
-function speak(voice, text) {
-  const name = `${voice}-${Buffer.from(text).toString('hex').slice(0, 24)}`.replace(/[^\w-]/g, '_')
-  const wav = path.join(cache, `${name}.wav`)
-  if (!existsSync(wav)) {
-    const aiff = path.join(cache, `${name}.aiff`)
-    execFileSync('say', ['-v', voice, '-o', aiff, text])
-    execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEF32@48000', '-c', '1', aiff, wav])
-  }
-  return trimSilence(parseWav(wav))
-}
-
-const YOU_VOICE = 'Daniel'
-const NEIGHBOUR_VOICES = ['Karen', 'Ralph']
-const CALLOUTS = ['one B', 'flash out', "he's low, 20 HP", 'rotate A', 'two long', 'smoke mid', 'eco round', 'plant down', 'rush B, rush B', 'watch the flank', 'one A short', 'fall back', 'defuse, defuse', 'they are stacked A']
-const BANTER = [
-  [
-    'Bro did you see that? He just flicked me through the smoke, that is so unfair!',
-    'No way, I had him, I swear the server is broken today, let us go again!',
-    'Hey, who has the charger? My mouse is dying and the round is about to start.',
-    'That was insane, did you hear him scream? Everybody in the row heard that!',
-    'Okay okay okay, one more, then we get food. I am starving, honestly.',
-  ],
-  [
-    'Rush the middle, rush the middle, I am telling you, they never watch it!',
-    'Why is nobody buying? We are rich, buy the rifles, come on, come on!',
-    'Oh my god, no, no, no, he is behind you, turn around, turn around!',
-    'We won! We actually won! Tell the manager to bring us tea!',
-    'Wait, wait, my headset is cutting out, can you hear me now? Hello?',
-  ],
-]
-
 // ---- signal helpers -----------------------------------------------------------------------------------------
-
-function fft(re, im, inverse) {
-  const n = re.length
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1
-    for (; j & bit; bit >>= 1) j ^= bit
-    j ^= bit
-    if (i < j) {
-      const tr = re[i]
-      re[i] = re[j]
-      re[j] = tr
-      const ti = im[i]
-      im[i] = im[j]
-      im[j] = ti
-    }
-  }
-  for (let len = 2; len <= n; len <<= 1) {
-    const ang = ((inverse ? 2 : -2) * Math.PI) / len
-    const wr = Math.cos(ang)
-    const wi = Math.sin(ang)
-    for (let i = 0; i < n; i += len) {
-      let cr = 1
-      let ci = 0
-      for (let k = 0; k < len / 2; k++) {
-        const a = i + k
-        const b = a + len / 2
-        const xr = re[b] * cr - im[b] * ci
-        const xi = re[b] * ci + im[b] * cr
-        re[b] = re[a] - xr
-        im[b] = im[a] - xi
-        re[a] += xr
-        im[a] += xi
-        const t = cr * wr - ci * wi
-        ci = cr * wi + ci * wr
-        cr = t
-      }
-    }
-  }
-  if (inverse) for (let i = 0; i < n; i++) (re[i] /= n), (im[i] /= n)
-}
-
-function convolve(x, h) {
-  let n = 1
-  while (n < x.length + h.length) n <<= 1
-  const ar = new Float64Array(n)
-  const ai = new Float64Array(n)
-  const br = new Float64Array(n)
-  const bi = new Float64Array(n)
-  ar.set(x)
-  br.set(h)
-  fft(ar, ai, false)
-  fft(br, bi, false)
-  for (let i = 0; i < n; i++) {
-    const r = ar[i] * br[i] - ai[i] * bi[i]
-    ai[i] = ar[i] * bi[i] + ai[i] * br[i]
-    ar[i] = r
-  }
-  fft(ar, ai, true)
-  const out = new Float32Array(x.length)
-  for (let i = 0; i < out.length; i++) out[i] = ar[i]
-  return out
-}
-
-/** A small room: the direct sound, then a noise tail that decays 60 dB in `rt60` seconds, with half the direct energy. */
-function roomImpulse(seed, rt60 = 0.6) {
-  const rand = rng(seed)
-  const len = SEC(rt60 * 1.4)
-  const h = new Float64Array(len)
-  const start = SEC(0.004)
-  let energy = 0
-  for (let i = start; i < len; i++) {
-    const v = (rand() * 2 - 1) * Math.pow(10, (-3 * (i - start)) / (rt60 * RATE))
-    h[i] = v
-    energy += v * v
-  }
-  const k = Math.sqrt(0.5 / energy)
-  for (let i = start; i < len; i++) h[i] *= k
-  h[0] = 1
-  return h
-}
-
-function put(stem, clip, startSample, gain = 1, endSample = stem.length) {
-  const n = Math.min(clip.length, endSample - startSample)
-  const fade = SEC(0.02)
-  for (let i = 0; i < n; i++) {
-    const edge = Math.min(1, (n - i) / fade)
-    stem[startSample + i] += clip[i] * gain * edge
-  }
-  return startSample + n
-}
-
-/** Root-mean-square over the parts of a stem that are speech (20 ms envelope within 35 dB of the peak). */
-function activeRms(x) {
-  const win = SEC(0.02)
-  let peak = 0
-  for (const v of x) peak = Math.max(peak, Math.abs(v))
-  const floor = peak * Math.pow(10, -35 / 20)
-  let sum = 0
-  let n = 0
-  for (let a = 0; a + win <= x.length; a += win) {
-    let e = 0
-    for (let i = a; i < a + win; i++) e += x[i] * x[i]
-    if (Math.sqrt(e / win) >= floor) {
-      sum += e
-      n += win
-    }
-  }
-  return Math.sqrt(sum / Math.max(1, n))
-}
 
 const energy = (x, from, to, g = null) => {
   let e = 0
@@ -285,27 +111,6 @@ function buildStems() {
 }
 
 // ---- processors -------------------------------------------------------------------------------------------------
-
-const wasmDir = new URL('../node_modules/@sapphi-red/web-noise-suppressor/dist/', import.meta.url)
-const SUPPRESSORS = {
-  rnnoise: { cls: loadGate(new URL('../public/worklets/rnnoise.js', import.meta.url)), wasm: readFileSync(new URL('rnnoise.wasm', wasmDir)) },
-  gtcrn: { cls: loadGate(new URL('../public/worklets/gtcrn.js', import.meta.url)), wasm: readFileSync(new URL('gtcrn.wasm', wasmDir)) },
-}
-
-function suppress(kind, x) {
-  const { cls, wasm } = SUPPRESSORS[kind]
-  const node = new cls({ processorOptions: { wasmBinary: wasm } })
-  const out = new Float32Array(x.length)
-  const inBlock = new Float32Array(BLOCK)
-  const outBlock = new Float32Array(BLOCK)
-  for (let at = 0; at < x.length; at += BLOCK) {
-    inBlock.fill(0)
-    inBlock.set(x.subarray(at, Math.min(x.length, at + BLOCK)))
-    node.process([[inBlock]], [[outBlock]])
-    out.set(outBlock.subarray(0, Math.min(BLOCK, x.length - at)), at)
-  }
-  return out
-}
 
 const Classic = loadGate(CLASSIC_GATE)
 const New = loadGate(NEW_GATE)

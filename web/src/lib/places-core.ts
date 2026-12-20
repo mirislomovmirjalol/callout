@@ -201,3 +201,54 @@ export function cleanPlaces(raw: unknown): Place[] {
   }
   return out
 }
+
+/**
+ * The mic check's result becomes the place for network `net`: the place it already had is overwritten (its name
+ * stays), else a new one is added under `name` (" 2", " 3" when that name is taken).
+ */
+export function savePlaceForNet(places: readonly Place[], net: string, s: SoundSettings, name: string, id: string, now: number): { places: Place[]; saved: Place } {
+  const old = placeForNet(places, net)
+  if (old) {
+    const saved: Place = { ...old, ...takeSettings(s), at: now }
+    return { places: places.map((p) => (p.id === old.id ? saved : p)), saved }
+  }
+  const base = cleanName(name) || 'Place'
+  const taken = (n: string) => places.some((p) => !p.gone && sameName(p.name, n))
+  let unique = base
+  for (let k = 2; taken(unique); k++) unique = `${base.slice(0, MAX_NAME - String(k).length - 1)} ${k}`
+  const saved: Place = { ...takeSettings(s), id, name: unique, at: now, net }
+  const live = [saved, ...places.filter((p) => !p.gone)].slice(0, MAX_PLACES)
+  return { places: [...live, ...places.filter((p) => p.gone)], saved }
+}
+
+/**
+ * Undo for a change to the list: `before` comes back. A place that was added becomes a tombstone (synced devices drop
+ * it too), and every place that changed or fell off comes back as new (`now`), so a merge keeps the old one.
+ */
+export function revertPlaces(before: readonly Place[], current: readonly Place[], now: number): Place[] {
+  const old = new Map(before.map((p) => [p.id, p]))
+  const out: Place[] = []
+  for (const p of current) {
+    const was = old.get(p.id)
+    old.delete(p.id)
+    if (!was) out.push(p.gone ? p : { id: p.id, name: p.name, at: now, gone: true, ...takeSettings(p) })
+    else out.push(JSON.stringify(was) === JSON.stringify(p) ? was : { ...was, at: now })
+  }
+  for (const was of old.values()) out.push(was.gone ? was : { ...was, at: now })
+  return out
+}
+
+/** What the room's mic check should do: run now, wait (the network is still being looked up), or nothing. */
+export type CheckDue = 'due' | 'wait' | 'no'
+
+/**
+ * The check runs by itself the first time you are in a call on a network with no sound place. Without a network
+ * (signed out, or the server does not say) it runs once on this device. `netChecked` are the networks this device
+ * already checked or skipped.
+ */
+export function checkDue(a: { here: string | null; netPending: boolean; placeHere: boolean; netChecked: readonly string[]; deviceDone: boolean }): CheckDue {
+  if (a.placeHere) return 'no'
+  if (a.here) return a.netChecked.includes(a.here) ? 'no' : 'due'
+  if (a.netPending) return 'wait'
+  return a.deviceDone ? 'no' : 'due'
+}

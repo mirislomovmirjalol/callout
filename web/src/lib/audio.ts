@@ -550,6 +550,15 @@ export class AudioEngine {
     this.postGate({ autoLevel: on })
   }
 
+  /**
+   * Start "Only my voice" from a level the mic check measured (dBFS, the gate detector's scale), as if the gate had
+   * already listened for 2 s: it does not have to relearn you while the neighbours shout. Send it after a threshold
+   * change, which forgets the old level.
+   */
+  seedYou(db: number) {
+    if (Number.isFinite(db)) this.postGate({ youDb: db })
+  }
+
   /** How loud you are (dBFS, as the gate's level detector sees it) as of the last gate report; null while unknown. */
   youDb(): number | null {
     return this.reportedYou

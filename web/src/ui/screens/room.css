@@ -135,8 +135,6 @@
 }
 .rm-fix[data-tone=quiet] { background: var(--tile-3); color: var(--fg); max-width: none; flex: none; white-space: nowrap; }
 :root[data-input=mouse] .rm-fix[data-tone=quiet]:hover { background: var(--primary); color: var(--on-primary); }
-.rm-where { max-width: 480px; gap: 8px; flex-wrap: wrap; }
-.rm-where p { flex: 1 0 auto; white-space: nowrap; }
 .rm-fix:active { transform: scale(.97); }
 :root[data-input=mouse] .rm-fix:hover { background: color-mix(in srgb, var(--primary) 88%, var(--bg)); }
 .nudge .ui-ibtn { margin-left: -8px; color: var(--fg-2); }

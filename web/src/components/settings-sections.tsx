@@ -102,7 +102,21 @@ function NoiseInfo() {
 }
 
 /** Everything about how you sound, on one page: who opens your mic, the filter, the place, how you talk. */
+/** The mic check is fetched with the Sound page, so a tap on "Check my mic" starts it at once (iPhone wants sound to start inside the tap). */
+let doctor: typeof import('@/lib/mic-doctor') | null = null
+function useDoctorReady() {
+  useEffect(() => {
+    void import('@/lib/mic-doctor').then((m) => (doctor = m)).catch(() => undefined)
+  }, [])
+}
+
+function checkMyMic() {
+  doctor?.startDoctor()
+  tray.go('doctor')
+}
+
 export function SoundSection() {
+  useDoctorReady()
   const mode = useSetting('transmitMode')
   const suppression = useSetting('suppression')
   const micId = useSetting('micId')
@@ -136,7 +150,7 @@ export function SoundSection() {
       <div className="ui-stack">
         <NavRow icon="mic" tint="var(--blue)" label={t('Microphone')} value={deviceName(inputs, micId, 'Microphone')} onClick={() => tray.go('settings.mic')} />
         {canChooseOutput() && <NavRow icon="headphones" tint="var(--teal)" label={t('Headphones')} value={deviceName(outputs, outputId, 'Speaker')} onClick={() => tray.go('settings.out')} />}
-        <NavRow icon="wave" tint="var(--violet)" label={t('Check my mic')} onClick={() => tray.go('doctor')} />
+        <NavRow icon="wave" tint="var(--violet)" label={t('Check my mic')} onClick={checkMyMic} />
         <NavRow icon="sliders" tint="var(--graphite)" label={t('More sound settings')} onClick={() => tray.go('settings.tune')} />
       </div>
     </div>

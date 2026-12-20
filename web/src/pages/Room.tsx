@@ -1,6 +1,6 @@
 import '@/ui/screens/room.css'
 import { rememberMyColor, useMyColor } from '@/lib/me'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { RoomActions } from '@/components/shell/AppBar'
 import { MicRow } from '@/components/MicRow'
 import { PersonCircle } from '@/components/PersonCircle'
@@ -8,12 +8,12 @@ import { RoomHeader } from '@/components/RoomCard'
 import { VoiceLine } from '@/components/VoiceLine'
 import { InviteLink } from '@/components/InviteLink'
 import { keepRoomName } from '@/lib/names'
-import { Btn, IconButton } from '@/ui/kit'
+import { Btn } from '@/ui/kit'
 import { t } from '@/lib/i18n'
-import { tap } from '@/lib/haptics'
-import { applyPlace } from '@/lib/places'
+import { useMicCheckDue } from '@/lib/places'
+import { useAccount } from '@/lib/account'
+import { useSetting } from '@/lib/settings'
 import { tray } from '@/components/tray/tray-store'
-import { useClubCheckDone, setClubCheckDone } from '@/hooks/use-onboarding'
 import { useHotkeys } from '@/hooks/use-hotkeys'
 import { spaceTitle } from '@/lib/identity'
 import { fitPeople } from '@/lib/people-fit'
@@ -248,29 +248,31 @@ function useAlone() {
   return none && late && !(squad && squad.role !== 'host')
 }
 
-/** Once: where are you playing? One tap sets the noise filter and the gate for it (lib/places.ts). */
-function ClubNudge() {
-  const done = useClubCheckDone()
+const MicCheckCard = lazy(() => import('@/components/MicDoctor').then((m) => ({ default: m.MicCheckCard })))
+
+/**
+ * The mic check, the first time you are in a call on a network with no sound place (once per device when the network
+ * is unknown): 5 seconds of talking set the filter, the gate and the mic volume for the room. Once shown it stays
+ * until it is closed, so its result and Undo outlive the place it saves.
+ */
+function MicCheckSlot() {
+  const loaded = useAccount((s) => s.loaded)
+  const signedIn = useAccount((s) => s.user !== null)
+  // Voice off: you came for the deck and the plans, not to talk.
+  const voiceOff = useSetting('voiceOff')
+  const due = useMicCheckDue({ loaded, signedIn }) === 'due' && !voiceOff
   const issue = useStore(watchStore, (s) => s.issue !== null)
-  if (done || issue) return null
-  const pick = (id: string) => {
-    tap()
-    applyPlace(id)
-    setClubCheckDone()
-  }
+  const [shown, setShown] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const close = useCallback(() => setClosed(true), [])
+  useEffect(() => {
+    if (due && !issue) setShown(true)
+  }, [due, issue])
+  if (!shown || closed) return null
   return (
-    <div className="nudge rm-where" role="group" aria-label={t('Where are you?')}>
-      <p>
-        <b>{t('Where are you?')}</b>
-      </p>
-      <button type="button" className="rm-fix" data-tone="quiet" onClick={() => pick('preset:quiet')}>
-        {t('At home')}
-      </button>
-      <button type="button" className="rm-fix" data-tone="quiet" onClick={() => pick('preset:loud')}>
-        {t('PC club')}
-      </button>
-      <IconButton icon="x" tone="plain" iconSize={18} label={t('Dismiss')} onClick={setClubCheckDone} />
-    </div>
+    <Suspense fallback={null}>
+      <MicCheckCard quiet={!due || issue} onClose={close} />
+    </Suspense>
   )
 }
 
@@ -374,7 +376,7 @@ export function Room() {
         </div>
         <div className="stage">
           <MicRow />
-          <ClubNudge />
+          <MicCheckSlot />
           <People alone={alone} />
         </div>
         <RoomActions />

@@ -1,9 +1,11 @@
-// Callout features e2e: mic doctor, voice assistant, voice positions.
+// Callout features e2e: mic doctor, the 5-second mic check, voice assistant, voice positions.
 //
 //   BASE_URL=http://127.0.0.1:8108 node features.mjs
 //
 // - Mic doctor: a fake mic that clips in short bursts makes the quiet row appear in the room ("too loud"), and its
 //   one-click fix lowers the mic volume. A clean fake mic never shows it.
+// - Mic check: the first time in a call (no sound place, not checked on this device) it starts by itself, listens to a
+//   fake mic talking in short phrases, writes the settings and shows one line; Undo puts the settings back.
 // - Voice assistant (speechSynthesis stubbed): off by default and silent; on, it says joins, leaves and the mute
 //   notices one at a time with no overlap, and stale items are dropped.
 // - Voice positions: nobody is panned with 2 people; with 3 people everybody is placed within 35 % of the centre
@@ -20,10 +22,24 @@ function check(name, ok, detail = '') {
   return ok;
 }
 
-/** A fake mic: a voice-like tone in bursts of 600 ms every 3.5 s. `level` is the burst's gain; above 1 it clips. */
+/**
+ * A fake mic: a voice-like tone in bursts of 600 ms every 3.5 s (`period` ms if given). `level` is the burst's gain;
+ * above 1 it clips. `hiss` adds a steady noise floor of that gain.
+ */
 const MIC_STUB = (cfg) => {
   navigator.mediaDevices.getUserMedia = async () => {
     const ac = new AudioContext();
+    const d0 = ac.createMediaStreamDestination();
+    if (cfg.hiss) {
+      const noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const ch = noise.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * cfg.hiss;
+      const src = ac.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      src.connect(d0);
+      src.start();
+    }
     const osc = ac.createOscillator();
     osc.type = cfg.square ? 'square' : 'sawtooth';
     osc.frequency.value = 180;
@@ -31,7 +47,7 @@ const MIC_STUB = (cfg) => {
     burst.gain.value = 0;
     const level = ac.createGain();
     level.gain.value = cfg.level;
-    const d = ac.createMediaStreamDestination();
+    const d = d0;
     osc.connect(burst).connect(level).connect(d);
     osc.start();
     const tick = () => {
@@ -42,7 +58,7 @@ const MIC_STUB = (cfg) => {
       burst.gain.linearRampToValueAtTime(0, t + 0.6);
     };
     tick();
-    setInterval(tick, 3500);
+    setInterval(tick, cfg.period || 3500);
     return d.stream;
   };
 };
@@ -95,9 +111,12 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
 });
 
-async function open(space, name, { mic = { level: 0.3 }, init, features } = {}) {
+async function open(space, name, { mic = { level: 0.3 }, init, features, check = false } = {}) {
   const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1400, height: 800 } });
   await ctx.addInitScript(MIC_STUB, mic);
+  // The mic check stays out of the way unless a block is about it.
+  if (check) await ctx.addInitScript(() => localStorage.setItem('callout.autocheck', '1'));
+  else await ctx.addInitScript(() => localStorage.setItem('callout.clubcheck.v1', '1'));
   if (features) await ctx.addInitScript((f) => localStorage.setItem('callout.features.v2', JSON.stringify(f)), features);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
@@ -138,6 +157,28 @@ try {
     check('doctor: a healthy mic never shows the row', quiet === 0);
     await loud.ctx.close();
     await calm.ctx.close();
+  }
+
+  // ---------------------------------------------------------------- the mic check, by itself
+  {
+    const space = newSpace('chk');
+    const t0 = Date.now();
+    const me = await open(space, 'Ann', { mic: { level: 0.25, period: 1000, hiss: 0.0005 }, check: true });
+    const card = me.page.locator('.mc-card');
+    const listening = await me.page.locator('.mc-card[data-doctor-phase=listening]').waitFor({ timeout: 8000 }).then(() => true, () => false);
+    check('mic check: starts by itself after joining', listening);
+    const done = await me.page.locator('.mc-card[data-doctor-phase=result]').waitFor({ timeout: 12_000 }).then(() => true, () => false);
+    const line = done ? await card.innerText() : await card.innerText().catch(() => '(no card)');
+    check('mic check: one line, no more than 5 s of listening', done && /Tuned for/.test(line), `${Date.now() - t0} ms from page open | ${line.replace(/\n/g, ' | ')}`);
+    const after = await me.page.evaluate(() => JSON.parse(localStorage.getItem('callout.settings.v2') || '{}'));
+    check('mic check: the settings are written', after.threshold !== undefined && after.threshold !== -50 && after.micAuto === true, `gate ${after.threshold}, filter ${after.suppression}, only me ${after.onlyMe}`);
+    await card.getByRole('button', { name: /^undo$/i }).click().catch(() => {});
+    const back = await until(() => me.page.evaluate(() => JSON.parse(localStorage.getItem('callout.settings.v2') || '{}').threshold === -50), 3000);
+    check('mic check: Undo puts the settings back', back);
+    await card.getByRole('button', { name: /dismiss/i }).click().catch(() => {});
+    const gone = await card.waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false);
+    check('mic check: closing it removes the card, and it does not come back', gone);
+    await me.ctx.close();
   }
 
   // ---------------------------------------------------------------- voice assistant

@@ -361,15 +361,16 @@ try {
     check('a deleted place leaves a tombstone, not a hole', (await json(page, 'callout.places.v1')).list.find((p) => p.name === 'Home')?.gone === true);
     await closeTray(page);
 
-    // The mic check ends with Save this place.
+    // The mic check: the tap on the row starts it (a Start button only if the browser held the sound back).
     await openSettings(page);
     await row(page, 'Sound').click();
     await settle();
     await row(page, 'Check my mic').click();
     await settle();
     await shot(page, 'desk-dark-doctor');
-    await tray(page).locator('button', { hasText: 'Start the check' }).click();
-    check('the mic check reaches a result', await until(() => tray(page).locator('[data-doctor-phase=result], [data-doctor-phase=error]').count().then((n) => n > 0), 25000, 300));
+    const startCheck = tray(page).locator('button', { hasText: 'Start the check' });
+    if (await startCheck.count()) await startCheck.click();
+    check('the mic check reaches a result', await until(() => tray(page).locator('[data-doctor-phase=result], [data-doctor-phase=error]').count().then((n) => n > 0), 15000, 300));
     await shot(page, 'desk-dark-doctor-result');
     await closeTray(page);
 
