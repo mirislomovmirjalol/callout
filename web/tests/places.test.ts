@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanPlaces, cleanName, currentPlace, describePlace, matches, placeForNet, PRESETS, removePlace, renamePlace, savePlace, settingsPatch, takeSettings, updatePlace, type Place, type SoundSettings } from '../src/lib/places-core.ts'
+import { checkDue, cleanPlaces, cleanName, currentPlace, describePlace, MAX_PLACES, matches, placeForNet, PRESETS, removePlace, renamePlace, revertPlaces, savePlace, savePlaceForNet, settingsPatch, takeSettings, updatePlace, type Place, type SoundSettings } from '../src/lib/places-core.ts'
 
 const base: SoundSettings = { suppression: 'rnnoise', transmitMode: 'voice', threshold: -50, micAuto: true, micGainDb: 6.5, highpass: true, echoCancellation: true, instantGate: false, onlyMe: false }
 const NET = 'a1b2c3d4e5f60718'
@@ -107,4 +107,47 @@ test('a stranger blob becomes places with sane values or is dropped', () => {
   assert.deepEqual([p[0].suppression, p[0].threshold, p[0].micGainDb, p[0].net], ['rnnoise', -80, 24, undefined])
   assert.equal(p[0].onlyMe, false, 'a place saved before Only my voice existed keeps it off')
   assert.deepEqual(cleanPlaces('nope'), [])
+})
+
+test('the mic check saves the place for this network: a new one with a free name, or the one it had', () => {
+  const loud = { ...base, suppression: 'gtcrn' as const, onlyMe: true, threshold: -40 }
+  const other: Place = { ...takeSettings(base), id: 'o', name: 'Loud room 20 Dec', at: 1 }
+  const first = savePlaceForNet([other], NET, loud, 'Loud room 20 Dec', 'n1', 10)
+  assert.equal(first.saved.name, 'Loud room 20 Dec 2', 'a taken name gets a number')
+  assert.equal(first.saved.net, NET)
+  assert.equal(placeForNet(first.places, NET)?.id, 'n1')
+  // The next check on the same network overwrites that place and keeps its name.
+  const again = savePlaceForNet(first.places, NET, { ...loud, threshold: -42 }, 'Quiet room 21 Dec', 'n2', 20)
+  assert.equal(again.saved.id, 'n1')
+  assert.equal(again.saved.name, 'Loud room 20 Dec 2')
+  assert.equal(again.saved.threshold, -42)
+  assert.equal(again.places.filter((p) => !p.gone).length, 2)
+})
+
+test('undoing the check: an added place becomes a tombstone, a changed or dropped one comes back as new', () => {
+  const full: Place[] = Array.from({ length: MAX_PLACES }, (_, i) => ({ ...takeSettings(base), id: `p${i}`, name: `P${i}`, at: 100 - i }))
+  const { places } = savePlaceForNet(full, NET, { ...base, onlyMe: true }, 'Loud room', 'new', 200)
+  assert.equal(places.filter((p) => !p.gone).length, MAX_PLACES, 'the oldest fell off')
+  const back = revertPlaces(full, places, 300)
+  assert.equal(back.find((p) => p.id === 'new')?.gone, true)
+  const dropped = back.find((p) => p.id === `p${MAX_PLACES - 1}`)
+  assert.ok(dropped && !dropped.gone && dropped.at === 300)
+  assert.equal(back.find((p) => p.id === 'p0')?.at, 100, 'untouched places stay as they were')
+
+  const home: Place = { ...takeSettings(base), id: 'h', name: 'Home', at: 5, net: NET }
+  const updated = savePlaceForNet([home], NET, { ...base, threshold: -40 }, 'x', 'y', 50).places
+  const undone = revertPlaces([home], updated, 60)
+  assert.equal(undone.length, 1)
+  assert.equal(undone[0].threshold, -50)
+  assert.equal(undone[0].at, 60, 'newer than the change, so a sync keeps the old settings')
+})
+
+test('the mic check in a room runs once per network, or once per device when the network is unknown', () => {
+  const due = (o: Partial<Parameters<typeof checkDue>[0]>) => checkDue({ here: null, netPending: false, placeHere: false, netChecked: [], deviceDone: false, ...o })
+  assert.equal(due({}), 'due')
+  assert.equal(due({ deviceDone: true }), 'no')
+  assert.equal(due({ netPending: true }), 'wait')
+  assert.equal(due({ here: NET, deviceDone: true }), 'due', 'a new network counts, whatever this device did before')
+  assert.equal(due({ here: NET, netChecked: [NET] }), 'no')
+  assert.equal(due({ here: NET, placeHere: true }), 'no')
 })

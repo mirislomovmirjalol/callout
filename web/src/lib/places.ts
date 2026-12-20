@@ -1,7 +1,8 @@
-import { setClubCheckDone, setPlaceHere, useClubCheckDone } from '@/hooks/use-onboarding'
-import { useMemo } from 'react'
+import { setClubCheckDone, setPlaceHere, useCheckFlags } from '@/hooks/use-onboarding'
+import { useEffect, useMemo, useState } from 'react'
 import { pushNotice } from './notices'
 import {
+  checkDue,
   cleanPlaces,
   currentPlace,
   matches,
@@ -9,10 +10,13 @@ import {
   placeForNet,
   removePlace,
   renamePlace,
+  revertPlaces,
   savePlace,
+  savePlaceForNet,
   settingsPatch,
   takeSettings,
   updatePlace,
+  type CheckDue,
   type Current,
   type Place,
   type SoundSettings,
@@ -36,6 +40,8 @@ interface PlacesState {
   active: string | null
   /** The opaque id of the network you are on (signed in only). */
   here: string | null
+  /** The account answered where you are (setHere ran), even if it did not know. */
+  netKnown: boolean
 }
 
 function load(): { list: Place[]; active: string | null } {
@@ -52,7 +58,7 @@ function load(): { list: Place[]; active: string | null } {
   return { list: [], active: null }
 }
 
-export const placesStore = createStore<PlacesState>({ ...load(), here: null })
+export const placesStore = createStore<PlacesState>({ ...load(), here: null, netKnown: false })
 
 placesStore.subscribe(() => {
   const { list, active } = placesStore.get()
@@ -81,11 +87,19 @@ export function useCurrentPlace(): Current | null {
 }
 
 /**
- * True while the "Loud room?" nudge should show: no sound place for where you are, and it was not dismissed.
- * A hook (it reads stores), so call it at the top of a component.
+ * Should the room's mic check start by itself? Signed in, it waits up to 10 s for the account to say which network
+ * you are on (a place saved for it means no check). A hook: call it at the top of a component.
  */
-export function usePlaceCheck(): boolean {
-  return !useClubCheckDone()
+export function useMicCheckDue(signedIn: boolean): CheckDue {
+  const flags = useCheckFlags()
+  const here = useStore(placesStore, (s) => s.here)
+  const netKnown = useStore(placesStore, (s) => s.netKnown)
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const id = window.setTimeout(() => setLate(true), 10_000)
+    return () => window.clearTimeout(id)
+  }, [])
+  return checkDue({ here, netPending: signedIn && !netKnown && !late, placeHere: flags.placeHere, netChecked: flags.nets, deviceDone: flags.done })
 }
 
 /** Uses a saved place or a ready-made one now. */
@@ -111,6 +125,20 @@ export function saveCurrentPlace(name: string): Place | null {
   return saved
 }
 
+/**
+ * The mic check's settings become the place for the network you are on (signed in only): the one it had, or a new one
+ * named `name`. Returns the undo, or null when there is no network to remember.
+ */
+export function saveCheckedPlace(name: string): (() => void) | null {
+  const { list, active, here } = placesStore.get()
+  if (!here) return null
+  const { places, saved } = savePlaceForNet(list, here, sound(), name, newId(), Date.now())
+  placesStore.patch({ list: places, active: saved.id })
+  return () => {
+    placesStore.patch({ list: revertPlaces(list, placesStore.get().list, Date.now()), active })
+  }
+}
+
 /** The "Update" button: the live settings replace what the place holds. */
 export function updateCurrentPlace() {
   const { list, active } = placesStore.get()
@@ -132,7 +160,7 @@ export function removeSavedPlace(id: string) {
 /** Remember the network you are on, and use the place saved for it (once, with one notice). */
 let appliedFor = ''
 export function setHere(here: string | null) {
-  if (here !== placesStore.get().here) placesStore.patch({ here })
+  if (here !== placesStore.get().here || !placesStore.get().netKnown) placesStore.patch({ here, netKnown: true })
   const place = placeForNet(placesStore.get().list, here)
   if (!place || !here) return
   const mark = `${here}:${place.id}`
@@ -153,5 +181,5 @@ export function replacePlaces(list: Place[]) {
 /** A club PC that signed out forgets its places. */
 export function forgetPlaces() {
   appliedFor = ''
-  placesStore.patch({ list: [], active: null, here: null })
+  placesStore.patch({ list: [], active: null, here: null, netKnown: false })
 }

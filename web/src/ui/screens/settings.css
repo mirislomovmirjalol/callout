@@ -115,13 +115,9 @@
 /* ======================================================================================== mic check */
 .st-dr { display: flex; flex-direction: column; gap: var(--s-4); }
 .st-step { display: flex; flex-direction: column; gap: var(--s-4); animation: ui-fade 220ms var(--ease-out) both; }
-.st-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: var(--s-2); }
-.st-steps li { counter-increment: s; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
-.st-steps li::before { content: counter(s); display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--blue); color: var(--on-color); font-size: var(--t-md); font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-say { display: flex; flex-direction: column; gap: 4px; }
 .st-say h3 { margin: 0; display: flex; align-items: baseline; gap: 10px; font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: var(--track-title); }
 .st-say h3 .n { color: var(--fg-2); font-weight: 400; font-size: var(--t-body); font-variant-numeric: tabular-nums; }
-.st-say .st-n { color: var(--accent); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-say .ui-note { margin: 0; }
 .st-live { display: flex; flex-direction: column; gap: 16px; padding: 18px 16px; border-radius: var(--r-md); background: var(--tile); }
 .st-live .lm { position: relative; height: 16px; border-radius: var(--r-full); background: var(--tile-3); }
@@ -129,18 +125,21 @@
 .st-live .lm i { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: var(--r-full); background: var(--lm-c, var(--good)); transition: transform 100ms linear, background-color var(--d-base) var(--ease-out); }
 .st-live[data-tone=caution] { --lm-c: var(--caution); }
 .st-live[data-tone=danger] { --lm-c: var(--danger); }
-.st-prog { height: 6px; border-radius: var(--r-full); background: var(--tile-3); overflow: hidden; }
-.st-prog i { display: block; width: 100%; height: 100%; border-radius: var(--r-full); background: var(--accent); transform-origin: left; transition: transform 400ms linear; }
 .st-issue { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); }
 .st-issue > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .st-issue p { margin: 0; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; text-wrap: pretty; }
 .st-issue small { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
-.st-ok { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
 .st-changes { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); }
 .st-changes b { color: var(--fg); font-weight: 600; }
-.st-saved { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
-.st-saved small { display: block; margin-top: 2px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 400; }
 .st-actions { display: flex; flex-direction: column; gap: var(--s-2); }
+.mc-live { align-items: center; }
+/* The mic check's ring: the arc fills with the seconds heard, the dot follows the voice. */
+.mc-ring { flex: none; overflow: visible; }
+.mc-track, .mc-arc { fill: none; stroke-width: 3; }
+.mc-track { stroke: var(--tile-3); }
+.mc-arc { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 120ms linear; }
+.mc-dot { fill: var(--good); transform-origin: center; transform-box: fill-box; transition: transform 90ms linear; }
+.mc-ring[data-tone=danger] .mc-dot { fill: var(--danger); }
 
 /* ======================================================================================== voice positions */
 .st-pos { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--r-md); background: var(--tile); }
@@ -203,7 +202,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .st-step { animation-name: ui-fade; }
-  .st-prog i, .st-meter .lm i, .st-card .lm i, .st-live .lm i { transition: none; }
+  .st-meter .lm i, .st-card .lm i, .st-live .lm i, .mc-arc, .mc-dot { transition: none; }
 }
 .st-actions-row { flex-direction: row; flex-wrap: wrap; gap: var(--s-2); }
 .st-actions-row > a.ui-btn { display: inline-flex; width: auto; }

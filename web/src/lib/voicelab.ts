@@ -93,6 +93,8 @@ export interface LabClip {
   echoCancellation: boolean
   /** What the browser says about the mic track the take came from (the mic doctor reads it). */
   track?: { label: string; muted: boolean; sampleRate: number }
+  /** The lab context's frame of the first sample (the mic check lines its cue up with it). */
+  startFrame?: number
 }
 
 export interface LabState {
@@ -220,6 +222,12 @@ export interface RecordOptions {
   keepSilent?: boolean
   /** Do not add the take to the Voice lab's list. */
   transient?: boolean
+  /** Also record the browser's own noise filter (a second capture of the mic). Default true. */
+  browserCopy?: boolean
+  /** Every chunk of the raw mic as it arrives, with the lab context's frame of its first sample. */
+  onChunk?: (samples: Float32Array, frame: number) => void
+  /** Checked after every chunk: true ends the take early, keeping what was recorded. */
+  stopWhen?: () => boolean
 }
 
 /**
@@ -245,7 +253,7 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
       rawStream = await openMic(config, false)
       own.push(rawStream)
     }
-    if (!browserStream) {
+    if (!browserStream && opts.browserCopy !== false) {
       try {
         const s = await openMic(config, true)
         own.push(s)
@@ -294,6 +302,7 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
     const raw = new Float32Array(total)
     const browser = browserStream ? new Float32Array(total) : null
     let got = 0
+    let startFrame = -1
     let stopSent = false
     await new Promise<void>((resolve, reject) => {
       const stall = window.setInterval(() => {
@@ -308,7 +317,7 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
         finish()
         reject(err)
       }
-      recorder!.port.onmessage = (event: MessageEvent<{ channels?: Float32Array[]; done?: boolean }>) => {
+      recorder!.port.onmessage = (event: MessageEvent<{ channels?: Float32Array[]; frame?: number; done?: boolean }>) => {
         const data = event.data
         if (data.done) {
           finish()
@@ -317,6 +326,7 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
         }
         const ch = data.channels
         if (!ch || got >= total) return
+        if (startFrame < 0) startFrame = data.frame ?? 0
         const n = Math.min(ch[0].length, total - got)
         raw.set(ch[0].subarray(0, n), got)
         if (browser && ch[1]) browser.set(ch[1].subarray(0, n), got)
@@ -326,24 +336,28 @@ export async function recordClip(opts: RecordOptions = {}): Promise<LabClip> {
         const rms = Math.sqrt(sq / Math.max(1, n))
         opts.onLevel?.(dbOf(rms))
         opts.onSeconds?.(got / sampleRate)
-        if (got >= total && !stopSent) {
+        opts.onChunk?.(raw.subarray(got - n, got), data.frame ?? 0)
+        if ((got >= total || opts.stopWhen?.()) && !stopSent) {
           stopSent = true
           recorder!.port.postMessage('stop')
         }
       }
     })
     if (abort.signal.aborted) throw new LabError('aborted', 'Cancelled')
+    // Ended early: keep what came in.
+    const take = got < total ? raw.slice(0, got) : raw
     let peak = 0
-    for (let i = 0; i < raw.length; i++) peak = Math.max(peak, Math.abs(raw[i]))
+    for (let i = 0; i < take.length; i++) peak = Math.max(peak, Math.abs(take[i]))
     if (peak < 0.002 && !opts.keepSilent) throw new LabError('silent', 'No sound was picked up. Check that the right microphone is selected and not muted.')
     const clip: LabClip = {
       id: nextId++,
       label: defaultLabel(),
       sampleRate,
-      raw,
-      browser,
-      seconds: ms / 1000,
+      raw: take,
+      browser: browser && got < total ? browser.slice(0, got) : browser,
+      seconds: take.length / sampleRate,
       echoCancellation: settings.echoCancellation,
+      startFrame: Math.max(0, startFrame),
     }
     const track = rawStream.getAudioTracks()[0]
     if (track) clip.track = { label: track.label, muted: track.muted, sampleRate: track.getSettings().sampleRate ?? 0 }
