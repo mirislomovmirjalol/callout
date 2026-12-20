@@ -1,3 +1,4 @@
+import type { Row } from './seats-core'
 /** Wire types shared by signaling, mesh and session. */
 import type { DeckClipMessage } from './deck-protocol'
 import type { TacMessage } from './tactics'
@@ -43,6 +44,8 @@ export type SignalData =
   | { sdp: RTCSessionDescriptionInit; gen: number }
   | { candidate: RTCIceCandidateInit; gen: number }
   | { restart: true; gen: number }
+  /** The seat finder's row for the club (seats.ts). gen -1 so an older app never takes it for a restart request. */
+  | { seat: Row; gen: -1 }
 
 export interface ChatMessage {
   id: number

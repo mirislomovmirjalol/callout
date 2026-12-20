@@ -20,7 +20,9 @@ import { pttStore, startPttBridge, stopPttBridge } from './ptt'
 import { getMyColor } from './me'
 import { announce } from './assistant'
 import { featureStore } from './features-settings'
-import { layout, positionsActive } from './positions-core'
+import { positionsActive } from './positions-core'
+import { placementOf, seatStore } from './positions'
+import { receiveSeatRow, stopSeats, syncSeats } from './seats'
 import { playCue } from './sounds'
 import { logSound, playClip, preloadSounds, soundLabel, stopClips } from './soundboard'
 import { resetVoiceFx } from './voice-fx'
@@ -114,18 +116,21 @@ function cue(kind: Parameters<typeof playCue>[0]) {
 }
 
 function patchPeer(id: string, patch: Partial<PeerView>) {
+  let routeChanged = false
   sessionStore.set((state) => {
     const index = state.peers.findIndex((p) => p.id === id)
     if (index === -1) return state
     const current = state.peers[index]
     const keys = Object.keys(patch) as Array<keyof PeerView>
     if (keys.every((k) => Object.is(current[k], patch[k]))) return state
+    // Found to be in the same club (or not any more): their voice moves to their side.
+    routeChanged = 'type' in patch && (current.type === 'lan') !== (patch.type === 'lan')
     const peers = state.peers.slice()
     peers[index] = { ...current, ...patch }
     return { ...state, peers }
   })
   // A priority speaker starting or stopping ducks (or restores) everyone else.
-  if ('speaking' in patch && computeDuck() !== ducked) applyGains()
+  if (routeChanged || ('speaking' in patch && computeDuck() !== ducked)) applyGains()
 }
 
 // ---- gains: volume, local mute, deafen and priority ducking -------------------------
@@ -142,11 +147,15 @@ function targetGain(name: string, deafened: boolean, duck: boolean): number {
   return duck && !isPriority(name) ? base * DUCK_GAIN : base
 }
 
-/** Where each person in my channel sits (-0.35..0.35), or null when voice positions are not active (off, or fewer than 3 people). */
-function placeOf(peers: PeerView[]): Record<string, number> | null {
+/** Two output channels: a mono device (or a headset in call mode that reports one) cannot place a voice. */
+const stereoOut = () => (engine?.ctx.destination.maxChannelCount ?? 2) >= 2
+
+/** Where each person in my channel sits (-1..1), or null when voice positions are not active (off, alone, mono output). */
+function placeOf(): Record<string, number> | null {
+  const state = sessionStore.get()
   const f = featureStore.get()
-  if (!positionsActive(f.positions, peers.length, f.positionsForce)) return null
-  return layout(peers, f.positionMap)
+  if (!positionsActive(f.positions, state.peers.length, stereoOut())) return null
+  return placementOf(state, f).pos
 }
 
 function applyGains() {
@@ -155,9 +164,30 @@ function applyGains() {
   // Fade the ducking in fast and out slowly; other changes use the default short ramp.
   const fadeMs = duck === ducked ? undefined : duck ? DUCK_IN_MS : DUCK_OUT_MS
   ducked = duck
-  const place = placeOf(peers)
+  const place = placeOf()
   for (const peer of peers) muteVoice(peer.id, isLocalMuted(peer.name))
   for (const peer of peers) mesh?.setGain(peer.id, targetGain(peer.name, deafened, duck), getVolume(peer.name) > 100, fadeMs, place ? (place[peer.id] ?? 0) : null)
+  syncSeatFinder(place !== null)
+}
+
+/** The seat finder runs while voices are placed and 3 or more of us share a club (and the browser's own noise
+ *  filter is off: it would wipe out the leaks the finder listens for). */
+function syncSeatFinder(placed: boolean) {
+  const state = sessionStore.get()
+  const club = state.peers.filter((p) => p.type === 'lan').map((p) => p.id)
+  const tap = engine?.micTap()
+  if (!placed || !engine || !state.selfId || club.length < 2 || !tap || tap.noiseSuppression) {
+    if (seatStore.get().status !== 'off') stopSeats()
+    return
+  }
+  syncSeats({
+    ctx: engine.ctx,
+    me: state.selfId,
+    club,
+    mic: () => engine?.micTap()?.stream ?? null,
+    streamOf: (id) => mesh?.streamOf(id) ?? null,
+    send: (to, row) => signaling?.send({ t: 'signal', to, data: { seat: row, gen: -1 } }),
+  })
 }
 
 // ---- phone deck hooks (the logic lives in deck-host.ts) -----------------------------------
@@ -221,6 +251,7 @@ function syncPttBridge(settings: Settings) {
 }
 
 function cleanup() {
+  stopSeats()
   signaling?.close()
   mesh?.destroy()
   engine?.close()
@@ -342,7 +373,7 @@ export async function joinSpace(space: string, name: string, password: string, c
       const peer = sessionStore.get().peers.find((p) => p.id === id)
       return peer ? getVolume(peer.name) > 100 : false
     },
-    pan: (id) => placeOf(sessionStore.get().peers)?.[id] ?? null,
+    pan: (id) => placeOf()?.[id] ?? null,
   })
   micReady = true
   if (joinPending) {
@@ -567,7 +598,9 @@ function onServerMessage(message: ServerMessage) {
       return
     }
     case 'signal': {
-      if (sessionStore.get().peers.some((p) => p.id === message.from)) mesh?.handleSignal(message.from, message.data)
+      if (!sessionStore.get().peers.some((p) => p.id === message.from)) return
+      if ('seat' in message.data) receiveSeatRow(message.from, message.data.seat)
+      else mesh?.handleSignal(message.from, message.data)
       return
     }
     case 'error': {
@@ -662,13 +695,20 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
   applyGains()
 }
 
-// Voice positions switched on or off, or a voice dragged somewhere else.
+// Voice positions switched on or off, a voice dragged somewhere else, a side tapped, or the seat finder found the row.
 let placing = featureStore.get()
 featureStore.subscribe(() => {
   const next = featureStore.get()
-  const changed = next.positions !== placing.positions || next.positionsForce !== placing.positionsForce || next.positionMap !== placing.positionMap
+  const changed = next.positions !== placing.positions || next.positionMap !== placing.positionMap || next.sides !== placing.sides
   placing = next
   if (changed && sessionStore.get().phase === 'room') applyGains()
+})
+let seatRow = seatStore.get().row
+seatStore.subscribe(() => {
+  const next = seatStore.get().row
+  if (next === seatRow) return
+  seatRow = next
+  if (sessionStore.get().phase === 'room') applyGains()
 })
 
 // ---- live settings -------------------------------------------------------------------------

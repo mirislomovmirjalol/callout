@@ -6,8 +6,10 @@
 //   one-click fix lowers the mic volume. A clean fake mic never shows it.
 // - Voice assistant (speechSynthesis stubbed): off by default and silent; on, it says joins, leaves and the mute
 //   notices one at a time with no overlap, and stale items are dropped.
-// - Voice positions: nobody is panned with 2 people; with 3 people everybody is placed within 35 % of the centre
-//   on the placed audio path, and dragging a person saves their spot by name.
+// - Voice positions: on by default, also with 2 people. Browsers on one machine share a network, so they count as
+//   one club: with 2 people the friend sits fully to one side (and both hear it the same way round), with 3 the row
+//   by name puts both friends on one side, nearest first, while the seat finder listens to the club. "Flip sides"
+//   swaps them; dragging a person saves their spot by name; with 2 people left the voice stays placed.
 import { chromium } from 'playwright';
 import { randomBytes } from 'node:crypto';
 
@@ -98,7 +100,7 @@ const browser = await chromium.launch({
 async function open(space, name, { mic = { level: 0.3 }, init, features } = {}) {
   const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1400, height: 800 } });
   await ctx.addInitScript(MIC_STUB, mic);
-  if (features) await ctx.addInitScript((f) => localStorage.setItem('callout.features.v2', JSON.stringify(f)), features);
+  if (features) await ctx.addInitScript((f) => localStorage.setItem('callout.features.v3', JSON.stringify(f)), features);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
@@ -200,33 +202,39 @@ try {
   // ---------------------------------------------------------------- voice positions
   {
     const space = newSpace('pos');
-    const feats = { positions: true };
-    const a = await open(space, 'Anna', { features: feats });
+    const a = await open(space, 'Anna');
     const b = await open(space, 'Bobur');
     await until(async () => (await peers(a)) === 1);
-    await sleep(1500);
-    const places = () => a.page.evaluate(() => window.__callout.placements());
+    const places = (who = a) => who.page.evaluate(() => window.__callout.placements());
     const paths = () => a.page.evaluate(() => window.__callout.peers().map((p) => p.playout));
-    let pl = Object.values(await places());
-    check('positions: nobody is placed with 2 people', pl.length === 1 && pl.every((v) => v === null), JSON.stringify(pl));
-    // The playout path comes with the stats, refreshed every 2 s (peer.ts STATS_INTERVAL_MS), so wait for it.
-    await until(async () => { const p = await paths(); return p.length > 0 && p.every((x) => x !== null); }, 3_000);
-    check('positions: with 2 people the voice plays untouched on the native path', (await paths()).every((x) => x === 'native'), (await paths()).join(','));
+    const idOf = (who, name) => who.page.evaluate((n) => window.__callout.peers().find((p) => p.name === n)?.id, name);
+    const bobId = await idOf(a, 'Bobur');
+    const annaId = await idOf(b, 'Anna');
+    // The route (same network = same club) comes with the stats every 2 s, so wait for the placement to follow it.
+    let ok = await until(async () => (await places())[bobId] === 1 && (await places(b))[annaId] === -1, 10_000);
+    check('positions: on by default with 2 people: the club friend sits fully to one side', ok, JSON.stringify(await places()));
+    check('positions: both hear it the same way round (Bobur on my right, me on his left)', ok, JSON.stringify(await places(b)));
+    await until(async () => (await paths()).every((x) => x === 'placed'), 5_000);
+    check('positions: the placed voice uses the placed path', (await paths()).every((x) => x === 'placed'), (await paths()).join(','));
 
     const c = await open(space, 'Dilnoza');
     await until(async () => (await peers(a)) === 2);
-    const ok = await until(async () => Object.values(await places()).length === 2 && Object.values(await places()).every((v) => v !== null), 8000);
-    pl = Object.values(await places()).filter((v) => v !== null);
-    check('positions: with 3 people everybody gets a place', ok, JSON.stringify(pl));
-    check('positions: gentle, never past 35 %', pl.length === 2 && pl.every((v) => Math.abs(v) <= 0.35 + 1e-6 && Math.abs(v) > 0.01), pl.join(','));
-    check('positions: friends sit on different sides', pl.length === 2 && Math.sign(pl[0]) !== Math.sign(pl[1]), pl.join(','));
-    const placed = await until(async () => (await paths()).every((x) => x === 'placed'), 8000);
-    check('positions: placed voices use the placed path', placed, (await paths()).join(','));
+    const dilId = await idOf(a, 'Dilnoza');
+    ok = await until(async () => { const p = await places(); return p[bobId] === 1 && Math.abs((p[dilId] ?? 0) - 0.85) < 1e-6; }, 10_000);
+    check('positions: with 3 in the club, the row by name puts both on one side, the nearest right beside me', ok, JSON.stringify(await places()));
+    ok = await until(async () => { const s = await a.page.evaluate(() => window.__callout.seats()); return s.status === 'listening' && s.hears.length === 2 && s.frames > 200; }, 10_000);
+    check('positions: the seat finder listens to the club (both voices, frames coming in)', ok, JSON.stringify(await a.page.evaluate(() => { const s = window.__callout.seats(); return { status: s.status, frames: s.frames, hears: s.hears }; })));
 
-    // Dragging a person in Settings saves the place under their name.
+    // Settings: the club state, Flip sides, and a drag saved by name.
     await a.page.getByRole('button', { name: 'Settings' }).first().click();
     await a.page.locator('.tray.show').getByRole('button', { name: /^More/ }).first().click();
     await a.page.getByRole('button', { name: /^Voice positions/ }).first().click();
+    const note = a.page.locator('[data-seats]');
+    await note.waitFor({ state: 'visible', timeout: 5000 });
+    check('positions: the page says it is finding the seats in this club', (await note.getAttribute('data-seats')) === 'listening', await note.innerText());
+    await a.page.getByRole('button', { name: 'Flip sides' }).click();
+    ok = await until(async () => { const p = await places(); return p[bobId] === -1 && Math.abs((p[dilId] ?? 0) + 0.85) < 1e-6; }, 3_000);
+    check('positions: Flip sides moves the club to the other side, order kept', ok, JSON.stringify(await places()));
     const dot = a.page.locator('.pos-dot[data-name="Bobur"]');
     await dot.waitFor({ state: 'visible', timeout: 5000 });
     await sleep(800);
@@ -237,16 +245,17 @@ try {
     await a.page.mouse.move(track.x + track.width - 6, box.y + box.height / 2, { steps: 8 });
     await a.page.mouse.up();
     await sleep(300);
-    const saved = await a.page.evaluate(() => JSON.parse(localStorage.getItem('callout.features.v2') || '{}').positionMap);
-    check('positions: a dragged place is saved by name, limited to 35 %', saved && typeof saved.Bobur === 'number' && Math.abs(saved.Bobur - 0.35) < 0.02, JSON.stringify(saved));
-    const bobId = await a.page.evaluate(() => window.__callout.peers().find((p) => p.name === 'Bobur').id);
+    const saved = await a.page.evaluate(() => JSON.parse(localStorage.getItem('callout.features.v3') || '{}').positionMap);
+    check('positions: a dragged place is saved by name, up to the far right', saved && typeof saved.Bobur === 'number' && Math.abs(saved.Bobur - 1) < 0.03, JSON.stringify(saved));
     const live = (await places())[bobId];
-    check('positions: the voice follows the drag at once', live !== null && live !== undefined && Math.abs(live - 0.35) < 0.02, String(live));
+    check('positions: the voice follows the drag at once', typeof live === 'number' && Math.abs(live - 1) < 0.03, String(live));
 
-    // Back to 2 people: untouched again.
+    // Back to 2 people: still placed, and the seat finder stops (nothing to order).
     await c.ctx.close();
-    const back = await until(async () => Object.values(await places()).every((v) => v === null), 8000);
-    check('positions: when someone leaves and only 2 are left, positions switch off', back, JSON.stringify(await places()));
+    ok = await until(async () => (await peers(a)) === 1 && typeof (await places())[bobId] === 'number', 8000);
+    check('positions: with 2 people left the voice stays placed', ok, JSON.stringify(await places()));
+    ok = await until(async () => (await a.page.evaluate(() => window.__callout.seats().status)) === 'off', 5000);
+    check('positions: the seat finder stops below 3 in the club', ok);
     await b.ctx.close();
     await a.ctx.close();
   }
