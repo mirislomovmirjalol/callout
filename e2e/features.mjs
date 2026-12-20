@@ -266,8 +266,7 @@ try {
 
     // Dragging a person in Settings saves the place under their name.
     await a.page.getByRole('button', { name: 'Settings' }).first().click();
-    await a.page.locator('.tray.show').getByRole('button', { name: /^More/ }).first().click();
-    await a.page.getByRole('button', { name: /^Voice positions/ }).first().click();
+    await a.page.locator('.tray.show .ui-tray-sec', { hasText: 'What I hear' }).first().click();
     const dot = a.page.locator('.pos-dot[data-name="Bobur"]');
     await dot.waitFor({ state: 'visible', timeout: 5000 });
     await sleep(800);

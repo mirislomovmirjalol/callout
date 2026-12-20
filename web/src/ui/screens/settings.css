@@ -91,24 +91,23 @@
 .st-status > div { display: grid; gap: 2px; min-width: 0; }
 
 /* ======================================================================================== sound places */
-/* One row of chips that scrolls sideways. The first chip lines up with the content, the row runs to the tray's edges. */
-.st-places { display: flex; align-items: center; gap: var(--s-2); margin: 0 calc(var(--pane-x, 16px) * -1); padding: 2px var(--pane-x, 16px); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; touch-action: pan-x pan-y; }
-.st-places::-webkit-scrollbar { display: none; }
-.st-place { position: relative; flex: none; display: flex; align-items: center; height: 44px; border-radius: var(--r-full); background: var(--tile); color: var(--fg); scroll-snap-align: start; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out); }
-.st-place:has(.st-place-main:active) { transform: scale(.97); }
-.st-place-main { display: flex; align-items: center; justify-content: center; min-width: 0; max-width: 168px; height: 100%; padding: 0 16px; border-radius: var(--r-full); }
-.st-place-main b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-md); line-height: var(--lh-md); font-weight: 600; letter-spacing: var(--track-md); }
-.st-place:has(.st-place-menu) .st-place-main { padding-right: 6px; }
-.st-place[data-on=true] { background: var(--accent); color: var(--on-accent); }
-.st-place-menu { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 44px; margin-right: 4px; border-radius: var(--r-full); color: var(--fg-2); transition: transform var(--d-press) var(--ease-out), color var(--d-fast) var(--ease-out); }
-.st-place[data-on=true] .st-place-menu { color: var(--on-accent); opacity: .8; }
-.st-place-menu:active { transform: scale(.94); }
-.st-place-upd { flex: none; display: inline-flex; align-items: center; height: 28px; margin-left: 2px; padding: 0 12px; border-radius: var(--r-full); background: var(--on-accent); color: var(--accent); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; transition: transform var(--d-press) var(--ease-out); animation: ui-fade 200ms var(--ease-out) both; }
-.st-place-upd:active { transform: scale(.95); }
-.st-place[data-add] { width: 44px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--fg-2); }
-.st-place[data-add] .st-place-main { width: 100%; padding: 0; }
+/* Tiles, two to a row: the ready-made places, yours, and "Save this place". The chosen one has a ring in the text colour. */
+.st-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.st-place { position: relative; display: flex; min-width: 0; border-radius: var(--r-md); background: var(--tile); color: var(--fg); transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out), box-shadow var(--d-fast) var(--ease-out); }
+.st-place:has(.st-place-main:active) { transform: scale(.98); }
+.st-place-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 88px; padding: 12px 14px; border-radius: inherit; text-align: start; }
+.st-place-main .tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 100%; }
+.st-place-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
+.st-place-main small { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 400; text-wrap: pretty; }
+.st-place[data-on=true] { box-shadow: inset 0 0 0 2px var(--fg); }
+.st-place[data-add] { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--fg-2); }
+.st-place[data-add] .st-place-main { align-items: center; justify-content: center; gap: 4px; font-size: var(--t-body); font-weight: 500; }
 :root[data-input=mouse] .st-place[data-on=false]:hover, :root[data-input=mouse] .st-place[data-add]:hover { background: var(--tile-2); }
+.st-place-menu { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-full); color: var(--fg-2); transition: transform var(--d-press) var(--ease-out), color var(--d-fast) var(--ease-out); }
+.st-place-menu:active { transform: scale(.94); }
 :root[data-input=mouse] .st-place-menu:hover { color: var(--fg); }
+.st-place-upd { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; transition: transform var(--d-press) var(--ease-out); animation: ui-fade 200ms var(--ease-out) both; }
+.st-place-upd:active { transform: scale(.95); }
 .st-save { display: flex; flex-direction: column; gap: var(--s-3); padding-top: 4px; }
 .st-save > .ui-label { margin: 0; }
 
@@ -206,3 +205,37 @@
 }
 .st-actions-row { flex-direction: row; flex-wrap: wrap; gap: var(--s-2); }
 .st-actions-row > a.ui-btn { display: inline-flex; width: auto; }
+
+/* ======================================================================================== room v2: the first level, search, rows */
+.st-home { display: flex; flex-direction: column; gap: var(--s-5); }
+/* The search stays on top of the list while it scrolls; the pane's own colour hides what passes under it. */
+.st-sticky { position: sticky; top: -4px; z-index: 2; margin-top: -4px; padding: 4px 0 2px; background: var(--sf); }
+.st-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-radius: var(--r-full); background: var(--tile); color: var(--fg-2); transition: box-shadow var(--d-fast) var(--ease-out); }
+.st-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.st-search[data-small] { flex: none; height: 36px; margin-bottom: 8px; }
+.st-search > svg { flex: none; }
+.st-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
+.st-search input::-webkit-search-cancel-button, .st-search input::-webkit-search-decoration { display: none; -webkit-appearance: none; }
+.st-search input::placeholder { color: var(--fg-3); }
+.st-search-x { display: none; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--tile-2); color: var(--fg-2); }
+.st-search[data-has] .st-search-x { display: grid; }
+.st-empty { margin: 0; padding: 32px 8px; text-align: center; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: balance; }
+
+/* A section's title with a line on its right ("Adds 32 ms"). */
+.st-sech { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.st-aside { flex: none; padding-right: 4px; color: var(--fg-3); font-size: var(--t-sm); line-height: var(--lh-sm); font-variant-numeric: tabular-nums; }
+.st-sec > .st-note { margin-top: -2px; }
+
+/* A row search can find. `data-lit` is the soft glow after a result is opened: an inset ring and a wash that fade over 1.6 s. */
+.st-hit { position: relative; border-radius: var(--r-md); }
+.st-hit[data-lit]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); animation: st-glow 1.6s var(--ease-out) both; }
+@keyframes st-glow { 0% { opacity: 0; } 14% { opacity: 1; } 100% { opacity: 0; } }
+
+/* A row that opens its list in place. */
+.st-in { margin-top: var(--s-2); animation: ui-fade 200ms var(--ease-out) both; }
+.st-turn { transition: transform 260ms var(--ease-out); }
+.ui-row[aria-expanded=true] .st-turn { transform: rotate(180deg); }
+.ui-row[data-soon] { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.ui-row[data-soon] .tx > :first-child { color: var(--fg-2); }
+.st-soon { flex: none; display: grid; place-items: center; height: 26px; padding: 0 10px; border-radius: var(--r-full); background: var(--tile); color: var(--fg-2); font-size: var(--t-sm); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .st-in, .st-hit[data-lit]::after { animation-name: ui-fade; } .st-turn { transition: none; } }

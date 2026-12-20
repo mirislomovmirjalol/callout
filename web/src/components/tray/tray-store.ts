@@ -44,6 +44,11 @@ export type StepName =
   | 'settings.overlay'
   | 'settings.positions'
   | 'settings.lab'
+  | 'settings.voice'
+  | 'settings.hear'
+  | 'settings.app'
+  | 'settings.tools'
+  | 'settings.search'
   | 'moments.settings'
   | 'cs2'
 
@@ -70,6 +75,10 @@ interface Controller {
 
 /** What the rest of the app needs to know: is a tray open, which step, how deep. */
 export const trayState = createStore({ open: false, name: null as StepName | null, depth: 0 })
+
+/** What is typed in the settings search. The field (in the window's sidebar, or on top of the list on a phone), the
+    results, and the Esc key (which clears it before it closes the window) all read this one place. */
+export const settingsSearch = createStore({ q: '' })
 
 let controller: Controller | null = null
 export function registerTray(c: Controller | null) {

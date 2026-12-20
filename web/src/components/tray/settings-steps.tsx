@@ -1,48 +1,39 @@
 import '@/ui/screens/settings.css'
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
-import { Sq } from '@/ui/kit'
-import { setClubCheckDone } from '@/hooks/use-onboarding'
-import { Row, Segment } from '@/components/tray/ui'
+import { PersonCircle } from '@/components/PersonCircle'
+import { BigRow, SearchField, SearchResults, startMicCheck, warmDoctor } from '@/components/settings-parts'
 import type { StepDef } from '@/components/tray/step-types'
-import { tray, type StepName } from '@/components/tray/tray-store'
-import { useAccount } from '@/lib/account'
-import { useCurrentPlace } from '@/lib/places'
-import { updateSettings, useSetting, type ThemeChoice } from '@/lib/settings'
-import { LANGS, lang, setLang, t, type Lang } from '@/lib/i18n'
+import { settingsSearch, tray, type StepName } from '@/components/tray/tray-store'
+import { setClubCheckDone } from '@/hooks/use-onboarding'
+import { personIndex, useAccount } from '@/lib/account'
+import { t } from '@/lib/i18n'
+import { FIRST_BLOCK, GROUP_STEP, GROUPS, OLD_STEPS, type GroupId } from '@/lib/settings-index'
+import { useStore } from '@/lib/store'
+import type { IconName } from '@/components/Icon'
+import type { PageProps } from '@/components/settings-sections'
 
 type Sections = typeof import('@/components/settings-sections')
 const sections = () => import('@/components/settings-sections')
 /** The settings pages are a chunk of their own: nothing of them loads until a tray step needs one (or the browser is idle). */
 export const warmSettings = () => void sections()
-function page(name: keyof Sections): ComponentType {
-  const Page = lazy(() => sections().then((m) => ({ default: m[name] as ComponentType })))
-  return function SettingsPage() {
+function page(name: keyof Sections): ComponentType<PageProps> {
+  const Page = lazy(() => sections().then((m) => ({ default: m[name] as ComponentType<PageProps> })))
+  return function SettingsPage(props: PageProps) {
     return (
       <Suspense fallback={null}>
-        <Page />
+        <Page {...props} />
       </Suspense>
     )
   }
 }
-const SoundSection = page('SoundSection')
-const TuneSection = page('TuneSection')
-const GateSection = page('GateSection')
-const LevelSection = page('LevelSection')
-const DelaySection = page('DelaySection')
-const AlertsSection = page('AlertsSection')
-const MoreSection = page('MoreSection')
-const MicSection = page('MicSection')
-const OutputSection = page('OutputSection')
-const NoiseSection = page('NoiseSection')
-const PttSection = page('PttSection')
-const OverlaySection = page('OverlaySection')
-const ShortcutsSection = page('ShortcutsSection')
-const OverlayRow = page('OverlayRow')
+const VoicePage = page('VoicePage')
+const HearPage = page('HearPage')
+const DelayPage = page('DelayPage')
+const AlertsPage = page('AlertsPage')
+const AppPage = page('AppPage')
+const ToolsPage = page('ToolsPage')
 
-const VoiceLabSection = lazy(() => import('@/components/VoiceLab').then((m) => ({ default: m.VoiceLabSection })))
 const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({ default: m.MicDoctorBody })))
-const AssistantBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.AssistantBody })))
-const PositionsBody = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PositionsBody })))
 const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ default: m.PlaceBody })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
 // The Moments pages are written elsewhere: loose lookups so a missing export is an empty step, not a build error.
@@ -51,64 +42,66 @@ const clipsBody = (name: 'MomentsSettingsBody' | 'GameBody') =>
 const MomentsSettingsBody = clipsBody('MomentsSettingsBody')
 const GameBody = clipsBody('GameBody')
 
-const THEMES = (): Array<{ value: ThemeChoice; label: string }> => [
-  { value: 'system', label: t('System') },
-  { value: 'light', label: t('Light') },
-  { value: 'dark', label: t('Dark') },
-]
-const LANG_OPTIONS = LANGS.map((l) => ({ value: l.id, label: l.label }))
-
-/** The language: changing it reloads the page. */
-function LangRow() {
-  return (
-    <div className="aprow st-pick">
-      <div className="st-pick-h">
-        <Sq icon="chat" color="var(--green)" />
-        <span>{t('Language')}</span>
-      </div>
-      <Segment label={t('Language')} value={lang()} options={LANG_OPTIONS} onChange={(v: Lang) => setLang(v)} />
-    </div>
-  )
+/** Level 1's rows: the group's icon and colour. */
+const LOOK: Record<GroupId, { icon: IconName; tint: string }> = {
+  voice: { icon: 'mic', tint: 'var(--blue)' },
+  hear: { icon: 'headphones', tint: 'var(--teal)' },
+  delay: { icon: 'monitor', tint: 'var(--orange)' },
+  alerts: { icon: 'bell', tint: 'var(--red)' },
+  account: { icon: 'user', tint: 'var(--green)' },
+  app: { icon: 'sliders', tint: 'var(--indigo)' },
+  tools: { icon: 'star', tint: 'var(--gold)' },
 }
 
-/** Appearance is a switch inside its own row: there is no page to open for it. */
-function ThemeRow() {
-  const theme = useSetting('theme')
-  return (
-    <div className="aprow st-pick">
-      <div className="st-pick-h">
-        <Sq icon={theme === 'light' ? 'sun' : 'moonl'} color="var(--indigo)" />
-        <span>{t('Appearance')}</span>
-      </div>
-      <Segment label={t('Appearance')} value={theme} options={THEMES()} onChange={(v) => updateSettings({ theme: v })} />
-    </div>
-  )
-}
-
-/** Five rows at most (the phone deck lives in Moments, Live). The sound is the one that matters, so it is second, with the place you are at as its value. */
+/**
+ * Level 1: search on top, "Check my mic", then the groups in two blocks. Every other row is one level down, on its
+ * group's page. (With a mouse this step is the window, which opens on My voice: TrayHost shows that page instead.)
+ */
 function SettingsList() {
   const available = useAccount((s) => s.available)
   const user = useAccount((s) => s.user)
-  const cues = useSetting('cues')
-  const cur = useCurrentPlace()
+  const q = useStore(settingsSearch, (s) => s.q).trim()
+  useEffect(warmDoctor, [])
+  const row = (id: GroupId) => {
+    const g = GROUPS.find((x) => x.id === id)!
+    const look = LOOK[id]
+    if (id === 'account') {
+      if (!available) return null
+      return (
+        <BigRow
+          key={id}
+          lead={user ? <PersonCircle name={user.name} color={personIndex(user.color)} glyph={user.glyph} size={40} /> : undefined}
+          icon={look.icon}
+          tint={look.tint}
+          label={user ? t(g.label) : t('Sign in')}
+          hint={user ? t(g.hint) : undefined}
+          onClick={() => tray.go(user ? 'account' : 'signin')}
+        />
+      )
+    }
+    return <BigRow key={id} icon={look.icon} tint={look.tint} label={t(g.label)} hint={t(g.hint)} onClick={() => tray.go(GROUP_STEP[id] as StepName)} />
+  }
   return (
-    <div className="ui-stack">
-      {available && <Row icon="user" tint="var(--green)" label={user ? t('Account') : t('Sign in')} value={user?.name} onClick={() => tray.go(user ? 'account' : 'signin')} />}
-      <Row icon="mic" tint="var(--blue)" label={t('Sound')} value={cur ? (cur.id.startsWith('preset:') ? t(cur.name) : cur.name) : t('Custom')} onClick={() => tray.go('settings.sound')} />
-      <Row icon="bell" tint="var(--red)" label={t('Alerts')} value={cues ? t('On') : t('Off')} onClick={() => tray.go('settings.alerts')} />
-      <ThemeRow />
-      <LangRow />
-      <Row icon="sliders" tint="var(--graphite)" label={t('More')} onClick={() => tray.go('settings.more')} />
+    <div className="st-home">
+      <div className="st-sticky">
+        <SearchField />
+      </div>
+      {q ? (
+        <SearchResults />
+      ) : (
+        <>
+          <BigRow icon="wave" tint="var(--green)" label={t('Check my mic')} hint={t('Tunes you in 5 seconds')} onClick={startMicCheck} />
+          <div className="ui-stack">{GROUPS.slice(0, FIRST_BLOCK).map((g) => row(g.id))}</div>
+          <div className="ui-stack">{GROUPS.slice(FIRST_BLOCK).map((g) => row(g.id))}</div>
+        </>
+      )}
     </div>
   )
 }
 
-function LabBody() {
-  return (
-    <Suspense fallback={null}>
-      <VoiceLabSection />
-    </Suspense>
-  )
+/** The window's right side while something is typed in the sidebar's search. */
+function SearchPage() {
+  return <SearchResults />
 }
 
 function DoctorBody() {
@@ -117,22 +110,6 @@ function DoctorBody() {
   return (
     <Suspense fallback={null}>
       <MicDoctorBody />
-    </Suspense>
-  )
-}
-
-function AssistantStep() {
-  return (
-    <Suspense fallback={null}>
-      <AssistantBody />
-    </Suspense>
-  )
-}
-
-function PositionsStep() {
-  return (
-    <Suspense fallback={null}>
-      <PositionsBody />
     </Suspense>
   )
 }
@@ -149,9 +126,6 @@ function PhoneBody() {
   return (
     <Suspense fallback={null}>
       <PairPanel />
-      <div className="ui-stack st-after">
-        <OverlayRow />
-      </div>
     </Suspense>
   )
 }
@@ -173,28 +147,45 @@ function Cs2Step() {
 }
 
 const def = (title: string, Body: StepDef['Body'], extra?: Partial<StepDef>): StepDef => ({ title: () => title, Body, ...extra })
+const groupLabel = (id: GroupId) => t(GROUPS.find((g) => g.id === id)!.label)
+
+const PAGES: Partial<Record<GroupId, ComponentType<PageProps>>> = { voice: VoicePage, hear: HearPage, delay: DelayPage, alerts: AlertsPage, app: AppPage, tools: ToolsPage }
+
+/** An old step name: it still opens (it is called from files that were not moved), on its group's page, at the row it was about. */
+function alias(name: string): StepDef {
+  const to = OLD_STEPS[name]
+  const Page = PAGES[to.group]!
+  return def(groupLabel(to.group), (p: PageProps) => <Page hl={p.hl ?? to.row} open={p.open ?? to.open} />)
+}
 
 export const SETTINGS_STEPS: Record<Extract<StepName, 'settings' | 'doctor' | 'phone' | 'moments.settings' | 'cs2' | `settings.${string}`>, StepDef> = {
   settings: def(t('Settings'), SettingsList),
+  'settings.search': def(t('Search'), SearchPage),
   doctor: def(t('Check my mic'), DoctorBody),
-  phone: def(t('Phone and overlay'), PhoneBody),
+  phone: def(t('Phone remote'), PhoneBody),
   'moments.settings': def(t('Recording'), MomentsSettingsStep),
   cs2: def('Counter-Strike 2', Cs2Step),
-  'settings.sound': def(t('Sound'), SoundSection),
   'settings.place': def(t('Sound place'), PlaceStep, { title: (p) => (p.id ? t('Sound place') : t('Save this place')) }),
-  'settings.tune': def(t('More sound settings'), TuneSection),
-  'settings.mic': def(t('Microphone'), MicSection),
-  'settings.out': def(t('Headphones'), OutputSection),
-  'settings.noise': def(t('Noise filter'), NoiseSection),
-  'settings.gate': def(t('How loud you must be'), GateSection),
-  'settings.level': def(t('Mic volume'), LevelSection),
-  'settings.delay': def(t('Delay'), DelaySection),
-  'settings.ptt': def(t('Push to talk'), PttSection),
-  'settings.alerts': def(t('Alerts'), AlertsSection),
-  'settings.assistant': def(t('Voice assistant'), AssistantStep),
-  'settings.more': def(t('More'), MoreSection),
-  'settings.keys': def(t('Shortcuts'), ShortcutsSection),
-  'settings.overlay': def(t('Overlay'), OverlaySection),
-  'settings.positions': def(t('Voice positions'), PositionsStep),
-  'settings.lab': def(t('Voice lab'), LabBody),
+  // The group pages.
+  'settings.voice': def(groupLabel('voice'), VoicePage),
+  'settings.hear': def(groupLabel('hear'), HearPage),
+  'settings.delay': def(groupLabel('delay'), DelayPage),
+  'settings.alerts': def(groupLabel('alerts'), AlertsPage),
+  'settings.app': def(groupLabel('app'), AppPage),
+  'settings.tools': def(groupLabel('tools'), ToolsPage),
+  // The old names.
+  'settings.sound': alias('settings.sound'),
+  'settings.tune': alias('settings.tune'),
+  'settings.mic': alias('settings.mic'),
+  'settings.out': alias('settings.out'),
+  'settings.noise': alias('settings.noise'),
+  'settings.gate': alias('settings.gate'),
+  'settings.level': alias('settings.level'),
+  'settings.ptt': alias('settings.ptt'),
+  'settings.assistant': alias('settings.assistant'),
+  'settings.more': alias('settings.more'),
+  'settings.keys': alias('settings.keys'),
+  'settings.overlay': alias('settings.overlay'),
+  'settings.positions': alias('settings.positions'),
+  'settings.lab': alias('settings.lab'),
 }

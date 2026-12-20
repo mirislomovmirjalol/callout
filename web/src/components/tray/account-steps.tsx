@@ -4,6 +4,7 @@ import { PersonCircle } from '@/components/PersonCircle'
 import { LookForm, Notice, say } from '@/components/account/account-ui'
 import { AuthField, AuthForm, authProblem, type AuthMode } from '@/components/account/AuthForm'
 import { QrSignIn } from '@/components/account/QrSignIn'
+import { Hit, useGlow } from '@/components/settings-parts'
 import { QrDots } from '@/components/tray/QrDots'
 import { tray, trayState } from '@/components/tray/tray-store'
 import { Btn, Row, Sq, ToggleRow } from '@/components/tray/ui'
@@ -55,39 +56,79 @@ function PhoneSignInBody() {
 
 /* ------------------------------------------------------------------ account */
 
-function AccountBody() {
+function AccountBody({ hl }: { hl?: string }) {
   const user = useAccount((s) => s.user)
   const friends = useAccount((s) => s.friends.length)
   const incoming = useAccount((s) => s.incoming.length)
   const kind = useAccount((s) => s.deviceKind)
+  const invisible = useAccount((s) => s.user?.invisible ?? false)
+  const [busy, setBusy] = useState(false)
+  const [bad, setBad] = useState('')
+  const root = useGlow(hl)
   useEffect(() => {
     if (!user) tray.go('signin')
   }, [user])
   if (!user) return null
   const club = isClubDevice()
+  // Same call as it was on the Devices page: every device is signed out, this one too.
+  const everywhere = async () => {
+    setBusy(true)
+    setBad('')
+    try {
+      await api('/devices/revoke-all', 'POST', {})
+      await signOut()
+      tray.close()
+    } catch (e) {
+      setBad(say(e))
+      setBusy(false)
+    }
+  }
   return (
-    <div className="ac-page">
+    <div className="ac-page" ref={root}>
       <div className="tr-person">
         <PersonCircle name={user.name} color={personIndex(user.color)} glyph={user.glyph} size={88} />
         <div className="nm">{user.name}</div>
         <div className="sub">{user.username ? `@${user.username}` : kind === 'pc' ? t('Signed in on this computer for 12 hours') : t('Signed in on this phone')}</div>
       </div>
+      {bad && <Notice kind="bad" text={bad} />}
       <div className="ui-stack">
-        <Row icon="user" tint="var(--blue)" label={t('Name and look')} onClick={() => tray.go('profile')} />
-        <Row icon="users" tint="var(--green)" label={t('Friends')} value={incoming > 0 ? t('{n} new', { n: incoming }) : friends > 0 ? String(friends) : ''} onClick={() => tray.go('friends')} />
-        <Row icon="monitor" tint="var(--indigo)" label={t('Devices')} onClick={() => tray.go('devices')} />
-        {user.username && <Row icon="lock" tint="var(--violet)" label={t('Password')} onClick={() => tray.go('password')} />}
-        <Row
-          icon="leave"
-          tint="var(--red)"
-          tone="danger"
-          label={t('Sign out')}
-          chevron={false}
-          onClick={async () => {
-            await signOut()
-            tray.close()
-          }}
-        />
+        <Hit id="look">
+          <Row icon="user" tint="var(--blue)" label={t('Name and look')} onClick={() => tray.go('profile')} />
+        </Hit>
+        <Hit id="friends">
+          <Row icon="users" tint="var(--green)" label={t('Friends')} value={incoming > 0 ? t('{n} new', { n: incoming }) : friends > 0 ? String(friends) : ''} onClick={() => tray.go('friends')} />
+        </Hit>
+        <Hit id="devices">
+          <Row icon="monitor" tint="var(--indigo)" label={t('Devices')} onClick={() => tray.go('devices')} />
+        </Hit>
+        {user.username && (
+          <Hit id="password">
+            <Row icon="lock" tint="var(--violet)" label={t('Change password')} onClick={() => tray.go('password')} />
+          </Hit>
+        )}
+        <Hit id="offline">
+          <ToggleRow icon="moon" tint="var(--indigo)" label={t('Appear offline')} hint={t('Friends do not see when you are online')} on={invisible} onChange={(v) => void setInvisible(v)} />
+        </Hit>
+      </div>
+      <div className="ui-stack">
+        <Hit id="signout">
+          <Row
+            icon="leave"
+            tint="var(--red)"
+            tone="danger"
+            label={t('Sign out')}
+            chevron={false}
+            onClick={async () => {
+              await signOut()
+              tray.close()
+            }}
+          />
+        </Hit>
+        {kind === 'phone' && (
+          <Hit id="signoutall">
+            <Btn tone="quiet" label={t('Sign out everywhere')} disabled={busy} onClick={() => void everywhere()} />
+          </Hit>
+        )}
       </div>
       {club && <Note>{t('Shared computer. Signing out clears your rooms and name.')}</Note>}
     </div>
@@ -167,7 +208,6 @@ function DevicesBody() {
   const [list, setList] = useState<Device[] | null>(null)
   const [bad, setBad] = useState('')
   const [busy, setBusy] = useState('')
-  const me = useAccount((s) => s.deviceKind)
   const load = useCallback(async () => {
     try {
       setList((await api<{ devices: Device[] }>('/devices')).devices)
@@ -193,17 +233,6 @@ function DevicesBody() {
       setBad(say(e))
     }
     setBusy('')
-  }
-  const everywhere = async () => {
-    setBusy('*')
-    try {
-      await api('/devices/revoke-all', 'POST', {})
-      await signOut()
-      tray.close()
-    } catch (e) {
-      setBad(say(e))
-      setBusy('')
-    }
   }
   return (
     <div className="ac-page">
@@ -231,7 +260,6 @@ function DevicesBody() {
         ))}
         {list === null && !bad && <p className="ac-load">{t('Loading')}</p>}
       </div>
-      {me === 'phone' && list && list.length > 1 && <Btn tone="quiet" label={t('Sign out everywhere')} disabled={busy !== ''} onClick={() => void everywhere()} />}
     </div>
   )
 }
@@ -239,7 +267,6 @@ function DevicesBody() {
 /* ------------------------------------------------------------------ friends */
 
 function FriendsBody() {
-  const invisible = useAccount((s) => s.user?.invisible ?? false)
   const friends = useAccount((s) => s.friends)
   const incoming = useAccount((s) => s.incoming)
   const [link, setLink] = useState('')
@@ -270,9 +297,6 @@ function FriendsBody() {
   return (
     <div className="ac-page">
       {bad && <Notice kind="bad" text={bad} />}
-      <div className="ui-stack">
-        <ToggleRow icon="moon" tint="var(--indigo)" label={t('Appear offline')} hint={t('Friends do not see when you are online')} on={invisible} onChange={(v) => void setInvisible(v)} />
-      </div>
       {incoming.length > 0 && (
         <div className="ui-stack">
           {incoming.map((f) => (

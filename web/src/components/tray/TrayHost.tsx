@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '@/lib/i18n'
 import { OPEN, RESIZE, Spring, clamp, lerp, reducedMotion } from '@/lib/spring'
 import type { StepDef } from './step-types'
@@ -6,10 +6,12 @@ import { keyboardInset, visibleHeight } from '@/lib/keyboard'
 import { inputKind, layout, safeInsets } from '@/lib/layout'
 import { panelStore } from '@/lib/panel'
 import { device } from '@/lib/device'
-import { accountStore, useAccount } from '@/lib/account'
+import { useAccount } from '@/lib/account'
 import { Sq } from '@/ui/kit'
+import { SearchField, startMicCheck, warmDoctor } from '@/components/settings-parts'
+import { GROUP_STEP, OLD_STEPS } from '@/lib/settings-index'
 import type { IconName } from '@/components/Icon'
-import { registerTray, trayState, type CloseOptions, type OpenOptions, type StepName, type StepParams } from './tray-store'
+import { registerTray, settingsSearch, trayState, type CloseOptions, type OpenOptions, type StepName, type StepParams } from './tray-store'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
 const FOCUSABLE =
@@ -47,8 +49,14 @@ type Mode = 'sheet' | 'side' | 'pop' | 'card' | 'window'
 const scaled = (m: Mode) => m === 'pop' || m === 'card' || m === 'window'
 
 const POP_W = 360
-/** Popovers, cards and windows open quicker than a sheet travels: critically damped, settled in about 160 ms. */
-const QUICK = { k: 2000, c: 89, m: 1 }
+/** Popovers, cards and windows open in 220 ms (ease-out) from .96, and close in 140 ms to .98 (SPEC-room-v2, Motion). A
+    sheet opens on the OPEN spring and closes in 240 ms on the drawer curve. With reduced motion all of it is a 200 ms fade. */
+const POP_IN_MS = 220
+const POP_OUT_MS = 140
+const SHEET_OUT_MS = 240
+const FADE_MS = 200
+const DRAWER = 'cubic-bezier(.32,.72,0,1)'
+const CLOSE_SCALE = 0.98
 /** Between a popover and its control: the arrow lives in it. */
 const GAP = 10
 
@@ -63,58 +71,77 @@ function sizeOf(n: StepName): 'small' | 'window' {
   return (settingsFamily(n) && !SMALL_SETTINGS.includes(n)) || ACCOUNT_PAGES.includes(n) ? 'window' : 'small'
 }
 
-/** The window's sidebar. Account is first while accounts exist; signed out it is the way in. */
+/** The window's sidebar: "Check my mic", then My voice, What I hear, Delay and Alerts, then Account (while accounts
+    exist; signed out it is the way in), App and Game tools. `gap` leaves some air above the first of a block. */
 interface Section {
   name: StepName
   icon: IconName
   tint: string
-  label?: () => string
+  gap?: boolean
 }
-const SECTIONS: Section[] = [
-  { name: 'settings', icon: 'sliders', tint: 'var(--graphite)', label: () => t('General') },
-  { name: 'settings.sound', icon: 'mic', tint: 'var(--blue)' },
+const CHECK: Section = { name: 'doctor', icon: 'wave', tint: 'var(--green)' }
+const FIRST: Section[] = [
+  { name: 'settings.voice', icon: 'mic', tint: 'var(--blue)', gap: true },
+  { name: 'settings.hear', icon: 'headphones', tint: 'var(--teal)' },
+  { name: 'settings.delay', icon: 'monitor', tint: 'var(--orange)' },
   { name: 'settings.alerts', icon: 'bell', tint: 'var(--red)' },
-  { name: 'settings.keys', icon: 'keyboard', tint: 'var(--graphite)' },
-  { name: 'phone', icon: 'phone', tint: 'var(--violet)' },
-  { name: 'moments.settings', icon: 'film', tint: 'var(--orange)' },
-  { name: 'cs2', icon: 'star', tint: 'var(--gold)' },
-  { name: 'settings.more', icon: 'more', tint: 'var(--graphite)' },
 ]
+const APP: Section = { name: 'settings.app', icon: 'sliders', tint: 'var(--indigo)' }
+const TOOLS: Section = { name: 'settings.tools', icon: 'star', tint: 'var(--gold)' }
 function sections(available: boolean, signedIn: boolean): Section[] {
-  if (!available) return SECTIONS
-  return [{ name: signedIn ? 'account' : 'signin', icon: 'user', tint: 'var(--green)' }, ...SECTIONS]
+  const who: Section[] = available ? [{ name: signedIn ? 'account' : 'signin', icon: 'user', tint: 'var(--green)', gap: true }] : []
+  return [CHECK, ...FIRST, ...who, who.length ? APP : { ...APP, gap: true }, TOOLS]
 }
-const currentSections = () => {
-  const a = accountStore.get()
-  return sections(a.available, !!a.user)
+const GROUP_STEPS = new Set<string>(Object.values(GROUP_STEP))
+/** The sidebar section a step belongs to: a group's page is its own, and the old step names, Save this place, the
+    phone remote, CS2 and the recording settings belong to the group they now live in. */
+function sectionOf(n: StepName): StepName | null {
+  if (n === 'settings' || n === 'settings.place') return 'settings.voice'
+  if (n === 'doctor') return 'doctor'
+  if (n === 'phone') return 'settings.app'
+  if (n === 'cs2' || n === 'moments.settings') return 'settings.tools'
+  if (n in OLD_STEPS) return GROUP_STEP[OLD_STEPS[n].group] as StepName
+  if (GROUP_STEPS.has(n)) return n === 'account' ? 'account' : n
+  if (ACCOUNT_PAGES.includes(n)) return 'account'
+  if (n === 'signin' || n === 'signin.phone') return 'signin'
+  return null
 }
-/** The section a stack is in: the deepest entry that is one. The account pages count as Account. */
+/** A page of the window, like picking it in the sidebar: going there replaces what is shown instead of stacking on it. */
+const isPage = (n: StepName) => n === 'settings' || n === 'settings.search' || n === 'doctor' || n === 'signin' || n in OLD_STEPS || GROUP_STEPS.has(n)
+
+/** In the window "Settings" is its first page, My voice. */
+const stepDef = (n: StepName, win: boolean): StepDef => STEPS![n === 'settings' && win ? 'settings.voice' : n]
+/** The section a stack is in: the deepest entry that is one. */
 function activeSection(stack: Entry[], list: Section[]): StepName | null {
   for (let i = stack.length - 1; i >= 0; i--) {
-    const n = stack[i].name
-    const hit = list.find((x) => x.name === n || (x.name === 'account' && ACCOUNT_PAGES.includes(n)))
-    if (hit) return hit.name
+    const sec = sectionOf(stack[i].name)
+    if (sec && list.some((x) => x.name === sec)) return sec
   }
   return null
 }
 const stepLabel = (n: StepName, p: StepParams = {}) => {
-  const step = STEPS?.[n]
-  if (!step) return ''
-  return SECTIONS.find((x) => x.name === n)?.label?.() ?? (step.title(p) || step.aria?.(p) || '')
+  if (!STEPS) return ''
+  const step = stepDef(n, true)
+  return step.title(p) || step.aria?.(p) || ''
 }
 
 /** The control a tray was asked for from: the last thing pressed, or the focused control when a key did it. A
     shortcut key or a timer opens it with nothing to point at. */
 const ANCHORABLE = 'button,a[href],[role=button],[role=tab],[role=menuitem],summary,[tabindex]:not([tabindex="-1"])'
 let lastInput: { el: HTMLElement | null; t: number } = { el: null, t: 0 }
+/** What the last input of any kind was, even inside the tray: a tray that a key opens or closes has no motion. */
+let lastKind: { key: boolean; t: number } = { key: false, t: 0 }
+const byKey = () => lastKind.key && performance.now() - lastKind.t < 1500
 function trackInput() {
   const own = (n: Element) => !!n.closest('.ui-tray,.ui-scrim')
   const down = (ev: PointerEvent) => {
+    lastKind = { key: false, t: performance.now() }
     const tg = ev.target
     if (!(tg instanceof Element) || own(tg)) return
     lastInput = { el: tg.closest<HTMLElement>(ANCHORABLE), t: performance.now() }
   }
   const key = (ev: KeyboardEvent) => {
+    lastKind = { key: true, t: performance.now() }
     const a = document.activeElement
     if (a instanceof Element && own(a)) return
     const press = ev.key === 'Enter' || ev.key === ' '
@@ -213,6 +240,14 @@ export function TrayHost() {
     closeAnims: [] as Animation[],
     /** Where an interrupted close was when the tray was opened again: the open spring starts from here. */
     resume: null as { y: number; v: number } | null,
+    /** The fade or pop that opens a card, a window or any tray under reduced motion (the spring opens a sheet). */
+    openAnims: [] as Animation[],
+    /** How long the close that is running takes. */
+    closeDur: POP_OUT_MS,
+    /** The step change that is coming goes back (the old content leaves toward the viewer). */
+    back: false,
+    /** The next change of step has no motion (Esc stepped back). */
+    still: false,
   })
   const springs = useRef<{ ys: Spring; hs: Spring; bk: Spring } | null>(null)
   if (!springs.current) {
@@ -431,10 +466,39 @@ export function TrayHost() {
     ;(f ?? el.current)?.focus({ preventScroll: true })
   }
 
+  const cancelOpenAnims = () => {
+    s.current.openAnims.forEach((a) => a.cancel())
+    s.current.openAnims = []
+  }
+
+  /** How far the tray looks open right now (0 gone, 1 open), whatever is moving it. */
+  const progress = () => {
+    const st = s.current
+    const e = el.current
+    if (e && st.openAnims.length) return clamp(Number(getComputedStyle(e).opacity), 0, 1)
+    return scaled(st.mode) ? clamp(1 - st.y, 0, 1) : clamp(1 - st.y / st.Y0, 0, 1)
+  }
+
+  /** A card or window pops in (220 ms ease-out from .96); under reduced motion everything is a 200 ms fade. Transform and
+      opacity only, on the compositor. The tray already rests in its open state: this runs over it. */
+  const settleIn = (p0: number) => {
+    const e = el.current
+    const sc = scrim.current
+    const st = s.current
+    if (!e || !sc) return
+    const calm = reducedMotion()
+    const dur = calm ? FADE_MS : POP_IN_MS
+    const keys: Keyframe[] = calm ? [{ opacity: p0 }, { opacity: 1 }] : [{ opacity: p0, transform: grow(p0) }, { opacity: 1, transform: 'none' }]
+    st.openAnims = [e.animate(keys, { duration: dur, easing: calm ? 'ease-out' : OUT })]
+    if (st.mode !== 'pop') st.openAnims.push(sc.animate([{ opacity: p0 }, { opacity: 1 }], { duration: dur, easing: 'ease-out' }))
+    st.openAnims[0].onfinish = () => (st.openAnims = [])
+  }
+
   /** Change shape while open (the phone turned, a popover lost its room): straight to the new resting place. */
   const reshape = (m: Mode) => {
     const st = s.current
     ys.stop()
+    cancelOpenAnims()
     applyMode(m)
     ROOT.toggleAttribute('data-dim', m !== 'pop')
     settle()
@@ -483,6 +547,8 @@ export function TrayHost() {
       st.closing = false
       st.open = true
       st.fresh = true
+      settingsSearch.patch({ q: '' })
+      if (mouse() && settingsFamily(name)) warmDoctor()
       applyMode(mouse() ? (sizeOf(name) === 'window' ? 'window' : anchor ? 'pop' : 'card') : landscapePhone() ? 'side' : 'sheet')
       if (el.current) el.current.style.display = ''
       // Straight away, not only in the effect: a popover that became a window closes and opens in one go.
@@ -511,7 +577,8 @@ export function TrayHost() {
         return
       }
       // In the window a section is a place of its own, like picking it in the sidebar: no way back to the last one.
-      if (!back && name && st.mode === 'window' && currentSections().some((x) => x.name === name)) reset = true
+      if (!back && name && st.mode === 'window' && isPage(name)) reset = true
+      st.back = back
       let e: Entry
       if (back) {
         st.stack.pop()
@@ -544,6 +611,7 @@ export function TrayHost() {
         if (e) e.style.display = 'none'
         st.closeAnims.forEach((a) => a.cancel())
         st.closeAnims = []
+        cancelOpenAnims()
         st.open = false
         st.closing = false
         if (e) {
@@ -571,22 +639,25 @@ export function TrayHost() {
         o.done?.()
       }
       ys.stop()
+      // An open that is still running: leave from where it has got to.
+      const p0 = progress()
+      cancelOpenAnims()
       if (!e || !sc || o.instant) return done()
-      // 140 ms, accelerating (the one ease-in: it is leaving the screen). Transform and opacity only, handed to
-      // the compositor, so a busy main thread cannot make it stutter. Unmounts after it ends.
+      // Transform and opacity only, handed to the compositor, so a busy main thread cannot make it stutter. Unmounts
+      // after it ends. A sheet slides down on the drawer curve; a card or window fades to .98; reduced motion fades.
       const rm = reducedMotion()
-      const dur = rm ? 100 : 140
-      const sc0 = scaled(st.mode)
-      const p0 = sc0 ? clamp(1 - st.y, 0, 1) : clamp(1 - st.y / st.Y0, 0, 1)
-      const keys: Keyframe[] = sc0
-        ? [
-            { transform: grow(p0), opacity: p0 },
-            { transform: grow(0), opacity: 0 },
-          ]
-        : rm
-          ? [{ opacity: p0 }, { opacity: 0 }]
-          : [{ transform: slide(st.y) }, { transform: slide(st.Y0) }]
-      const main = e.animate(keys, { duration: dur, easing: 'cubic-bezier(.11,0,.5,0)', fill: 'forwards' })
+      const sheet = !scaled(st.mode)
+      const dur = rm ? FADE_MS : sheet ? SHEET_OUT_MS : POP_OUT_MS
+      st.closeDur = dur
+      const keys: Keyframe[] = rm
+        ? [{ opacity: p0 }, { opacity: 0 }]
+        : sheet
+          ? [{ transform: slide(st.y) }, { transform: slide(st.Y0) }]
+          : [
+              { transform: grow(p0), opacity: p0 },
+              { transform: `scale(${CLOSE_SCALE})`, opacity: 0 },
+            ]
+      const main = e.animate(keys, { duration: dur, easing: rm ? 'ease-out' : sheet ? DRAWER : OUT, fill: 'forwards' })
       st.closeAnims = [main]
       if (st.mode !== 'pop') st.closeAnims.push(sc.animate([{ opacity: p0 }, { opacity: 0 }], { duration: dur, easing: 'cubic-bezier(.5,1,.89,1)', fill: 'forwards' }))
       main.onfinish = done
@@ -611,7 +682,7 @@ export function TrayHost() {
     let v = 0
     if (main && typeof main.currentTime === 'number') {
       const t = main.currentTime
-      main.currentTime = Math.min(140, t + 6)
+      main.currentTime = Math.min(st.closeDur, t + 6)
       v = (read() - y) / 0.006
       main.currentTime = t
     }
@@ -652,8 +723,8 @@ export function TrayHost() {
     lastKey.current = cur.key
     const e = el.current
     if (!e) return
-    const step = STEPS![cur.name]
     const win = st.mode === 'window'
+    const step = stepDef(cur.name, win)
     const title = win ? stepLabel(cur.name, cur.params) : step.title(cur.params)
     const multi = st.stack.length > 1
     e.toggleAttribute('data-deep', multi)
@@ -674,39 +745,61 @@ export function TrayHost() {
       settle()
       st.Y0 = restY0()
       ys.eps = scaled(st.mode) ? 0.0008 : 0.05
-      Object.assign(ys, scaled(st.mode) ? QUICK : OPEN)
+      Object.assign(ys, OPEN)
       // Safari's bars (top strip, the Duo's rail) dim with the scrim: ui/base.css .ui-tint.
       ROOT.toggleAttribute('data-dim', st.mode !== 'pop')
       if (scrim.current) scrim.current.style.pointerEvents = 'auto'
       const from = st.resume
       st.resume = null
-      ys.set(from ? Math.min(from.y, st.Y0) : st.Y0)
-      if (from) ys.v = from.v
-      void ys.to(0)
+      if (byKey()) {
+        // Opened by a key (a shortcut, Enter on a button): it is there at once, with no motion.
+        cancelOpenAnims()
+        ys.set(0)
+      } else if (scaled(st.mode) || reducedMotion()) {
+        // A card, a window, or anything under reduced motion: it rests open and a 220 ms pop (or 200 ms fade) runs over it.
+        const p0 = from ? clamp(1 - from.y / (scaled(st.mode) ? 1 : st.Y0), 0, 1) : 0
+        ys.set(0)
+        settleIn(p0)
+      } else {
+        ys.set(from ? Math.min(from.y, st.Y0) : st.Y0)
+        if (from) ys.v = from.v
+        void ys.to(0)
+      }
     } else {
       const next = panes.current.get(cur.key)
       const prev = old ? panes.current.get(old.key) : null
       const rm = reducedMotion()
-      if (prev && old) {
-        prev.inert = true
-        const fo = prev.animate(
+      const back = st.back
+      const still = st.still
+      st.still = false
+      if (still) {
+        // Esc stepped back: no motion.
+        if (old) setOld(null)
+      } else {
+        // The old content fades out to .98 (1.02 going back) in 160 ms, then the new one fades in over 220 ms after 40 ms.
+        // Reduced motion: a plain 200 ms crossfade.
+        if (prev && old) {
+          prev.inert = true
+          const fo = prev.animate(
+            [
+              { opacity: 1, transform: 'none' },
+              { opacity: 0, transform: rm ? 'none' : `scale(${back ? 1.02 : 0.98})` },
+            ],
+            { duration: rm ? FADE_MS : 160, easing: rm ? 'ease-out' : OUT, fill: 'forwards' },
+          )
+          fo.onfinish = () => setOld((o) => (o && o.key === old.key ? null : o))
+        }
+        next?.animate(
           [
+            { opacity: 0, transform: rm ? 'none' : `scale(${back ? 1.02 : 0.96})` },
             { opacity: 1, transform: 'none' },
-            { opacity: 0, transform: rm ? 'none' : 'scale(1.02)' },
           ],
-          { duration: 200, easing: 'ease-out', fill: 'forwards' },
+          { duration: rm ? FADE_MS : 220, delay: rm ? 0 : 40, easing: rm ? 'ease-out' : OUT, fill: 'backwards' },
         )
-        fo.onfinish = () => setOld((o) => (o && o.key === old.key ? null : o))
       }
-      next?.animate(
-        [
-          { opacity: 0, transform: rm ? 'none' : 'scale(.96)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: 200, easing: OUT },
-      )
-      setTitle(title, false, step.aria?.(cur.params))
-      void hs.to(measure(cur.key))
+      setTitle(title, still, step.aria?.(cur.params))
+      if (still) hs.set(measure(cur.key))
+      else void hs.to(measure(cur.key))
       // The window has its own back button; its close button always closes.
       void bk.to(multi && !win ? 1 : 0)
       closeBtn.current?.setAttribute('aria-label', multi && !win ? t('Back') : t('Close'))
@@ -756,8 +849,13 @@ export function TrayHost() {
       const st = s.current
       if (e.key === 'Escape') {
         e.preventDefault()
-        // A window closes, like any window; a sheet or popover steps back first.
-        st.stack.length > 1 && st.mode !== 'window' ? ctl.current.back() : ctl.current.close()
+        // The search goes first (the window closes only on the next Esc).
+        if (settingsSearch.get().q) return clearSearch()
+        // A key: no motion. A window closes, like any window; a sheet or popover steps back first.
+        if (st.stack.length > 1 && st.mode !== 'window') {
+          st.still = true
+          ctl.current.back()
+        } else ctl.current.close({ instant: true })
       } else if (e.key === '[' && (e.metaKey || e.ctrlKey) && !e.altKey && st.stack.length > 1) {
         e.preventDefault()
         ctl.current.back()
@@ -860,6 +958,18 @@ export function TrayHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** Empty the search. In the window its results page gives way to the first page again. */
+  function clearSearch() {
+    settingsSearch.patch({ q: '' })
+    if (s.current.cur?.name === 'settings.search') ctl.current.go('settings.voice', {}, true)
+  }
+  /** The window's results are a page of their own: the first key typed goes there, the later ones only change the query. */
+  const onQuery = (q: string) => {
+    const name = s.current.cur?.name
+    if (q.trim() && name !== 'settings.search') ctl.current.go('settings.search', {}, true)
+    else if (!q.trim() && name === 'settings.search') ctl.current.go('settings.voice', {}, true)
+  }
+
   const entries = [old, cur].filter((x): x is Entry => !!x)
   const style: CSSProperties = {}
   const available = useAccount((a) => a.available)
@@ -868,8 +978,8 @@ export function TrayHost() {
   const active = list.length ? activeSection(s.current.stack, list) : null
   /** Up and down move through the sidebar, like a list in any desktop app. */
   const onSideKey = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (e.target as HTMLElement).closest('.st-search')) return
+    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.ui-tray-sec')]
     const i = items.indexOf(document.activeElement as HTMLButtonElement)
     e.preventDefault()
     items[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1)]?.focus()
@@ -895,20 +1005,25 @@ export function TrayHost() {
         )}
         {list.length > 0 && (
           <nav className="ui-tray-side" aria-label={t('Settings')} onKeyDown={onSideKey}>
+            <SearchField small onQuery={onQuery} />
             {list.map((x) => (
-              <button
-                key={x.name}
-                type="button"
-                className="ui-tray-sec"
-                aria-current={active === x.name ? 'page' : undefined}
-                onClick={() => {
-                  const st = s.current
-                  if (!(active === x.name && st.stack.length === 1)) ctl.current.go(x.name, {}, true)
-                }}
-              >
-                <Sq icon={x.icon} color={x.tint} />
-                <span>{stepLabel(x.name)}</span>
-              </button>
+              <Fragment key={x.name}>
+                {x.gap && <div className="ui-tray-gap" aria-hidden="true" />}
+                <button
+                  type="button"
+                  className="ui-tray-sec"
+                  aria-current={active === x.name ? 'page' : undefined}
+                  onClick={() => {
+                    const st = s.current
+                    settingsSearch.patch({ q: '' })
+                    if (x.name === 'doctor') return startMicCheck()
+                    if (!(active === x.name && st.stack.length === 1)) ctl.current.go(x.name, {}, true)
+                  }}
+                >
+                  <Sq icon={x.icon} color={x.tint} />
+                  <span>{stepLabel(x.name)}</span>
+                </button>
+              </Fragment>
             ))}
           </nav>
         )}
@@ -934,7 +1049,7 @@ export function TrayHost() {
         </div>
         <div className="ui-tray-stage t-stage" ref={stage}>
           {entries.map((en) => {
-            const step = STEPS![en.name]
+            const step = stepDef(en.name, mode === 'window')
             const Body = step.Body
             return (
               <div
