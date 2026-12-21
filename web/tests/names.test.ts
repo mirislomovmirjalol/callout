@@ -74,6 +74,9 @@ test('the name of a room is its id without the random end and digits', () => {
   assert.equal(stemOfRoom('squad-5-7kxm'), 'squad')
   assert.equal(stemOfRoom('billz'), 'billz')
   assert.equal(stemOfRoom('x-7kxm'), 'x')
+  assert.equal(stemOfRoom('shots-c6f3b4'), 'shots')
+  assert.equal(stemOfRoom('team2024'), 'team')
+  assert.equal(stemOfRoom('a1b2'), '')
   for (let i = 0; i < 50; i++) assert.equal(stemOfRoom(newRoomId('Squad of Tash')), 'squad-of-tash')
 })
 

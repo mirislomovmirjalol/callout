@@ -40,13 +40,18 @@ export function nameFromTyped(text: string): string | null {
 /** The random end of a room id ("-7kxm"); the same rule as `spaceTitle` in identity.ts. */
 const ROOM_END = /-\d(?![0-9]{3}$)[0-9a-z]{3}$/
 
-/** The words of a room's id, without its random end and without digits: "squad-of-tash-7kxm" is "squad-of-tash". '' when nothing is left. */
+/**
+ * The words of a room's id, without its random end and without digits: "squad-of-tash-7kxm" is "squad-of-tash". A part
+ * with digits in it keeps only its runs of 3 or more letters ("team2024" is "team"), so a code like "c6f3b4" leaves no
+ * stray letters ("shots-c6f3b4" is "shots", not "shots-c-f-b"). '' when nothing is left.
+ */
 export function stemOfRoom(room: string): string {
   return room
     .replace(ROOM_END, '')
-    .replace(/[0-9]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
+    .split('-')
+    .map((w) => (/[0-9]/.test(w) ? w.split(/[0-9]+/).filter((p) => p.length >= 3).join('-') : w))
+    .filter(Boolean)
+    .join('-')
     .slice(0, NAME_MAX)
     .replace(/-$/, '')
 }
