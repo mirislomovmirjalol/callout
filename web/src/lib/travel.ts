@@ -83,7 +83,11 @@ export function captureLeave(space: string) {
       c.querySelectorAll<HTMLElement>('.rcard.hdr').forEach((h) => (h.style.visibility = 'hidden'))
       c.style.pointerEvents = 'none'
       shift.appendChild(c)
-      c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => c.remove()
+      // The rest fades in 160 ms (SPEC-room-v2, Motion): the dock sinks a little, people and cards shrink to 0.96.
+      const rest = { duration: 160, easing: OUT, fill: 'forwards' } as const
+      c.querySelectorAll<HTMLElement>('.rm-dock .dock').forEach((d) => d.animate([{ transform: 'none' }, { transform: 'translateY(16px)' }], rest))
+      c.querySelectorAll<HTMLElement>('.person, .rm-alone, .rm-check, .nudge').forEach((n) => n.animate([{ transform: 'none' }, { transform: 'scale(.96)' }], rest))
+      c.animate([{ opacity: 1 }, { opacity: 0 }], rest).onfinish = () => c.remove()
     }
     snap('.pg-room')
   }
@@ -102,17 +106,60 @@ interface InCtx {
   dock: HTMLElement | null
 }
 
-/** Home or lobby to Room: the card grows and travels to the header, people fly out of it, the dock rises. */
+/** People rise in one after another: quick at first, then closer together (SPEC-room-v2, Motion: Joining). */
+const PEOPLE_DELAYS = [90, 130, 160, 185, 205, 222]
+
+/**
+ * What arrives with the room, whichever way the card came: people rise 18 px from 0.9, staggered; the dock rises after
+ * 200 ms; the side panel slides 16 px in after 160 ms. The mic check comes last (riseIn).
+ */
+function arrive({ people, dock }: InCtx) {
+  const ease = { easing: OUT, fill: 'backwards' } as const
+  people.forEach((p, i) => p.animate([{ opacity: 0, transform: 'translateY(18px) scale(.9)' }, { opacity: 1, transform: 'none' }], { ...ease, duration: 420, delay: PEOPLE_DELAYS[i] ?? 230 }))
+  if (dock) {
+    dock.style.opacity = ''
+    dock.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { ...ease, duration: 320, delay: 200 })
+  }
+  document.querySelector<HTMLElement>('.rm-panel:not([data-leaving])')?.animate([{ opacity: 0, transform: 'translateX(16px)' }, { opacity: 1, transform: 'none' }], { ...ease, duration: 360, delay: 160 })
+}
+
+/** Reduced motion: everything is a 200 ms crossfade. */
+function crossfade({ hdr, people, dock }: InCtx) {
+  hdr.style.visibility = ''
+  if (dock) dock.style.opacity = ''
+  for (const n of [hdr, dock, document.querySelector<HTMLElement>('.rm-panel'), ...people]) n?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
+}
+
+/** Joining with nothing that travelled (a reload, a link): the card rises from below on the resize spring, the rest arrives. */
+export function enterRoom(ctx: InCtx) {
+  if (reducedMotion()) return crossfade(ctx)
+  const { hdr } = ctx
+  hdr.style.visibility = ''
+  const dy = Math.min(260, window.innerHeight * 0.32)
+  const sp = new Spring(1, { ...RESIZE, eps: 0.0008 })
+  sp.on = (v) => (hdr.style.transform = v ? `translateY(${dy * v}px) scale(${1 - 0.1 * v})` : '')
+  sp.on(1)
+  void sp.to(0)
+  arrive(ctx)
+}
+
+/** The mic check card: last into the room, 360 ms after the given delay. */
+export function riseIn(el: HTMLElement, delay: number) {
+  if (reducedMotion()) {
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
+    return
+  }
+  el.animate([{ opacity: 0, transform: 'translateY(12px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay, easing: OUT, fill: 'backwards' })
+}
+
+/** Home or lobby to Room: the card grows and travels to the header while the people, the dock and the panel arrive. */
 export function flyIn(t: Travel, { hdr, people, dock }: InCtx): Promise<void> {
   const shift = shiftEl()
   if (!shift) return Promise.resolve()
   if (reducedMotion()) {
     fadeOutPage(t.page, shift)
     // The room hid these while it waited for the trip: nothing travels now, so give them back.
-    hdr.style.visibility = ''
-    if (dock) dock.style.opacity = ''
-    hdr.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
-    people.forEach((p) => p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' }))
+    crossfade({ hdr, people, dock })
     return Promise.resolve()
   }
   const slot = hdr.getBoundingClientRect()
@@ -171,41 +218,7 @@ export function flyIn(t: Travel, { hdr, people, dock }: InCtx): Promise<void> {
   }
   q.on(0)
 
-  // People fly out of the card.
-  const cx = from.left + from.width / 2
-  const cy = from.top + from.height / 2
-  people.forEach((el, i) => {
-    const pc = el.querySelector<HTMLElement>('.pc')
-    if (!pc) return
-    const txt = [...el.querySelectorAll<HTMLElement>('.nm,.sub')]
-    const fr = pc.getBoundingClientRect()
-    const mine = el.dataset.self === '1'
-    const sx = cx
-    const sy = mine ? from.top + from.height + 40 : cy
-    const dx = sx - (fr.left + fr.width / 2)
-    const dy = sy - (fr.top + fr.height / 2)
-    const p = new Spring(1, { ...RESIZE, eps: 0.0008 })
-    const apply = (v: number) => {
-      pc.style.transform = `translate(${dx * v}px,${dy * v}px) scale(${lerp(1, 0.5, v)})`
-      pc.style.opacity = String(clamp(1 - v * 1.4, 0, 1))
-      txt.forEach((n) => (n.style.opacity = String(clamp(1 - v * 1.6, 0, 1))))
-    }
-    p.on = apply
-    apply(1)
-    pc.style.position = 'relative'
-    pc.style.zIndex = '3'
-    window.setTimeout(() => {
-      void p.to(0).then(() => {
-        pc.style.transform = ''
-        pc.style.opacity = ''
-        pc.style.zIndex = ''
-        pc.style.position = ''
-        txt.forEach((n) => (n.style.opacity = ''))
-      })
-    }, 60 + i * 45)
-  })
-  if (dock) dock.style.opacity = ''
-  dock?.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 160, easing: OUT, fill: 'backwards' })
+  arrive({ hdr, people, dock })
 
   return q.to(1).then(() => {
     hdr.style.visibility = ''

@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
-import { classify } from './src/lib/layout-core.ts'
+import { classify, marks } from './src/lib/layout-core.ts'
 import { splashLinks } from './splash-sizes.ts'
 
 interface Palette {
@@ -67,8 +67,8 @@ export function tokensCss(t: Tokens): string {
 
 const THEME_SCRIPT = `try{var t=JSON.parse(localStorage.getItem('callout.settings.v2')).theme;var d=document.documentElement;var l=t==='light'||(t==='system'&&matchMedia('(prefers-color-scheme: light)').matches);d.classList.add(l?'light':'dark');if(l)d.classList.remove('dark')}catch(e){document.documentElement.classList.add('dark')}`
 
-/** data-layout and data-input before first paint. The classifier is the same function lib/layout.ts uses. */
-const LAYOUT_SCRIPT = `(function(){var classify=${classify.toString()};var d=document.documentElement;d.dataset.layout=classify(innerWidth,innerHeight);d.dataset.input=matchMedia('(hover: hover) and (pointer: fine)').matches?'mouse':'touch'})()`
+/** data-layout, data-short, data-big and data-input before first paint. The same functions lib/layout.ts uses. */
+const LAYOUT_SCRIPT = `(function(){var classify=${classify.toString()};var marks=${marks.toString()};var d=document.documentElement;var l=classify(innerWidth,innerHeight);var m=marks(l,innerWidth,innerHeight);d.dataset.layout=l;if(m.short)d.setAttribute('data-short','');if(m.big)d.setAttribute('data-big','');d.dataset.input=matchMedia('(hover: hover) and (pointer: fine)').matches?'mouse':'touch'})()`
 
 function favicon(t: Tokens): string {
   const bars = t.people

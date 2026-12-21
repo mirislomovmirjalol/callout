@@ -2,7 +2,7 @@
 // index.html does it before first paint), and everything else, CSS and components, reads those.
 import { useSyncExternalStore } from 'react'
 import { createStore } from './store'
-import { nextLayout, type Layout } from './layout-core'
+import { marks, nextLayout, type Layout } from './layout-core'
 
 export type { Layout } from './layout-core'
 export type InputKind = 'mouse' | 'touch'
@@ -13,11 +13,13 @@ const MOUSE = '(hover: hover) and (pointer: fine)'
 const read = (): Layout => (root.dataset.layout as Layout | undefined) ?? 'compact'
 const readInput = (): InputKind => (root.dataset.input === 'mouse' ? 'mouse' : 'touch')
 
-export const layoutStore = createStore<{ layout: Layout; input: InputKind; width: number; height: number }>({
+export const layoutStore = createStore<{ layout: Layout; input: InputKind; width: number; height: number; short: boolean; big: boolean }>({
   layout: read(),
   input: readInput(),
   width: window.innerWidth,
   height: window.innerHeight,
+  short: root.hasAttribute('data-short'),
+  big: root.hasAttribute('data-big'),
 })
 
 let was = { w: window.innerWidth, h: window.innerHeight }
@@ -29,12 +31,19 @@ const typing = () => {
 function apply() {
   const w = window.innerWidth
   const h = window.innerHeight
-  const layout = nextLayout(layoutStore.get().layout, was, w, h, typing())
+  const prev = layoutStore.get()
+  // The keyboard only took height: the room card keeps its size while you type in the chat.
+  const keyboard = typing() && w === was.w && h < was.h
+  const layout = nextLayout(prev.layout, was, w, h, typing())
   was = { w, h }
   const input: InputKind = matchMedia(MOUSE).matches ? 'mouse' : 'touch'
+  const m = marks(layout, w, h)
+  const short = keyboard ? prev.short : m.short
   root.dataset.layout = layout
   root.dataset.input = input
-  layoutStore.patch({ layout, input, width: w, height: h })
+  root.toggleAttribute('data-short', short)
+  root.toggleAttribute('data-big', m.big)
+  layoutStore.patch({ layout, input, width: w, height: h, short, big: m.big })
 }
 
 apply()

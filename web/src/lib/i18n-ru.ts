@@ -1027,4 +1027,23 @@ export const RU: Record<string, string> = {
   'Overlay is open': 'Оверлей открыт',
   'A small window that stays over your game and lists who is talking.': 'Маленькое окно поверх игры показывает, кто говорит.',
   'Join a room first. The overlay lists who is talking in it.': 'Сначала зайди в комнату. Оверлей покажет, кто в ней говорит.',
+
+  // room v2: room
+  'Just you': 'Только ты',
+  'Just you for now. Tell your friends the word:': 'Пока только ты. Скажи друзьям название комнаты:',
+  'Just you for now. Send your friends the link:': 'Пока только ты. Отправь друзьям ссылку:',
+  'Copy the link to {word}': 'Скопировать ссылку на {word}',
+  'Show QR code': 'Показать QR-код',
+  'Weak connection': 'Слабая связь',
+  'New message. Open chat': 'Новое сообщение. Открыть чат',
+  'Hold to talk ({key})': 'Держи, чтобы говорить ({key})',
+  'Hold to talk': 'Держи, чтобы говорить',
+  'Chat and sounds': 'Чат и звуки',
+  'Panel': 'Панель',
+  'Close panel': 'Закрыть панель',
+  'Their seat': 'Место голоса',
+  'Where you hear them': 'Откуда слышен голос',
+  'Say it out loud. Friends type it on Callout.': 'Скажи вслух. Друзья вводят его в Callout.',
+  'Send your friends the link, or let them scan the code.': 'Отправь друзьям ссылку или дай отсканировать код.',
+  'Change the word': 'Сменить название',
 }

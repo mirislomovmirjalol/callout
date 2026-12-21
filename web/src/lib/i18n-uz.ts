@@ -1027,4 +1027,23 @@ export const UZ: Record<string, string> = {
   'Overlay is open': 'Overley ochiq',
   'A small window that stays over your game and lists who is talking.': "O'yin ustida turadigan kichik oyna kim gapirayotganini ko'rsatadi.",
   'Join a room first. The overlay lists who is talking in it.': "Avval xonaga kir. Overley undagi gapirayotganlarni ko'rsatadi.",
+
+  // room v2: room
+  'Just you': 'Faqat sen',
+  'Just you for now. Tell your friends the word:': "Hozircha faqat sen. Do'stlaringga xona nomini ayt:",
+  'Just you for now. Send your friends the link:': "Hozircha faqat sen. Do'stlaringga havolani yubor:",
+  'Copy the link to {word}': '{word} havolasini nusxalash',
+  'Show QR code': "QR kodni ko'rsatish",
+  'Weak connection': 'Aloqa kuchsiz',
+  'New message. Open chat': 'Yangi xabar. Chatni ochish',
+  'Hold to talk ({key})': 'Gapirish uchun bosib tur ({key})',
+  'Hold to talk': 'Gapirish uchun bosib tur',
+  'Chat and sounds': 'Chat va ovozlar',
+  'Panel': 'Panel',
+  'Close panel': 'Panelni yopish',
+  'Their seat': 'Uning joyi',
+  'Where you hear them': 'Uni qayerdan eshitasan',
+  'Say it out loud. Friends type it on Callout.': "Ovoz chiqarib ayt. Do'stlar uni Callout'da yozadi.",
+  'Send your friends the link, or let them scan the code.': "Do'stlaringga havolani yubor yoki kodni skanerlashsin.",
+  'Change the word': "Nomni o'zgartirish",
 }

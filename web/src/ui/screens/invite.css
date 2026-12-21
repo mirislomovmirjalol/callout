@@ -1,0 +1,68 @@
+/* The invite (components/tray/steps.tsx, InviteBody), SPEC-room-v2: the word is the hero. The host in small type,
+   the word, "Say it out loud", Copy link and Share, the QR in a darker shade of the room colour, Change the word.
+   A phone on its side: the word and the QR side by side. Values: design/prototype-room/css/app.css (.invite).
+   Prefix iv-. */
+
+.iv { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-bottom: 4px; text-align: center; }
+.iv-host { padding-top: 4px; color: var(--fg-3); font-size: var(--t-sm); line-height: var(--lh-sm); letter-spacing: 0; white-space: nowrap; }
+.iv-word { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; margin-top: -12px; }
+.iv-w { max-width: 100%; overflow-wrap: anywhere; font-size: var(--t-hero); line-height: var(--lh-hero); font-weight: 600; letter-spacing: var(--track-h1); }
+.iv-say { margin-top: 6px; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: balance; }
+.iv-word:first-child { margin-top: 0; }
+.iv-word:first-child .iv-say { margin-top: 0; }
+
+.iv-acts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; }
+.iv-acts:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.iv-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 0 20px;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: var(--track-md);
+  white-space: nowrap;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
+}
+.iv-btn:active { transform: scale(.97); }
+:root[data-input=mouse] .iv-btn:hover { background: color-mix(in srgb, var(--primary) 90%, var(--bg)); }
+.iv-btn.quiet { width: 52px; padding: 0; background: var(--tile); color: var(--fg); }
+:root[data-input=mouse] .iv-btn.quiet:hover { background: var(--tile-2); }
+/* Copy link turns into Copied: the words swap through a little blur. */
+.iv-btn .lab { position: relative; display: inline-grid; }
+.iv-btn .lab > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out), filter 200ms ease; }
+.iv-btn .lab > span + span { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+.iv-btn[data-done] .lab > span:first-child { opacity: 0; transform: translateY(-6px); filter: blur(2px); }
+.iv-btn[data-done] .lab > span + span { opacity: 1; transform: none; filter: none; }
+
+.iv-qr { display: grid; place-items: center; box-sizing: border-box; width: 196px; height: 196px; padding: 14px; border-radius: 28px; background: #fff; color: color-mix(in srgb, var(--c) 62%, #000); }
+.iv-qr svg { display: block; width: 100%; height: 100%; }
+:root[data-short] .iv-qr, :root[data-layout=side] .iv-qr { width: 148px; height: 148px; padding: 10px; border-radius: 22px; }
+
+.iv-change { height: 40px; padding: 0 12px; border-radius: var(--r-full); color: var(--fg-2); font-size: var(--t-md); font-weight: 500; transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease, color var(--d-fast) ease; }
+.iv-change:active { transform: scale(.96); background: var(--tile); }
+:root[data-input=mouse] .iv-change:hover { color: var(--fg); background: var(--tile); }
+.iv-edit { display: grid; gap: var(--s-3); width: 100%; text-align: left; }
+.iv-note { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
+
+/* A phone on its side: the word and the QR side by side. */
+:root[data-layout=side] .iv { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; text-align: left; }
+:root[data-layout=side] .iv-host { grid-column: 1 / -1; padding: 0; }
+:root[data-layout=side] .iv-word { grid-column: 1; align-items: flex-start; margin: 0; }
+:root[data-layout=side] .iv-acts { grid-column: 1; }
+:root[data-layout=side] .iv-change { grid-column: 1; justify-self: start; margin-left: -12px; }
+:root[data-layout=side] .iv-qr { grid-column: 2; grid-row: 2 / span 3; width: 132px; height: 132px; }
+:root[data-layout=side] .iv-edit, :root[data-layout=side] .iv-note { grid-column: 1 / -1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .iv-btn .lab > span, .iv-btn .lab > span + span, .iv-btn[data-done] .lab > span:first-child { transform: none; filter: none; transition-property: opacity; }
+  .iv-btn:active, .iv-change:active { transform: none; }
+}
