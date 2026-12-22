@@ -10,6 +10,7 @@
 #
 # A failing suite prints its failed checks and the end of its log; the exit code is 1 when any suite failed.
 # Not in the everyday set: e2e.mjs (it still looks for buttons the redesign renamed),
+# shell.mjs (the service worker: builds three times, run it after changing sw.js or updates.ts),
 # accounts.mjs (needs the Worker, see cloud/README.md), deck.mjs, lan.mjs and the perf-*.mjs measurements.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
