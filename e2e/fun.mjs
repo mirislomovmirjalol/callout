@@ -270,7 +270,7 @@ try {
     await a.page.dispatchEvent(bobur, 'pointerup', at);
     await a.page.dispatchEvent(bobur, 'click');
     const words = a.page.getByRole('menu', { name: 'Quick words for Bobur' });
-    check('word: holding a circle opens the words', await words.isVisible());
+    check('word: holding a circle opens the words', await words.waitFor({ timeout: 2000 }).then(() => true, () => false));
     check('word: and does not open the person tray', (await a.page.locator('.tr-person').count()) === 0);
     await words.getByRole('menuitem', { name: 'ns' }).click();
     for (const p of [b, c]) {

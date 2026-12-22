@@ -46,6 +46,8 @@ export function preloadRoom() {
     void loadSession()
     void import('@/pages/Lobby')
     void import('@/pages/Room')
+    // Quick words and pops: the first hold on a circle must not wait for a download.
+    void import('@/components/fun/FunLayer').catch(() => undefined)
     try {
       warmNoiseFilter()
     } catch {
