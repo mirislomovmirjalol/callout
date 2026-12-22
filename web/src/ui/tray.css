@@ -72,7 +72,8 @@
   --rb: var(--r-lg);
   top: max(8px, var(--safe-t));
   bottom: calc(max(8px, var(--safe-b)) + var(--kb, 0px));
-  width: min(440px, 56vw);
+  /* SPEC-room-v2: up to 420 wide; 380 on a 594-wide phone on its side, so the invite's word and QR fit side by side. */
+  width: min(420px, 64vw);
   max-width: none;
   margin: 0;
 }

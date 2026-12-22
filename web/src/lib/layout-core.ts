@@ -16,6 +16,16 @@ export function classify(width: number, height: number): Layout {
   return 'regular'
 }
 
+/**
+ * Two marks on top of the layout (SPEC-room-v2, Layout per size):
+ * short  under 620 high: the room card and the mic check get smaller
+ * big    a wide window 1100 or more across: the chat panel keeps 360, the room stays at most 880 wide
+ * Plain on purpose: index.html runs its source before first paint (vite-tokens.ts).
+ */
+export function marks(layout: Layout, width: number, height: number): { short: boolean; big: boolean } {
+  return { short: height < 620, big: layout === 'wide' && width >= 1100 }
+}
+
 /** A keyboard only takes height away. While a text field has focus and only the height shrank, keep what we had. */
 export function nextLayout(prev: Layout | null, was: { w: number; h: number } | null, width: number, height: number, typing: boolean): Layout {
   if (prev && was && typing && width === was.w && height < was.h) return prev

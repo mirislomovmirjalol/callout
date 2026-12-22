@@ -44,7 +44,16 @@ function NoticePill({ n, onGone }: { n: Notice; onGone: () => void }) {
   )
 }
 
-/** Joined, left, message: small pills dropping from the top. Chat stays quiet while the chat is on screen. */
+let peeking = 0
+/** The room card shows new messages itself (ChatPeek.tsx): chat notices stay quiet while it is on screen. */
+export function holdChatNotices(): () => void {
+  peeking++
+  return () => {
+    peeking--
+  }
+}
+
+/** Joined, left, message: small pills dropping from the top. Chat stays quiet while the chat (or the room card) shows it. */
 export function Notices() {
   const [shown, setShown] = useState<Notice[]>([])
   useEffect(() => {
@@ -53,7 +62,7 @@ export function Notices() {
       const fresh = noticeStore.get().list.filter((n) => n.id > last)
       if (fresh.length === 0) return
       last = fresh[fresh.length - 1].id
-      const visible = fresh.filter((n) => !(n.kind === 'chat' && chatStore.get().visible && !document.hidden))
+      const visible = fresh.filter((n) => !(n.kind === 'chat' && (chatStore.get().visible || peeking > 0) && !document.hidden))
       if (visible.length) setShown((s) => [...s, ...visible].slice(-MAX_SHOWN))
     })
   }, [])

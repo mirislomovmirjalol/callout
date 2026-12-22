@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classify, nextLayout } from '../src/lib/layout-core.ts'
+import { classify, marks, nextLayout } from '../src/lib/layout-core.ts'
 import { LABEL, balanced, fitPeople, gapFor } from '../src/lib/people-fit.ts'
 
 test('every size of the spec lands in its layout', () => {
@@ -20,6 +20,20 @@ test('every size of the spec lands in its layout', () => {
     [1728, 1000, 'wide'],
   ]
   for (const [w, h, want] of table) assert.equal(classify(w, h), want, `${w}x${h}`)
+})
+
+test('short and big follow the room v2 sizes', () => {
+  const table: Array<[number, number, boolean, boolean]> = [
+    [382, 580, true, false],
+    [393, 852, false, false],
+    [594, 368, true, false],
+    [669, 867, false, false],
+    [951, 585, true, false],
+    [1440, 900, false, true],
+    [1100, 700, false, true],
+    [1099, 700, false, false],
+  ]
+  for (const [w, h, short, big] of table) assert.deepEqual(marks(classify(w, h), w, h), { short, big }, `${w}x${h}`)
 })
 
 test('a keyboard that only takes height keeps the layout', () => {

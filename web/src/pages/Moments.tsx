@@ -4,6 +4,7 @@ import '@/ui/screens/moments.css'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ClipsBody } from '@/components/Clips'
 import { Setup } from '@/components/Setup'
+import { goPlace } from '@/components/shell/places'
 import { tray } from '@/components/tray/tray-store'
 import { Btn, IconButton, Note } from '@/ui/kit'
 import { secondsLeft } from '@/lib/bomb-core'
@@ -33,10 +34,16 @@ export default function Moments({ tab }: { tab: MomentsTab }) {
     }
   }, [title])
   const enter = useMemo(calm, [tab])
+  // Moments and Plans open from Settings, Game tools: Back goes to the room (Home without one).
+  const back = <IconButton icon="back" iconSize={22} label={t('Back')} className="mo-back" onClick={() => goPlace('room')} />
   if (tab === 'plans') {
     return (
       <main key="plans" className={cn('view mo-page', enter && 'ui-fade')} data-tray-inert aria-label={title} data-tab={tab}>
         <div className="mo-wrap mo-plans">
+          <header className="ui-topbar mo-bar ui-drag">
+            {back}
+            <h1 className="mo-name">{title}</h1>
+          </header>
           <PlansTab />
         </div>
       </main>
@@ -46,6 +53,7 @@ export default function Moments({ tab }: { tab: MomentsTab }) {
     <main key="clips" className={cn('view mo-page', enter && 'ui-fade')} data-tray-inert aria-label={title} data-tab={tab}>
       <div className="mo-wrap">
         <header className="ui-topbar mo-bar ui-drag">
+          {back}
           <h1 className="mo-name">{title}</h1>
           <span className="ui-grow" />
           {canRecord() && <IconButton icon="sliders" iconSize={22} label={t('Recording settings')} onClick={() => tray.open('moments.settings')} />}

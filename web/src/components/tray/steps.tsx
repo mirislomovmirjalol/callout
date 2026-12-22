@@ -7,11 +7,12 @@ import { HeaderPreview } from '@/components/RoomPreview'
 import { ACCOUNT_STEPS } from '@/components/tray/account-defs'
 import { SETTINGS_STEPS, warmSettings } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
-import { InviteLink, RoomName, readJoinInput, roomLink, useNameJoin } from '@/components/InviteLink'
-import { QrDots } from '@/components/tray/QrDots'
+import { NameEditor, readJoinInput, roomLink, useNameJoin } from '@/components/InviteLink'
+import { QrSquares } from '@/components/QrSquares'
 import { tray, type StepName } from '@/components/tray/tray-store'
 import { Btn, PillSlider, Row, Sq, TextField, ToggleRow } from '@/components/tray/ui'
 import '@/ui/screens/trays.css'
+import '@/ui/screens/invite.css'
 import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type RoomLook } from '@/lib/identity'
 import { roomEnd, slugify } from '@/lib/slug'
 import { freeRoomColor, removeRecent, useRoomLook } from '@/lib/recent'
@@ -20,6 +21,8 @@ import { api, refreshSquads, useAccount } from '@/lib/account'
 import { enterSpace } from '@/lib/enter'
 import { navigate } from '@/lib/router'
 import { captureCard } from '@/lib/travel'
+import { nameLink, useRoomName } from '@/lib/names'
+import { tap } from '@/lib/haptics'
 import { createChannel, kickFromRoom, moveToChannel, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
 import { setVolume, useSetting } from '@/lib/settings'
 import { ROUTE_LABEL } from '@/lib/stats'
@@ -120,6 +123,7 @@ function PersonBody({ id }: { id: string }) {
             <ToggleRow icon="volumeoff" tint="var(--graphite)" label={t('Mute for me')} on={localMuted} onChange={() => toggleLocalMute(name)} />
             <ToggleRow icon="sound" tint="var(--orange)" label={t('Mute their sounds')} on={soundMuted} onChange={() => toggleSoundMute(name)} />
             <ToggleRow icon="star" tint="var(--gold)" label={t('Priority')} hint={t('Everyone else gets quieter while they talk')} on={priority} onChange={(v) => setPriority(name, v)} />
+            <Row icon="seat" tint="var(--violet)" label={t('Their seat')} hint={t('Where you hear them')} onClick={() => tray.go('settings.positions')} />
             <Row icon="wave" tint="var(--teal)" label={t('Connection details')} onClick={() => tray.go('peerstats', { id })} />
             {iAmHost && peer?.uid && !peer.host && (
               <Row
@@ -177,22 +181,91 @@ function PeerStatsBody({ id }: { id: string }) {
 
 /* ------------------------------------------------------------------ invite */
 
+/**
+ * The word is the hero (SPEC-room-v2, Invite): the host in small type, the word, "Say it out loud", Copy link and
+ * Share, the QR in a darker shade of the room colour, Change the word. Copy link gives the word's short link; the QR
+ * and the share sheet give the room's own link, which never runs out (lib/names.ts). Without a name server (or for a
+ * squad) there is no word: the link and the QR only.
+ */
 function InviteBody({ space, locked }: { space: string; locked?: boolean }) {
-  const link = roomLink(space)
+  const [name, setName] = useRoomName(space)
   const look = useRoomLook(space)
-  const color = look.color === 'graphite' ? 'violet' : look.color === 'gold' ? 'graphite' : look.color
+  const [editing, setEditing] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const link = roomLink(space)
+  const word = name?.replace(/-/g, ' ')
+  const canShare = typeof navigator.share === 'function'
+  const copy = async () => {
+    tap()
+    try {
+      await navigator.clipboard.writeText(name ? nameLink(name) : link)
+      setCopied(true)
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      setCopied(false)
+    }
+  }
+  const share = () => void navigator.share({ title: 'Callout', text: t('Join {room} on Callout', { room: spaceTitle(space) }), url: link }).catch(() => undefined)
   return (
-    <div className="tr-body">
-      <RoomName space={space} />
-      <QrDots text={link} color={colorVar(color)} label={t('QR code for {link}', { link })} intro />
-      <div className="tr-link">
-        <Icon name="link" size={18} />
-        <span>{link.replace(/^https?:\/\//, '')}</span>
+    <div className="iv" style={{ '--c': colorVar(look.color) } as React.CSSProperties}>
+      {word ? (
+        <>
+          <p className="iv-host">{location.host}/</p>
+          <div className="iv-word">
+            <span className="iv-w" data-word>
+              {word}
+            </span>
+            <span className="iv-say">{t('Say it out loud. Friends type it on Callout.')}</span>
+          </div>
+        </>
+      ) : (
+        <div className="iv-word">
+          <span className="iv-say">{t('Send your friends the link, or let them scan the code.')}</span>
+        </div>
+      )}
+      <div className="iv-acts">
+        <button type="button" className="iv-btn" data-done={copied || undefined} onClick={() => void copy()}>
+          <span className="lab">
+            <span aria-hidden={copied || undefined}>
+              <Icon name="copy" size={20} />
+              {t('Copy link')}
+            </span>
+            <span aria-hidden={!copied || undefined}>
+              <Icon name="check" size={20} stroke={2.4} />
+              {t('Copied')}
+            </span>
+          </span>
+        </button>
+        <span className="ui-sr" aria-live="polite">
+          {copied ? t('Copied') : ''}
+        </span>
+        {canShare && (
+          <button type="button" className="iv-btn quiet" aria-label={t('Share')} onClick={share}>
+            <Icon name="share" size={20} />
+          </button>
+        )}
       </div>
-      {locked && <p className="ui-note tr-center" style={{ marginBottom: 'var(--s-3)' }}>{t('It has a password: send that separately.')}</p>}
-      <div style={{ marginTop: 'var(--s-4)' }}>
-        <InviteLink space={space} />
-      </div>
+      <QrSquares className="iv-qr" text={link} label={t('QR code for {link}', { link })} />
+      {locked && <p className="iv-note">{t('It has a password: send that separately.')}</p>}
+      {name &&
+        (editing ? (
+          <NameEditor
+            className="iv-edit"
+            space={space}
+            name={name}
+            onDone={(n) => {
+              if (n) setName(n)
+              setEditing(false)
+            }}
+          />
+        ) : (
+          <button type="button" className="iv-change" onClick={() => setEditing(true)}>
+            {t('Change the word')}
+          </button>
+        ))}
     </div>
   )
 }

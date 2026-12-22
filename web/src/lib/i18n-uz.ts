@@ -1033,4 +1033,23 @@ export const UZ: Record<string, string> = {
   'Tap aA in the address bar, then Website Settings, and set Microphone to Allow.': "Manzil qatoridagi aA ni bos, keyin sayt sozlamalarini och va mikrofonga ruxsat ber.",
   'Tap the icon left of the address, then Permissions, and allow the Microphone.': "Manzildan chapdagi belgini bos, keyin «Ruxsatlar»ni och va mikrofonga ruxsat ber.",
   'Click the lock icon in the address bar and set Microphone to Allow.': "Manzil qatoridagi qulfni bos va mikrofonga ruxsat ber.",
+
+  // room v2: room
+  'Just you': 'Faqat sen',
+  'Just you for now. Tell your friends the word:': "Hozircha faqat sen. Do'stlaringga xona nomini ayt:",
+  'Just you for now. Send your friends the link:': "Hozircha faqat sen. Do'stlaringga havolani yubor:",
+  'Copy the link to {word}': '{word} havolasini nusxalash',
+  'Show QR code': "QR kodni ko'rsatish",
+  'Weak connection': 'Aloqa kuchsiz',
+  'New message. Open chat': 'Yangi xabar. Chatni ochish',
+  'Hold to talk ({key})': 'Gapirish uchun bosib tur ({key})',
+  'Hold to talk': 'Gapirish uchun bosib tur',
+  'Chat and sounds': 'Chat va ovozlar',
+  'Panel': 'Panel',
+  'Close panel': 'Panelni yopish',
+  'Their seat': 'Uning joyi',
+  'Where you hear them': 'Uni qayerdan eshitasan',
+  'Say it out loud. Friends type it on Callout.': "Ovoz chiqarib ayt. Do'stlar uni Callout'da yozadi.",
+  'Send your friends the link, or let them scan the code.': "Do'stlaringga havolani yubor yoki kodni skanerlashsin.",
+  'Change the word': "Nomni o'zgartirish",
 }

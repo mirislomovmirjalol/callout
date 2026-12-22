@@ -1,14 +1,13 @@
-/* The room (pages/Room.tsx, SidePanel.tsx, MicRow.tsx). Prefix rm-. The old names that stay
-   (.room, .room-main, .stage, .people-area, .person, .nudge) are read by logic and by the screen tests.
+/* The room (pages/Room.tsx, RoomDock.tsx, SidePanel.tsx, MicRow.tsx), SPEC-room-v2. Prefix rm-. The old names that
+   stay (.room, .room-main, .stage, .people-area, .person, .nudge, .dockwrap, .dock, .dbtn) are read by logic and by
+   the screen tests. Values: design/prototype-room/css/app.css. The card is in cards.css.
 
-   The controls are the app's bar (components/shell/AppBar.tsx, ui/screens/shell.css). On phones and narrow windows the
-   room's own controls (RoomActions) are its last row. The chat and sounds panel of wide windows belongs to the app. */
+   A grid, so nothing covers anyone: the card, the people (the mic check under them), the dock in its own track.
+   <html data-short> (under 620 high) makes the card and the check smaller; <html data-big> (wide, 1100 and up) keeps
+   the panel at 360 and the room at most 880 wide. */
 
 /* ======================================================================================== the frame */
 .room {
-  --rm-gap: 16px;
-  --rm-hh: 136px;
-  --rm-hmax: none;
   position: absolute;
   inset: 0;
   z-index: 6;
@@ -16,37 +15,35 @@
   box-sizing: border-box;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: var(--rm-gap);
   overflow: hidden;
-  padding: max(var(--rm-gap), var(--safe-t), calc(var(--titlebar-h) + 8px)) var(--pad-r) var(--page-b) var(--pad-l);
+  padding: max(12px, calc(var(--safe-t) + 4px), calc(var(--titlebar-h) + 8px)) var(--pad-r) max(12px, calc(var(--safe-b) + 2px)) var(--pad-l);
   color: var(--fg);
 }
-:root[data-layout=regular] .room { --rm-gap: 20px; --rm-hh: 148px; --rm-hmax: 680px; }
-:root[data-layout=wide] .room { --rm-gap: 24px; --rm-hh: 148px; --rm-hmax: 760px; }
-:root[data-layout=side] .room { --rm-gap: 12px; }
-@media (max-height: 699px) {
-  .room { --rm-gap: 12px; }
-  :root[data-layout=regular] .room, :root[data-layout=wide] .room { --rm-gap: 16px; }
-  .room, :root[data-layout=regular] .room, :root[data-layout=wide] .room { --rm-hh: 96px; }
-}
+:root[data-layout=side] .room { padding-top: max(10px, var(--safe-t)); padding-bottom: max(10px, var(--safe-b)); }
 /* The strip an installed desktop app leaves for our title bar drags the window. */
 .rm-titlebar { position: absolute; top: 0; left: 0; right: 0; height: var(--titlebar-h); }
 
-.room-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: var(--rm-gap);
-  min-width: 0;
-  min-height: 0;
-}
-.hdr-slot { box-sizing: border-box; width: 100%; max-width: var(--rm-hmax); height: var(--rm-hh); min-width: 0; margin-inline: auto; }
-:root[data-layout=side] .room-main { grid-template-columns: clamp(160px, 32%, 248px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-:root[data-layout=side] .hdr-slot { grid-row: 1 / -1; height: 100%; max-width: none; }
+.room-main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; min-width: 0; min-height: 0; }
+.hdr-slot { box-sizing: border-box; min-width: 0; height: 128px; }
+:root[data-layout=regular] .hdr-slot, :root[data-layout=wide] .hdr-slot { height: 148px; }
+:root[data-short] .hdr-slot { height: 92px; }
+:root[data-layout=wide][data-short] .hdr-slot { height: 112px; }
 
-/* Laptop pose: people above the fold, the controls below it. */
+/* A phone on its side: the card as a column on the leading edge, the people, the dock upright on the trailing edge. */
+:root[data-layout=side] .room-main { grid-template-columns: 176px minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); gap: 14px; }
+:root[data-layout=side] .hdr-slot { height: 100%; }
+
+/* Wide: the room and the panel. Two equal panes, so the fold of an open Duo falls in the gap; from 1100 the panel
+   keeps 360 with a 32 gap and the room is at most 880 wide. A book-pose fold keeps the frame's own split (frame.css). */
+@media not all and (horizontal-viewport-segments: 2) {
+  :root[data-layout=wide][data-panel]:has(.pg-room) { --panel-gap: 16px; --panel-w: calc((100vw - var(--pad-l) - var(--pad-r0) - 16px) / 2); }
+}
+:root[data-layout=wide][data-big][data-panel]:has(.pg-room) { --panel-gap: 32px; --panel-w: 360px; }
+:root[data-layout=wide][data-big] .room-main { justify-self: center; width: 100%; max-width: 880px; }
+
+/* Laptop pose: people above the fold, the dock below it. */
 @media (vertical-viewport-segments: 2) {
-  :root:not([data-rail]):not([data-layout=side]) .room-main { grid-template-rows: auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1, 50dvh) - var(--page-b)); }
+  :root:not([data-rail]):not([data-layout=side]) .room-main { grid-template-rows: auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1, 50dvh) - 12px); }
 }
 
 /* ======================================================================================== people */
@@ -72,31 +69,73 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  border-radius: var(--r-md);
+  border-radius: 24px;
   color: var(--fg);
   text-align: center;
   cursor: default;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 .person::after { content: ""; position: absolute; inset: -8px -8px 0; }
-/* `scale`, not `transform`: the travel and the glide write transforms on these elements frame by frame. */
-.person .pc { transition: scale var(--d-fast) var(--ease-out); }
-.person:active .pc { scale: .95; transition-duration: var(--d-press); }
-:root[data-input=mouse] .person:hover:not(:active) .pc { scale: 1.03; }
+/* `scale`, not `transform`: the join and the glide write transforms on these elements frame by frame. */
+.person .pc { transition: scale var(--d-press) var(--ease-out); }
+.person:active .pc { scale: .96; }
+:root[data-input=mouse] .person:hover:not(:active) .pc { scale: 1.03; transition-duration: var(--d-fast); }
 .person.leaving { pointer-events: none; }
 .person .nm, .person .sub { max-width: calc(100% + 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 52 px under the circle in all: lib/people-fit LABEL. */
-.person .nm { margin-top: 12px; font-size: var(--t-body); line-height: 20px; font-weight: 500; letter-spacing: var(--track-md); }
-.person .sub { margin-top: 2px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
-:root[data-layout=regular] .person .nm, :root[data-layout=wide] .person .nm { font-size: var(--t-lg); }
+/* Within the 52 px under the circle (lib/people-fit LABEL). */
+.person .nm { margin-top: 10px; padding: 0 2px; font-size: var(--t-body); line-height: 20px; font-weight: 500; letter-spacing: var(--track-md); }
+.person .sub { color: var(--fg-2); font-size: var(--t-sm); line-height: 18px; }
+.people[data-small] .person .nm { margin-top: 8px; font-size: var(--t-md); }
 
-/* Nobody else yet: one line and the next thing to do (116 px in all, ALONE_H in Room.tsx). */
-.rm-alone { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 20px; animation: ui-rise 360ms var(--ease-out) both; }
-.rm-alone-a { display: flex; gap: 8px; }
-.rm-alone p { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-align: center; }
+/* Nobody else yet: the invite is the empty state. One line, the word as a big chip that copies its link, the QR. */
+.rm-alone { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 4px; text-align: center; }
+.rm-alone p { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: balance; }
+.rm-word {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 0 10px 0 22px;
+  border-radius: var(--r-full);
+  background: var(--tile);
+  color: var(--fg);
+  font-size: var(--t-title);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: var(--track-title);
+  white-space: nowrap;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
+}
+.rm-word .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rm-word .cp { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--tile-2); color: var(--fg); }
+.rm-word:active { transform: scale(.97); }
+:root[data-input=mouse] .rm-word:hover { background: var(--tile-2); }
+:root[data-input=mouse] .rm-word:hover .cp { background: var(--tile-3); }
+/* While the word is on its way: its place, empty. */
+.rm-word[data-wait] { width: 180px; background: none; }
+.rm-qbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-full);
+  color: var(--fg-2);
+  font-size: var(--t-md);
+  font-weight: 500;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease, color var(--d-fast) ease;
+}
+.rm-qbtn::before { content: ""; position: absolute; inset: -4px 0; }
+.rm-qbtn:active { transform: scale(.96); background: var(--tile); }
+:root[data-input=mouse] .rm-qbtn:hover { color: var(--fg); background: var(--tile); }
 
-/* ======================================================================================== one quiet row above the people */
+/* ======================================================================================== one quiet row: the mic watch */
 .nudge {
   flex: none;
   display: flex;
@@ -143,13 +182,65 @@
 :root[data-layout=compact] .nudge .ui-sq, :root[data-layout=side] .nudge .ui-sq { display: none; }
 :root[data-layout=side] .nudge { font-size: var(--t-sm); line-height: var(--lh-sm); padding-block: 4px; min-height: 52px; }
 
+/* ======================================================================================== the mic check: one card above the dock */
+.rm-check { flex: none; display: flex; justify-content: center; min-width: 0; }
+.rm-check .mc-card { width: min(100%, 440px); max-width: none; gap: 14px; padding: 14px 14px 14px 16px; border-radius: 28px; background: var(--sf); box-shadow: var(--shadow-float); animation: none; }
+:root.light .rm-check .mc-card { box-shadow: var(--shadow-float); }
+:root[data-short] .rm-check .mc-card { min-height: 52px; gap: 12px; padding: 10px 10px 10px 12px; border-radius: 24px; }
+
+/* ======================================================================================== the dock: five buttons, the mic in the middle */
+.rm-dock { display: flex; justify-content: center; align-items: flex-end; min-width: 0; }
+:root[data-layout=side] .rm-dock { align-items: center; }
+.rm-dock .dock { --db: 48px; gap: 10px; padding: 8px; }
+:root[data-layout=side] .rm-dock .dock { flex-direction: column; }
+.rm-dock .dbtn { --face: var(--tile); }
+.rm-dock .dbtn::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
+.rm-dock .ab-face { transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease, color var(--d-fast) ease; }
+:root[data-input=mouse] .rm-dock .dbtn:hover { --face: var(--tile-2); }
+.rm-dock .dbtn.leave { --face: var(--tile); }
+.rm-dock .dbtn.leave .ab-face { color: var(--danger); }
+:root[data-input=mouse] .rm-dock .dbtn.leave:hover { --face: color-mix(in srgb, var(--danger) 16%, var(--tile)); }
+/* Wide: Chat and Sounds show which tab the panel has open. */
+.rm-dock .dbtn[aria-pressed=true]:not([data-main]), :root[data-input=mouse] .rm-dock .dbtn[aria-pressed=true]:not([data-main]):hover { --face: var(--fg); }
+.rm-dock .dbtn[aria-pressed=true]:not([data-main]) .ab-face { color: var(--bg); }
+.rm-dock .dbtn.off, :root[data-input=mouse] .rm-dock .dbtn.off:hover { --face: var(--danger); }
+.rm-dock .dbtn.off .ab-face { color: #fff; }
+/* The mic: the one main button. White while it can send, red when muted. Its ring is your voice. */
+.rm-dock .dbtn[data-main] { --db: 60px; --face: var(--primary); }
+.rm-dock .dbtn[data-main] .ab-face { color: var(--on-primary); }
+:root[data-input=mouse] .rm-dock .dbtn[data-main]:not(.off):hover { --face: var(--primary); }
+:root[data-input=mouse] .rm-dock .dbtn[data-main]:not(.off):not(.rm-hold):hover .ab-face { filter: brightness(.92); }
+.rm-dock .dbtn[data-main].off, :root[data-input=mouse] .rm-dock .dbtn[data-main].off:hover { --face: var(--danger); }
+.rm-dock .dbtn[data-main].off .ab-face { color: #fff; }
+.rm-dock .dbtn[data-main] .ab-live { inset: -6px; width: auto; height: auto; border: 2.5px solid var(--live); border-radius: 50%; background: none; box-shadow: none; transition: opacity 380ms var(--ease-out); }
+.rm-dock .dbtn[data-main] .ab-live[data-on] { opacity: 1; transition-duration: 0ms; }
+.rm-dock .ab-face > .ui-count { top: -3px; right: -3px; left: auto; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 12px; line-height: 20px; font-weight: 600; box-shadow: 0 0 0 3px var(--sf); }
+/* Hover names with their key, mouse only. The first waits, the next come at once (DockButton). */
+.rm-dock .ui-tip { bottom: calc(100% + 12px); height: 30px; padding: 0 10px; border-radius: 10px; background: var(--fg); color: var(--bg); font-weight: 500; box-shadow: none; transition-duration: 125ms; }
+.rm-dock .ui-tip .ui-kbd { min-width: 20px; height: 20px; background: rgb(127 127 127 / .3); color: inherit; }
+:root[data-layout=side] .rm-dock .ui-tip { display: none; }
+
+/* Push to talk: the mic becomes a wide pill you hold, with its key. */
+.rm-hold { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* .dbtn in these selectors outweighs the main button's rules above (the Hold button is the main button too). */
+.rm-dock .dbtn.rm-hold { --face: var(--tile-2); }
+/* Held by its key or by a finger, it turns at once (keyboard actions have no motion); only the press scales. */
+.rm-dock .dbtn.rm-hold .ab-face { display: inline-flex; gap: 8px; width: auto; min-width: 112px; box-sizing: border-box; padding: 0 18px; color: var(--fg); font-size: var(--t-md); line-height: 1; font-weight: 600; white-space: nowrap; transition-property: transform; }
+.rm-dock .dbtn.rm-hold[data-held] { --face: var(--primary); }
+.rm-dock .dbtn.rm-hold[data-held] .ab-face { color: var(--on-primary); }
+:root[data-input=mouse] .rm-dock .dbtn.rm-hold:not([data-held]):hover { --face: var(--tile-3); }
+.rm-dock .dbtn.rm-hold .ab-live { border-radius: var(--r-full); }
+.rm-dock .ab-face > .ui-kbd { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; background: rgb(127 127 127 / .22); color: inherit; font-size: 12px; }
+:root[data-input=touch] .rm-dock .ab-face > .ui-kbd { display: none; }
+:root[data-layout=side] .rm-dock .rm-hold .ab-face { flex-direction: column; justify-content: center; gap: 4px; width: 60px; min-width: 60px; height: 88px; padding: 0; border-radius: 30px; font-size: var(--t-xs); }
+
 /* ======================================================================================== the side panel (wide) */
 .rm-panel {
   position: absolute;
   z-index: 25;
-  top: max(16px, var(--safe-t), calc(var(--titlebar-h) + 8px));
+  top: max(12px, calc(var(--safe-t) + 4px), calc(var(--titlebar-h) + 8px));
   right: var(--pad-r0);
-  bottom: max(16px, var(--safe-b));
+  bottom: max(12px, calc(var(--safe-b) + 2px));
   width: var(--panel-w);
   display: flex;
   flex-direction: column;
@@ -158,24 +249,28 @@
   border-radius: var(--r-xl);
   background: var(--sf);
   box-shadow: var(--edge);
-  animation: rm-panel-in 360ms var(--ease-drawer) both;
+  animation: rm-panel-in 360ms var(--ease-out) both;
 }
 :root.light .rm-panel { box-shadow: var(--shadow-float); }
-@keyframes rm-panel-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes rm-panel-in { from { opacity: 0; transform: translateX(16px); } }
 /* iPad and the open Duo: the keyboard lies over the page on iOS, so the panel ends above it. */
-:root[data-typing] .rm-panel { bottom: max(16px, var(--safe-b), calc(var(--kb) + 8px)); }
-.rm-panel[data-leaving] { pointer-events: none; animation: rm-panel-out 180ms var(--ease-in) both; }
-@keyframes rm-panel-out { to { opacity: 0; transform: translateX(24px); } }
+:root[data-typing] .rm-panel { bottom: max(12px, var(--safe-b), calc(var(--kb) + 8px)); }
+.rm-panel[data-leaving] { pointer-events: none; animation: rm-panel-out 180ms var(--ease-out) both; }
+@keyframes rm-panel-out { to { opacity: 0; transform: translateX(16px); } }
 :root[data-kb] .rm-panel { animation-duration: 1ms; }
-.rm-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 10px 10px 14px; }
-.rm-panel-switch { flex: 0 1 240px; min-width: 0; }
+.rm-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px 12px; }
+/* Half of what the close button leaves, as in the prototype (a spacer shares the rest): 142 px in a 360 panel. */
+.rm-panel-switch { flex: 0 1 calc((100% - 52px) / 2); min-width: 0; max-width: 260px; }
 :root[data-input=touch] .rm-panel-switch .ui-tabs-list .ui-tab::before { content: ""; position: absolute; inset: -5px 0; }
 .rm-panel-body { flex: 1; display: flex; flex-direction: column; min-height: 0; animation: ui-fade 200ms var(--ease-out); }
-.rm-panel-scroll { flex: 1; min-height: 0; padding: 6px 16px 20px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.rm-panel-scroll { flex: 1; min-height: 0; padding: 8px 16px 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .rm-panel-scroll::-webkit-scrollbar { display: none; }
 
+/* ======================================================================================== reduced motion: crossfades */
 @media (prefers-reduced-motion: reduce) {
-  .rm-alone, .nudge { animation-name: ui-fade; }
-  .rm-panel { animation-name: ui-fade; }
+  .nudge { animation-name: ui-fade; }
+  .rm-panel, .rm-panel[data-leaving] { animation-name: ui-fade; }
+  .rm-panel[data-leaving] { animation-direction: reverse; }
   .person:active .pc, :root[data-input=mouse] .person:hover:not(:active) .pc { scale: none; }
+  .rm-word:active, .rm-qbtn:active, .rm-dock .dbtn:active .ab-face { transform: none; }
 }

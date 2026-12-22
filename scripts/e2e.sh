@@ -3,9 +3,10 @@
 # serves it on a spare port with the Go server, runs the suites one after another, prints one line per suite and stops
 # the server. Never touches ./callout or :8080.
 #
-#   make e2e                          the everyday set: fun chat channels features wordlink settings
+#   make e2e                          the everyday set: fun chat channels features wordlink settings room-shots
 #   ./scripts/e2e.sh chat wordlink    only these suites
 #   KEEP=1 ./scripts/e2e.sh           keep the temp folder (build and logs) for a look afterwards
+#   SHOTS_DIR=~/shots ./scripts/e2e.sh room-shots   save the room screenshots there (default: a temp folder)
 #
 # A failing suite prints its failed checks and the end of its log; the exit code is 1 when any suite failed.
 # Not in the everyday set: e2e.mjs (it still looks for buttons the redesign renamed),
@@ -35,7 +36,7 @@ for _ in $(seq 1 50); do curl -sf -o /dev/null "$BASE/healthz" && break; sleep 0
 # Fails here if the port was taken and our server could not start.
 curl -sf -o /dev/null "$BASE/healthz" || { echo "server did not start"; cat "$TMP/server.log"; exit 1; }
 
-if [ $# -gt 0 ]; then SUITES=("$@"); else SUITES=(fun chat channels features wordlink settings); fi
+if [ $# -gt 0 ]; then SUITES=("$@"); else SUITES=(fun chat channels features wordlink settings room-shots); fi
 FAILED=0
 for s in "${SUITES[@]}"; do
   s="${s%.mjs}"

@@ -1033,4 +1033,23 @@ export const RU: Record<string, string> = {
   'Tap aA in the address bar, then Website Settings, and set Microphone to Allow.': 'Нажми aA в адресной строке, затем «Настройки веб-сайта», и разреши микрофон.',
   'Tap the icon left of the address, then Permissions, and allow the Microphone.': 'Нажми на значок слева от адреса, затем «Разрешения», и разреши микрофон.',
   'Click the lock icon in the address bar and set Microphone to Allow.': 'Нажми на замок в адресной строке и разреши микрофон.',
+
+  // room v2: room
+  'Just you': 'Только ты',
+  'Just you for now. Tell your friends the word:': 'Пока только ты. Скажи друзьям название комнаты:',
+  'Just you for now. Send your friends the link:': 'Пока только ты. Отправь друзьям ссылку:',
+  'Copy the link to {word}': 'Скопировать ссылку на {word}',
+  'Show QR code': 'Показать QR-код',
+  'Weak connection': 'Слабая связь',
+  'New message. Open chat': 'Новое сообщение. Открыть чат',
+  'Hold to talk ({key})': 'Держи, чтобы говорить ({key})',
+  'Hold to talk': 'Держи, чтобы говорить',
+  'Chat and sounds': 'Чат и звуки',
+  'Panel': 'Панель',
+  'Close panel': 'Закрыть панель',
+  'Their seat': 'Место голоса',
+  'Where you hear them': 'Откуда слышен голос',
+  'Say it out loud. Friends type it on Callout.': 'Скажи вслух. Друзья вводят его в Callout.',
+  'Send your friends the link, or let them scan the code.': 'Отправь друзьям ссылку или дай отсканировать код.',
+  'Change the word': 'Сменить название',
 }

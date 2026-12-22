@@ -366,26 +366,7 @@ button.hm-fr:active { transform: scale(.96); }
 .hm-preview { width: 100%; max-width: 352px; transition: opacity var(--d-base) var(--ease-out); }
 .hm-preview[data-placeholder] { opacity: .45; }
 
-/* ============================================================================================== room code, share */
-/* The six digits of a room, big enough to read across a table; a tap copies them. */
-.hm-code {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: 100%;
-  margin-bottom: var(--s-3);
-  padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-lg);
-  background: var(--tile);
-  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) var(--ease-out);
-}
-.hm-code:active { transform: scale(.985); background: var(--tile-2); }
-:root[data-input=mouse] .hm-code:hover { background: var(--tile-2); }
-.hm-code-n { font-size: 44px; line-height: 48px; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
-.hm-code-n[data-word] { font-size: 30px; line-height: 36px; letter-spacing: 0; max-width: 100%; overflow-wrap: anywhere; text-align: center; text-transform: lowercase; }
-.hm-code-h { color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); }
-@media (prefers-reduced-motion: no-preference) { .hm-code { animation: ui-rise 360ms var(--ease-out) both; } }
+/* ============================================================================================== share */
 .hm-share { display: flex; align-items: center; gap: var(--s-2); }
 .hm-share > .ui-btn { flex: 1; min-width: 0; }
 
