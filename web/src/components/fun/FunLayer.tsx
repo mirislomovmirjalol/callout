@@ -173,6 +173,7 @@ export default function FunLayer() {
       {pick && <Pick key={pick.key} id={pick.key} to={pick.to} />}
       {words && <Words key={words} id={words} />}
     </div>,
-    document.body,
+    // Inside #shift, so the layer's z-index sits under the tray and its scrim: an open chat sheet covers the circles.
+    document.getElementById('shift') ?? document.body,
   )
 }
