@@ -1027,4 +1027,10 @@ export const UZ: Record<string, string> = {
   'Overlay is open': 'Overley ochiq',
   'A small window that stays over your game and lists who is talking.': "O'yin ustida turadigan kichik oyna kim gapirayotganini ko'rsatadi.",
   'Join a room first. The overlay lists who is talking in it.': "Avval xonaga kir. Overley undagi gapirayotganlarni ko'rsatadi.",
+  // instant
+  'Could not switch channel. Try again.': "Kanalga o'tib bo'lmadi. Yana urinib ko'r.",
+  'Open Settings, then Safari, and set Microphone to Allow.': "Sozlamalarni och, keyin Safari'ni tanla va mikrofonga ruxsat ber.",
+  'Tap aA in the address bar, then Website Settings, and set Microphone to Allow.': "Manzil qatoridagi aA ni bos, keyin sayt sozlamalarini och va mikrofonga ruxsat ber.",
+  'Tap the icon left of the address, then Permissions, and allow the Microphone.': "Manzildan chapdagi belgini bos, keyin «Ruxsatlar»ni och va mikrofonga ruxsat ber.",
+  'Click the lock icon in the address bar and set Microphone to Allow.': "Manzil qatoridagi qulfni bos va mikrofonga ruxsat ber.",
 }

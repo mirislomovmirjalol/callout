@@ -19,5 +19,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "vite-tokens.ts", "tests", "src/lib/mic-doctor-core.ts", "src/lib/mic-watch-core.ts", "src/lib/assistant-core.ts", "src/lib/positions-core.ts"]
+  "include": ["vite.config.ts", "vite-tokens.ts", "vite-precache.ts", "tests", "src/lib/mic-doctor-core.ts", "src/lib/mic-watch-core.ts", "src/lib/assistant-core.ts", "src/lib/positions-core.ts"]
 }

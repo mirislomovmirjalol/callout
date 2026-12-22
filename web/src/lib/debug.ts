@@ -8,11 +8,12 @@ import type { ChatMessage } from './protocol'
 import { replayStore, requestReplay } from './replay'
 import { seatDebug, type SeatDebug } from './seats'
 import { noticeStore } from './notices'
-import { getPlacements, leaveRoom, moveToChannel, sessionStore } from './session'
+import { getPlacements, leaveRoom, moveToChannel, serverChannel, sessionStore } from './session'
 import { settingsStore, updateSettings, type Settings } from './settings'
 import { setVoiceFx, voiceFxStore, type VoiceFxId } from './voice-fx'
 import { soundLog, type SoundEvent } from './soundboard'
 import type { LinkType } from './stats'
+import type { PerfReport } from './perf-log'
 
 export interface DebugPeer {
   id: string
@@ -41,7 +42,7 @@ declare global {
     __callout: {
       /** People in MY channel (excluding me). */
       peers(): DebugPeer[]
-      /** Id of my current channel. */
+      /** Id of my current channel, as the server has it (the channel list shows a move before the server answers). */
       channel(): string
       /** Every channel in the space with its members (including me). */
       channels(): DebugChannel[]
@@ -78,6 +79,8 @@ declare global {
       leave(): void
       /** Open a tray step by name. */
       tray(name: string, params?: Record<string, unknown>): Promise<void>
+      /** With ?perf=1: slow taps, the INP so far and long frames (perf-log.ts). Null without the flag. */
+      perf(): Promise<PerfReport | null>
       /** Phone deck (deck-host.ts). */
       deck: {
         open(): void
@@ -91,6 +94,21 @@ declare global {
     }
   }
 }
+
+/** A debug flag: ?name=1 in the URL (kept for the tab's session, like device.ts's), or localStorage callout.debug.<name> = 1. */
+function debugFlag(name: string): boolean {
+  try {
+    const q = new URLSearchParams(location.search).get(name)
+    if (q !== null) sessionStorage.setItem(`callout.debug.${name}`, q)
+    return (sessionStorage.getItem(`callout.debug.${name}`) ?? localStorage.getItem(`callout.debug.${name}`)) === '1'
+  } catch {
+    return false
+  }
+}
+
+// ?perf=1: slow taps (an INP estimate) and, on Chrome, long animation frames, logged in the console as "[perf] ...".
+const perfOn = debugFlag('perf')
+if (perfOn) void import('./perf-log').then((m) => m.startPerfLog()).catch(() => undefined)
 
 window.__callout = {
   peers: () =>
@@ -107,7 +125,7 @@ window.__callout = {
       playout: p.playout,
       packetsReceived: p.packetsReceived,
     })),
-  channel: () => sessionStore.get().channel,
+  channel: serverChannel,
   channels: () =>
     sessionStore.get().channels.map((c) => ({
       id: c.id,
@@ -133,6 +151,7 @@ window.__callout = {
   notices: () => noticeStore.get().list.map((n) => n.text),
   leave: leaveRoom,
   tray: (name, params) => import('../components/tray/tray-store').then((m) => m.tray.open(name as StepName, params)),
+  perf: () => (perfOn ? import('./perf-log').then((m) => m.perfReport()) : Promise.resolve(null)),
   deck: {
     open: openDeck,
     close: disconnectPhones,

@@ -47,6 +47,8 @@ import {
 } from './session-state'
 
 import { isSoloSpace } from './solo-core'
+import { isMoveRefusal, MOVE_TIMEOUT_MS, shownChannels, stillMoving } from './move-core'
+import { newBucket, take } from './sound-limit-core'
 export { levelStore, sessionStore } from './session-state'
 export type { ChannelView, LobbyErrorCode, PeerView, SessionState } from './session-state'
 
@@ -93,6 +95,13 @@ let pendingEnter = false
 let mutedByAfk = false
 let ducked = false
 let joinParams = { space: '', name: '', password: '', channel: DEFAULT_CHANNEL }
+/** The channel the server has me in. The store's `channel` runs ahead of it while a move is on its way. */
+let confirmedChannel = DEFAULT_CHANNEL
+/** A move the server has not answered yet (already shown), and its time limit. */
+let movingTo: string | null = null
+let moveTimer = 0
+/** My soundboard clips, counted the way the server counts them (sound-limit-core.ts). */
+const soundBucket = newBucket()
 let appliedDevice = { deviceId: '', echoCancellation: true }
 let appliedSuppression: Suppression = 'rnnoise'
 
@@ -257,6 +266,9 @@ function cleanup() {
   engine?.close()
   signaling = mesh = engine = null
   micReady = joinPending = hasWelcomed = awaitingWelcome = pendingEnter = mutedByAfk = ducked = false
+  window.clearTimeout(moveTimer)
+  movingTo = null
+  confirmedChannel = DEFAULT_CHANNEL
   levelStore.set({ level: -120, open: false, gate: settingsStore.get().threshold })
   stopClips()
   resetChat()
@@ -275,7 +287,7 @@ function backToLobby(error: LobbyError | null) {
 // ---- public actions ------------------------------------------------------------------
 
 function sendJoin() {
-  const { muted, deafened, away, channel: current } = sessionStore.get()
+  const { muted, deafened, away } = sessionStore.get()
   awaitingWelcome = true
   signaling?.send({
     t: 'join',
@@ -284,7 +296,7 @@ function sendJoin() {
     password: joinParams.password,
     muted,
     deafened,
-    channel: hasWelcomed ? current : joinParams.channel,
+    channel: hasWelcomed ? confirmedChannel : joinParams.channel,
     ptt: settingsStore.get().transmitMode === 'ptt',
     away,
     color: getMyColor(),
@@ -299,6 +311,7 @@ export async function joinSpace(space: string, name: string, password: string, c
   const audio = new AudioEngine()
   engine = audio
   joinParams = { space, name, password, channel }
+  confirmedChannel = channel
   // Voice off (settings.voiceOff): in the room, silent both ways, until you press Unmute.
   const quiet = settingsStore.get().voiceOff
   sessionStore.set({ ...initialState, phase: 'joining', space, name, channel, muted: quiet, deafened: quiet })
@@ -329,6 +342,8 @@ export async function joinSpace(space: string, name: string, password: string, c
     onMessage: onServerMessage,
     onStatus: (socket) => {
       const was = sessionStore.get().socket
+      // A move sent on a socket that dropped may never be answered: show where the server has me.
+      if (socket !== 'open') undoMove(false)
       sessionStore.patch({ socket })
       if (sessionStore.get().phase !== 'room') return
       if (was === 'open' && socket === 'reconnecting') {
@@ -389,12 +404,16 @@ export async function joinSpace(space: string, name: string, password: string, c
 function joinSolo(space: string, name: string, password: string, channel: string) {
   ++joinToken
   joinParams = { space, name, password, channel }
+  confirmedChannel = channel
   sessionStore.set({ ...initialState, phase: 'joining', space, name, channel, muted: true })
   micReady = true
   signaling = new Signaling({
     onOpen: () => sendJoin(),
     onMessage: onServerMessage,
-    onStatus: (socket) => sessionStore.patch({ socket }),
+    onStatus: (socket) => {
+      if (socket !== 'open') undoMove(false)
+      sessionStore.patch({ socket })
+    },
     onLatency: (serverPing) => sessionStore.patch({ serverPing }),
   }, space)
   signaling.connect()
@@ -433,11 +452,34 @@ export function toggleDeafen() {
   applyMute()
 }
 
-/** Ask the server to move me; the switch happens when its `moved` reply arrives. */
+/**
+ * Move me to another channel. The channel list shows it at once; the voices switch when the server's `moved` reply
+ * arrives. A refusal (full, gone) or no reply in MOVE_TIMEOUT_MS puts the list back where the server has me.
+ */
 export function moveToChannel(channelId: string) {
   const { phase, channel } = sessionStore.get()
   if (phase !== 'room' || channelId === channel) return
-  signaling?.send({ t: 'move', channel: channelId })
+  if (!signaling?.send({ t: 'move', channel: channelId })) return
+  showMove(channelId)
+}
+
+/** The channel the server has me in (the store's `channel` may already show a move on its way). */
+export const serverChannel = () => confirmedChannel
+
+/** Shows me in `target` while its move is on its way, or (null) back where the server has me. */
+function showMove(target: string | null) {
+  window.clearTimeout(moveTimer)
+  movingTo = target
+  const state = sessionStore.get()
+  const channel = target ?? confirmedChannel
+  sessionStore.patch({ channel, moving: target, channels: relocateSelf(state.channels, state.selfId, channel) })
+  if (target !== null) moveTimer = window.setTimeout(() => undoMove(true), MOVE_TIMEOUT_MS)
+}
+
+function undoMove(timedOut: boolean) {
+  if (movingTo === null) return
+  showMove(null)
+  if (timedOut) pushNotice('error', 'Could not switch channel. Try again.')
 }
 
 /** The server creates the channel (max 12) and moves me into it. */
@@ -468,9 +510,21 @@ export function sendChat(text: string): boolean {
   return signaling?.send({ t: 'chat', text: clean }) ?? false
 }
 
+/**
+ * Plays my own clip the moment I press it and sends it to the others (the server's echo back to me is ignored). The
+ * server's limit is kept here too, a little stricter, so a clip never plays only for me.
+ */
 export function sendSound(sound: string): boolean {
-  if (sessionStore.get().phase !== 'room') return false
-  return signaling?.send({ t: 'sound', sound }) ?? false
+  const { phase, socket } = sessionStore.get()
+  if (phase !== 'room' || socket !== 'open' || !signaling) return false
+  if (!take(soundBucket, performance.now())) {
+    showSlowDown()
+    return false
+  }
+  if (!signaling.send({ t: 'sound', sound })) return false
+  // Replay is not a clip: every browser plays its own recording when the server's message comes (replay.ts).
+  if (sound !== 'replay') playSound(sessionStore.get().selfId ?? '', sound)
+  return true
 }
 
 export function setAway(away: boolean) {
@@ -485,22 +539,29 @@ function findMember(id: string) {
 
 const colorOf = (id: string) => findMember(id)?.color
 
-/** The server echoes my own clip back too, so it is played here and nowhere else. */
+/** A clip from the server. My own clips played when I pressed them (sendSound), so their echo is skipped here. */
 function onSound(from: string, sound: string) {
-  const who = findMember(from)
+  const self = from === sessionStore.get().selfId
   if (sound === 'replay') {
     // Not a clip: every browser plays its own last 8 seconds of talking (replay.ts).
-    if (who) onReplaySound(from, who, from === sessionStore.get().selfId)
+    const who = findMember(from)
+    if (who) onReplaySound(from, who, self)
     return
   }
+  if (!self) playSound(from, sound)
+}
+
+function playSound(from: string, sound: string) {
+  const { deafened, selfId, name } = sessionStore.get()
+  const self = from === selfId
+  const who = findMember(from) ?? (self ? { name, color: undefined } : undefined)
   const label = soundLabel(sound)
   if (!who || !label) return
-  const { deafened } = sessionStore.get()
   const played = !deafened && !isSoundMuted(who.name) && engine !== null
   logSound({ from, name: who.name, sound, played })
   if (!played || !engine) return
   playClip(engine.ctx, sound, settingsStore.get().soundVolume).catch(() => undefined)
-  pushNotice('sound', `${from === sessionStore.get().selfId ? 'You' : who.name} played ${label}`, who.color)
+  pushNotice('sound', `${self ? 'You' : who.name} played ${label}`, who.color)
 }
 
 // ---- server messages ---------------------------------------------------------------------
@@ -528,12 +589,16 @@ function onServerMessage(message: ServerMessage) {
       mesh?.setIceServers(message.iceServers)
       lastIceServers = message.iceServers
       signaling?.resetBackoff()
-      const previous = sessionStore.get().channel
+      const previous = confirmedChannel
+      confirmedChannel = message.channel
+      window.clearTimeout(moveTimer)
+      movingTo = null
       const others = othersIn(message.channels, message.channel, message.id)
       sessionStore.patch({
         phase: 'room',
         space: message.space,
         channel: message.channel,
+        moving: null,
         channels: toChannelViews(message.channels),
         selfId: message.id,
         locked: message.locked,
@@ -583,14 +648,23 @@ function onServerMessage(message: ServerMessage) {
     }
     case 'moved': {
       const state = sessionStore.get()
-      const previous = state.channel
+      const previous = confirmedChannel
+      confirmedChannel = message.channel
+      // A newer move (a second tap) still waits for its own reply and stays shown.
+      const still = stillMoving(movingTo, message.channel)
+      if (still === null) {
+        window.clearTimeout(moveTimer)
+        movingTo = null
+      }
+      const shown = still ?? message.channel
       // Close every old connection first; offers go out once the snapshot lists the new people.
       mesh?.closeAll()
       pendingEnter = true
       sessionStore.patch({
-        channel: message.channel,
+        channel: shown,
+        moving: still,
         peers: [],
-        channels: relocateSelf(state.channels, state.selfId, message.channel),
+        channels: relocateSelf(state.channels, state.selfId, shown),
       })
       applyChannelRules(previous, message.channel)
       cue('move')
@@ -609,6 +683,8 @@ function onServerMessage(message: ServerMessage) {
         showSlowDown()
         return
       }
+      // A move that was refused (that channel is full or gone): back where the server has me. The notice follows.
+      if (movingTo !== null && isMoveRefusal(message.code)) undoMove(false)
       if (awaitingWelcome || sessionStore.get().phase !== 'room') {
         backToLobby({ code: message.code, message: ERROR_MESSAGES[message.code] })
       } else {
@@ -655,8 +731,9 @@ export function kickFromRoom(peerId: string) {
 
 function onSpaceSnapshot(channels: ChannelInfo[]) {
   const state = sessionStore.get()
-  const mine = channels.find((c) => c.id === state.channel)
-  const others = othersIn(channels, state.channel, state.selfId)
+  // The voices follow the server's channel, never a move still on its way.
+  const mine = channels.find((c) => c.id === confirmedChannel)
+  const others = othersIn(channels, confirmedChannel, state.selfId)
   const iAmThere = mine?.peers.some((p) => p.id === state.selfId) ?? false
 
   const nextIds = new Set(others.map((p) => p.id))
@@ -684,7 +761,7 @@ function onSpaceSnapshot(channels: ChannelInfo[]) {
 
   sessionStore.set((s) => ({
     ...s,
-    channels: toChannelViews(channels),
+    channels: shownChannels(toChannelViews(channels), s.selfId, movingTo),
     peers: mergePeers(s.peers, others),
   }))
 

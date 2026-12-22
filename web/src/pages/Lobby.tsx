@@ -7,6 +7,7 @@ import { Btn, IconButton, TextField, ToggleRow } from '@/ui/kit'
 import { resumeRecording } from '@/lib/clip-actions'
 import { t } from '@/lib/i18n'
 import { loadSession } from '@/lib/join'
+import { micFixSteps, useMicPermission } from '@/lib/mic-permission'
 import { peekLine, usePeek } from '@/lib/peek'
 import { addRecent } from '@/lib/recent'
 import { navigate } from '@/lib/router'
@@ -84,6 +85,7 @@ export function Lobby({ room }: { room: string }) {
   const error = useStore(sessionStore, (s) => s.lobbyError)
   const socket = useStore(sessionStore, (s) => s.socket)
   const offline = useOffline()
+  const mic = useMicPermission()
   const voiceOff = useSetting('voiceOff')
   const [password, setPassword] = useState('')
   const [changing, setChanging] = useState(false)
@@ -95,6 +97,8 @@ export function Lobby({ room }: { room: string }) {
   const joining = phase === 'joining'
   const wrongPassword = error?.code === 'bad_password'
   const unreachable = joining && (offline || socket === 'reconnecting')
+  // Blocked before the tap: say how to allow it now, not after a failed join (that error has its own note).
+  const micBlocked = mic === 'denied' && !joining && error?.code !== 'mic_denied'
   const canJoin = nickname.trim().length > 0 && !joining
   const asking = nickname.trim() === '' || changing
 
@@ -157,6 +161,12 @@ export function Lobby({ room }: { room: string }) {
                   join()
                 }}
               />
+            )}
+            {micBlocked && (
+              <div role="status" className="hm-alert alert-card" data-tone="info">
+                <b>{t('Microphone is blocked')}</b>
+                <p>{micFixSteps()}</p>
+              </div>
             )}
             {unreachable && (
               <div role="status" className="hm-alert alert-card" data-tone="info">

@@ -25,8 +25,10 @@ export interface LobbyError {
 export interface SessionState {
   phase: 'lobby' | 'joining' | 'room'
   space: string
-  /** Id of the channel I am in. */
+  /** Id of the channel I am in, as shown: during a move, already the new one (the voices switch when the server agrees). */
   channel: string
+  /** A move the server has not answered yet (shown in `channel` and `channels` already), or null. */
+  moving: string | null
   channels: ChannelView[]
   selfId: string | null
   name: string
@@ -63,6 +65,7 @@ export const initialState: SessionState = {
   phase: 'lobby',
   space: '',
   channel: DEFAULT_CHANNEL,
+  moving: null,
   channels: [],
   selfId: null,
   name: '',
@@ -143,15 +146,7 @@ export function othersIn(channels: ChannelInfo[], channelId: string, selfId: str
   return (channels.find((c) => c.id === channelId)?.peers ?? []).filter((p) => p.id !== selfId)
 }
 
-/** Show me in the target channel right away instead of waiting for the next snapshot. */
-export function relocateSelf(channels: ChannelView[], selfId: string | null, target: string): ChannelView[] {
-  const me = channels.flatMap((c) => c.members).find((m) => m.id === selfId)
-  if (!me) return channels
-  return channels.map((c) => {
-    const rest = c.members.filter((m) => m.id !== selfId)
-    return { ...c, members: c.id === target ? [...rest, me] : rest }
-  })
-}
+export { relocateSelf } from './move-core'
 
 export function micErrorCode(err: unknown): LobbyErrorCode {
   if (err instanceof DOMException) {

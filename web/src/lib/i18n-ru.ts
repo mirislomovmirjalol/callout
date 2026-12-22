@@ -1027,4 +1027,10 @@ export const RU: Record<string, string> = {
   'Overlay is open': 'Оверлей открыт',
   'A small window that stays over your game and lists who is talking.': 'Маленькое окно поверх игры показывает, кто говорит.',
   'Join a room first. The overlay lists who is talking in it.': 'Сначала зайди в комнату. Оверлей покажет, кто в ней говорит.',
+  // instant
+  'Could not switch channel. Try again.': 'Не удалось перейти в канал. Попробуй ещё раз.',
+  'Open Settings, then Safari, and set Microphone to Allow.': 'Открой «Настройки», затем Safari, и разреши микрофон.',
+  'Tap aA in the address bar, then Website Settings, and set Microphone to Allow.': 'Нажми aA в адресной строке, затем «Настройки веб-сайта», и разреши микрофон.',
+  'Tap the icon left of the address, then Permissions, and allow the Microphone.': 'Нажми на значок слева от адреса, затем «Разрешения», и разреши микрофон.',
+  'Click the lock icon in the address bar and set Microphone to Allow.': 'Нажми на замок в адресной строке и разреши микрофон.',
 }

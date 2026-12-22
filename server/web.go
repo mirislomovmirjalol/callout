@@ -72,8 +72,8 @@ func spaHandler(sub fs.FS) http.Handler {
 		if p == "" {
 			p = "index.html"
 		}
-		if strings.HasPrefix(p, "d/") {
-			// Phone deck pages (/d/<space>/<token>) have their own entry.
+		if strings.HasPrefix(p, "d/") || p == "deck-tab" {
+			// Phone deck pages (/d/<space>/<token>) and the deck tab have their own entry (as on the Worker).
 			if _, err := fs.Stat(sub, "deck.html"); err == nil {
 				r = r.Clone(r.Context())
 				r.URL.Path = "/deck.html"
@@ -81,6 +81,11 @@ func spaHandler(sub fs.FS) http.Handler {
 			}
 		}
 		if _, err := fs.Stat(sub, p); err != nil {
+			if strings.HasPrefix(p, "assets/") {
+				// A hashed file of another build: a page instead would be run as a script (and cached by the service worker).
+				http.NotFound(w, r)
+				return
+			}
 			r = r.Clone(r.Context())
 			r.URL.Path = "/"
 			p = "index.html"

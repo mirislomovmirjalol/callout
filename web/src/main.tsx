@@ -7,6 +7,7 @@ import { installKeyboard } from './lib/keyboard'
 import { startAutoClips } from './lib/clips-auto'
 import { startDeckAuto } from './lib/deck-auto'
 import { countVisit } from './lib/count'
+import { startUpdates } from './lib/updates'
 import App from './App.tsx'
 
 installKeyboard()
@@ -21,9 +22,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-// Production only: a service worker in dev would cache modules and make hot reload confusing.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined)
-  })
-}
+// The service worker and new builds (production only: in dev it would cache modules and confuse hot reload).
+startUpdates()

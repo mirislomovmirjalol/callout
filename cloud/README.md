@@ -86,6 +86,8 @@ npx -y wrangler@4 deploy               # workers.dev, Worker name "callout"
 BASE_URL=http://127.0.0.1:8106 node ../e2e/channels.mjs
 ```
 
+Updates reach players through the service worker, never during a call. If a bad build is ever stuck on devices, the kill switch is a build with `CALLOUT_SW=kill`: see [docs/service-worker.md](../docs/service-worker.md).
+
 ## TURN relay (strict networks)
 
 Without a relay, two players who are both behind strict NATs may not connect. Cloudflare Realtime TURN fixes that. It is optional and billed by Cloudflare (a free monthly allowance applies, check current pricing). Without the secrets below the Worker hands out STUN only.

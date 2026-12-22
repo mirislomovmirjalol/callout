@@ -2,6 +2,7 @@ import path from 'node:path'
 import preact from '@preact/preset-vite'
 import { defineConfig } from 'vite'
 import { tokensPlugin } from './vite-tokens.ts'
+import { precachePlugin } from './vite-precache.ts'
 
 // Which startup file a module belongs in (see codeSplitting below), or null to leave it to the default split.
 // A module goes in one page's startup file only when the other page can never load it, not even later through an
@@ -63,6 +64,8 @@ export default defineConfig({
     // startChunk's map is per build (a watch rebuild sees a new module graph).
     { name: 'start-chunks', buildStart: () => void (place = null) },
     tokensPlugin(),
+    // The service worker's list of this build's files (public/sw.js), and the build id in each page.
+    precachePlugin(),
     {
       // The phone deck page (/d/<space>/<code>) and the deck tab (/deck-tab) are their own entry, not the main app.
       name: 'deck-route',
