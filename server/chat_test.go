@@ -153,3 +153,57 @@ func TestAskedColorIsGivenWhenFree(t *testing.T) {
 		t.Fatalf("out of range colour should fall back, got %v", got)
 	}
 }
+
+func TestChatKindsCidAndPoll(t *testing.T) {
+	_, url := newTestServer(t)
+	a := joinAs(t, url, "fun", "Anna", "")
+	b := joinAs(t, url, "fun", "Boris", "")
+
+	a.send(map[string]any{"t": "chat", "text": "hi", "cid": "c-1"})
+	first := b.next("chat")
+	if first["cid"] != "c-1" || first["kind"] != nil {
+		t.Fatalf("cid not echoed: %v", first)
+	}
+	a.next("chat")
+	// A retry of the same message is answered to the sender only and stored once.
+	a.send(map[string]any{"t": "chat", "text": "hi", "cid": "c-1"})
+	if again := a.next("chat"); again["id"] != first["id"] {
+		t.Fatalf("retry made a new message: %v", again)
+	}
+	// Old clients send no cid and get none back.
+	a.send(map[string]any{"t": "chat", "text": "old", "cid": 5})
+	if m := b.next("chat"); m["text"] != "old" || m["cid"] != nil {
+		t.Fatalf("unexpected: %v", m)
+	}
+
+	a.send(map[string]any{"t": "chat", "text": "to Boris: ns", "kind": "word", "d": map[string]any{"word": "ns", "to": b.id}})
+	if m := b.next("chat"); m["kind"] != "word" || m["d"].(map[string]any)["toName"] != "Boris" {
+		t.Fatalf("word: %v", m)
+	}
+	a.send(map[string]any{"t": "chat", "text": "x", "kind": "coin", "d": map[string]any{"side": "edge"}, "cid": "c-2"})
+	if e := a.next("error"); e["code"] != "bad_request" || e["cid"] != "c-2" {
+		t.Fatalf("bad coin: %v", e)
+	}
+
+	a.send(map[string]any{"t": "chat", "text": "Eco or force?", "kind": "poll"})
+	poll := b.next("chat")
+	if left := poll["d"].(map[string]any)["left"].(float64); left <= 0 || left > 15000 {
+		t.Fatalf("left: %v", left)
+	}
+	for _, option := range []int{0, 1} { // the second vote replaces the first
+		b.send(map[string]any{"t": "vote", "d": map[string]any{"poll": poll["id"], "option": option}})
+	}
+	b.next("poll")
+	votes := b.next("poll")["votes"].([]any)
+	if len(votes[0].([]any)) != 0 || len(votes[1].([]any)) != 1 {
+		t.Fatalf("votes: %v", votes)
+	}
+
+	late := dial(t, url)
+	late.send(map[string]any{"t": "join", "space": "fun", "name": "Late"})
+	history := late.next("welcome")["chat"].([]any)
+	last := history[len(history)-1].(map[string]any)
+	if last["kind"] != "poll" || last["d"].(map[string]any)["left"].(float64) <= 0 {
+		t.Fatalf("history: %v", last)
+	}
+}

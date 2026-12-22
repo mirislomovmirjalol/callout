@@ -1,16 +1,21 @@
 import '@/ui/screens/chat.css'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
-import { CHAT_MAX_CHARS, chatStore, setChatVisible } from '@/lib/chat'
+import { CHAT_MAX_CHARS, chatPreview, chatStore, isMine, setChatVisible } from '@/lib/chat'
+import type { Pending } from '@/lib/chat-core'
 import type { ChatMessage } from '@/lib/protocol'
-import { sendChat, sessionStore } from '@/lib/session'
+import { retryChat, sendChat, sessionStore } from '@/lib/session'
 import { createStore, useStore } from '@/lib/store'
 import { success } from '@/lib/haptics'
 import { t } from '@/lib/i18n'
 import { CHAT_INPUT_ID } from '@/lib/panel'
 import { cn } from '@/lib/utils'
 import { Sq } from '@/ui/kit'
+
+// The chat tools are loaded when there is something of theirs to show.
+const FunLine = lazy(() => import('@/components/fun/FunLine'))
+const FunMenu = lazy(() => import('@/components/fun/FunMenu'))
 
 /** What you typed and where you were reading outlive the panel: a window that changes layout swaps the tray for the
  *  side panel (or back), and the new one must come up as the old one was. */
@@ -58,21 +63,27 @@ function Linked({ text }: { text: string }) {
   )
 }
 
+/** A message, or one of mine the server has not shown back yet (`id` 0, with a state). */
+type Line = ChatMessage & { state?: Pending['state'] }
+
 interface Group {
-  key: number
-  from: string
-  name: string
-  color: number
-  messages: ChatMessage[]
+  key: string | number
+  mine: boolean
+  lines: Line[]
 }
 
-function group(messages: ChatMessage[], colorOf: (id: string) => number): Group[] {
+/** The same line keeps its key from "sending" to sent, so it turns solid in place. */
+const keyOf = (m: Line) => m.cid ?? m.id
+
+/** Typed text groups by sender; a chat tool's line stands alone. */
+function group(lines: Line[]): Group[] {
   const out: Group[] = []
-  for (const m of messages) {
+  for (const m of lines) {
+    const mine = isMine(m.from)
     const last = out.at(-1)
-    const prev = last?.messages.at(-1)
-    if (last && prev && last.from === m.from && m.at - prev.at < GROUP_MS) last.messages.push(m)
-    else out.push({ key: m.id, from: m.from, name: m.name, color: colorOf(m.from), messages: [m] })
+    const prev = last?.lines.at(-1)
+    if (last && prev && !prev.kind && !m.kind && (mine ? last.mine : prev.from === m.from) && m.at - prev.at < GROUP_MS) last.lines.push(m)
+    else out.push({ key: keyOf(m), mine, lines: [m] })
   }
   return out
 }
@@ -90,6 +101,7 @@ interface ChatBodyProps {
 /** The messages and the input. Used in the chat column and, on a phone, in the tray. */
 export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   const messages = useStore(chatStore, (s) => s.messages)
+  const outbox = useStore(chatStore, (s) => s.outbox)
   const slowDown = useStore(chatStore, (s) => s.slowDown)
   const members = useStore(sessionStore, (s) => s.channels)
   const selfId = useStore(sessionStore, (s) => s.selfId)
@@ -98,7 +110,9 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   const [missed, setMissed] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
-  const seen = useRef(0)
+  const seen = useRef({ lines: 0, last: 0, waiting: 0 })
+  const [menu, setMenu] = useState<{ open: boolean; byKey: boolean } | null>(null)
+  const plus = useRef<HTMLButtonElement>(null)
   // Only messages that arrive while this is open animate in; the history that was already there does not.
   const baseline = useRef(messages.at(-1)?.id ?? 0)
 
@@ -110,7 +124,13 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   }, [inTray])
 
   const colors = useMemo(() => new Map(members.flatMap((c) => c.members).map((m) => [m.id, m.color])), [members])
-  const groups = useMemo(() => group(messages, (id) => colors.get(id) ?? 0), [messages, colors])
+  const name = useStore(sessionStore, (s) => s.name)
+  const lines = useMemo<Line[]>(
+    () => [...messages, ...outbox.map((p) => ({ id: 0, from: selfId ?? '', name, text: p.text, at: p.at, cid: p.cid, state: p.state }))],
+    [messages, outbox, selfId, name],
+  )
+  const groups = useMemo(() => group(lines), [lines])
+  const isNew = (m: Line) => m.id === 0 || m.id > baseline.current
 
   const toBottom = () => {
     const el = scroller.current
@@ -120,13 +140,17 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   }
 
   useLayoutEffect(() => {
-    const added = messages.length - seen.current
-    seen.current = messages.length
-    if (added <= 0) return
-    const mine = messages.at(-1)?.from === selfId
-    if (atBottom.current || mine) toBottom()
+    const before = seen.current
+    const last = messages.at(-1)
+    seen.current = { lines: lines.length, last: last?.id ?? 0, waiting: outbox.length }
+    const added = lines.length - before.lines
+    const mine = outbox.length > before.waiting || (!!last && last.id !== before.last && isMine(last.from))
+    // Nothing new, but a line may have grown ("Not sent"): stay at the end if that is where you were.
+    if (added <= 0) {
+      if (atBottom.current) toBottom()
+    } else if (atBottom.current || mine) toBottom()
     else setMissed((n) => n + added)
-  }, [messages, selfId])
+  }, [lines, messages, outbox])
 
   // Back where you were reading, or at the end.
   useLayoutEffect(() => {
@@ -156,6 +180,11 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
     if (atBottom.current) setMissed(0)
   }
 
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenu((m) => (m ? { ...m, open: false } : m))
+    if (refocus) plus.current?.focus()
+  }, [])
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     // The input keeps focus: sending is not the end of the conversation.
@@ -173,6 +202,68 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
   }
 
   const has = draft.trim() !== ''
+  const toggleMenu = (e: MouseEvent) => {
+    // Opened with a key: at once, and the focus goes into it.
+    const byKey = e.detail === 0
+    setMenu((m) => ({ open: !m?.open, byKey }))
+  }
+
+  const bubble = (m: Line) => (
+    <Fragment key={keyOf(m)}>
+      <div
+        className="rm-bubble ui-text"
+        data-new={isNew(m) || undefined}
+        data-state={m.state ?? 'sent'}
+        title={time(m.at)}
+        onClick={m.state === 'failed' ? () => retryChat(m.cid!) : undefined}
+      >
+        {m.cid && (
+          <span className="st" aria-hidden="true">
+            <Icon name={m.state === 'failed' ? 'info' : 'crickets'} size={m.state === 'failed' ? 16 : 14} stroke={2} />
+          </span>
+        )}
+        <Linked text={m.text} />
+        {m.state === 'sending' && <span className="ui-sr">{t('Sending')}</span>}
+      </div>
+      {m.state === 'failed' && (
+        <button type="button" className="rm-retry" onClick={() => retryChat(m.cid!)}>
+          {t('Not sent. Tap to retry')}
+        </button>
+      )}
+    </Fragment>
+  )
+
+  const draw = (g: Group) => {
+    const m = g.lines[0]
+    if (m.kind) {
+      return (
+        <Suspense key={g.key} fallback={<p className="fun-sys">{chatPreview(m)}</p>}>
+          <FunLine m={m} fresh={isNew(m)} />
+        </Suspense>
+      )
+    }
+    if (g.mine) {
+      return (
+        <div key={g.key} className="rm-mg" data-mine="">
+          {g.lines.map(bubble)}
+        </div>
+      )
+    }
+    return (
+      <div key={g.key} className="rm-mg" data-new={isNew(m) || undefined}>
+        <PersonCircle name={m.name} color={colors.get(m.from) ?? 0} size={28} />
+        <p className="rm-mg-head">
+          <span>{m.name}</span>
+          <time dateTime={new Date(m.at).toISOString()}>{time(m.at)}</time>
+        </p>
+        {g.lines.map((line) => (
+          <div key={keyOf(line)} className="rm-bubble ui-text" data-new={(isNew(line) && !isNew(m)) || undefined} title={time(line.at)}>
+            <Linked text={line.text} />
+          </div>
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div className="chat" data-tray={inTray || undefined}>
@@ -185,22 +276,7 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
               <p>{t('Everyone in the room can read it.')}</p>
             </div>
           ) : (
-            groups.map((g) => (
-              <div key={g.key} className="rm-mg" data-mine={g.from === selfId || undefined} data-new={g.key > baseline.current || undefined} data-ink={g.color % 10 === 8 ? 'graphite' : undefined} style={{ '--c': `var(--person-${g.color % 10})` } as CSSProperties}>
-                <PersonCircle name={g.name} color={g.color} size={28} />
-                <div className="rm-mg-body">
-                  <div className="rm-mg-head">
-                    <span>{g.from === selfId ? t('You') : g.name}</span>
-                    <time dateTime={new Date(g.messages[0].at).toISOString()}>{time(g.messages[0].at)}</time>
-                  </div>
-                  {g.messages.map((m) => (
-                    <div key={m.id} className="rm-bubble ui-text" data-new={(m.id > baseline.current && g.key <= baseline.current) || undefined} title={time(m.at)}>
-                      <Linked text={m.text} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))
+            groups.map(draw)
           )}
         </div>
         {missed > 0 && (
@@ -215,6 +291,14 @@ export function ChatBody({ onEscape, inTray = true }: ChatBodyProps) {
         {slowDown ? t('You are sending too fast. Wait a moment.') : ''}
       </p>
       <form onSubmit={submit} className="rm-chat-form">
+        {menu && (
+          <Suspense fallback={null}>
+            <FunMenu open={menu.open} byKey={menu.byKey} inTray={inTray} onClose={closeMenu} />
+          </Suspense>
+        )}
+        <button ref={plus} type="button" className="rm-plus" aria-label={t('Poll, pick a player, flip a coin')} aria-haspopup="menu" aria-expanded={menu?.open ?? false} onClick={toggleMenu}>
+          <Icon name="plus" size={22} stroke={2} />
+        </button>
         <div className="chat-in">
           <input
             id={CHAT_INPUT_ID}

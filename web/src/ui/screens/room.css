@@ -81,6 +81,8 @@
 /* `scale`, not `transform`: the join and the glide write transforms on these elements frame by frame. */
 .person .pc { transition: scale var(--d-press) var(--ease-out); }
 .person:active .pc { scale: .96; }
+/* Holding a circle opens quick words: no text selection and no callout menu from iOS under the finger. */
+.person { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 :root[data-input=mouse] .person:hover:not(:active) .pc { scale: 1.03; transition-duration: var(--d-fast); }
 .person.leaving { pointer-events: none; }
 .person .nm, .person .sub { max-width: calc(100% + 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

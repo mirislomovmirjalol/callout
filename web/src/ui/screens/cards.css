@@ -174,6 +174,12 @@
 
 /* Everybody's voices as one line along the bottom (lib/voice-line.ts draws it 31 px above the canvas's end). */
 .rcard .vline { position: absolute; z-index: 0; left: 0; bottom: 0; width: 100%; height: 72px; pointer-events: none; transition: opacity 200ms var(--ease-out); }
+.rcard canvas.vline[data-echo] { opacity: .35; }
+.vline-echo { -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%); mask-image: linear-gradient(90deg, transparent, #000 25%); }
+.vline-echo path { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity 300ms var(--ease-out); animation: vline-echo linear both; }
+.vline-echo[data-on] path { opacity: 1; }
+@keyframes vline-echo { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { .vline-echo path { animation: none; transition-duration: 200ms; } }
 :root[data-short] .rcard .vline { bottom: -14px; height: 56px; }
 .l-room:has(> .rc-peek:not([data-out])) > .vline { opacity: .22; }
 /* With channel pills there is no room left for the line (but for the tall card of a phone on its side). */

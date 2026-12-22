@@ -139,6 +139,13 @@ pub struct In {
     /// Squad rooms, `lock`: host only.
     #[serde(default)]
     pub locked: Option<bool>,
+    /// `chat` and `vote`. Any JSON: a wrong type must not drop the whole message.
+    #[serde(default)]
+    pub cid: Option<serde_json::Value>,
+    #[serde(default)]
+    pub kind: Option<serde_json::Value>,
+    #[serde(default)]
+    pub d: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -191,6 +198,81 @@ pub struct ChatMsg {
     pub name: String,
     pub text: String,
     pub at: u64,
+    // The three below are newer than stored history: every one of them may be missing.
+    /// The sender's own id for the message, echoed so it can tell its send arrived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cid: Option<String>,
+    /// `None` for typed text, else one of word, poll, pick, coin, replay. `text` stays readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub d: Option<ChatData>,
+}
+
+/// What a kind of chat message carries beside its text.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChatData {
+    /// word, pick: the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(rename = "toName", default, skip_serializing_if = "Option::is_none")]
+    pub to_name: Option<String>,
+    #[serde(rename = "toColor", default, skip_serializing_if = "Option::is_none")]
+    pub to_color: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<String>,
+    /// coin
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<String>,
+    /// replay
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secs: Option<u32>,
+    /// poll: eco, force.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub votes: Option<Vec<Vec<Voter>>>,
+    /// poll: server clock, unix ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<u64>,
+    /// poll: ms left when this was sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Voter {
+    pub id: String,
+    pub name: String,
+    pub color: u32,
+}
+
+pub const POLL_MS: u64 = 15_000;
+/// A vote sent just before the end still counts.
+pub const POLL_GRACE_MS: u64 = 1_500;
+const CHAT_WORDS: [&str; 6] = ["ns", "nt", "gg", "wp", "ty", "clutch"];
+
+/// The client's message id, or `None` when it sent none or something else.
+fn clean_cid(v: Option<&serde_json::Value>) -> Option<String> {
+    let s = v?.as_str()?;
+    ((1..=36).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')).then(|| s.to_string())
+}
+
+impl ChatMsg {
+    /// As sent now: a poll says how long it has left (clients' clocks do not agree with ours).
+    fn wire(&self, now_ms: u64) -> ChatMsg {
+        let mut m = self.clone();
+        if let Some(d) = m.d.as_mut() {
+            d.left = d.until.map(|u| u.saturating_sub(now_ms));
+        }
+        m
+    }
+}
+
+/// The error for a refused message. A refused `chat` says which one by its `cid`.
+pub fn error_for(code: Code, m: &In) -> String {
+    match clean_cid(m.cid.as_ref()).filter(|_| m.t.as_deref() == Some("chat")) {
+        Some(cid) => format!(r#"{{"t":"error","code":"{}","cid":"{cid}"}}"#, code.as_str()),
+        None => error_msg(code),
+    }
 }
 
 /// The last `MAX_CHAT_HISTORY` messages (oldest first) and the id counter.
@@ -432,7 +514,7 @@ impl Space {
             "locked": self.meta.as_ref().is_some_and(|me| !me.password.is_empty()),
             "channels": channels,
             "iceServers": ice,
-            "chat": self.chat.msgs,
+            "chat": self.chat.msgs.iter().map(|m| m.wire(now_ms)).collect::<Vec<_>>(),
         });
         Ok(vec![
             Out { to: Target::One(id.to_string()), text: welcome.to_string() },
@@ -490,7 +572,8 @@ impl Space {
                 }
                 self.create_channel(id, &name, now_ms)
             }
-            "chat" => self.send_chat(id, m.text.as_deref().unwrap_or(""), now_ms),
+            "chat" => self.send_chat(id, m, now_ms),
+            "vote" => self.vote(id, m.d.as_ref(), now_ms),
             "sound" => self.play_sound(id, m.sound.as_deref().unwrap_or(""), now_ms),
             "signal" => Ok(self.relay(id, m)),
             "state" => Ok(self.set_state(id, m)),
@@ -499,15 +582,35 @@ impl Space {
     }
 
     /// Store a message and show it to the whole space, the sender included.
-    fn send_chat(&mut self, id: &str, raw: &str, now_ms: u64) -> Result<Vec<Out>, Code> {
-        let text = clean_line(raw, MAX_CHAT_LEN);
+    fn send_chat(&mut self, id: &str, m: &In, now_ms: u64) -> Result<Vec<Out>, Code> {
+        let text = clean_line(m.text.as_deref().unwrap_or(""), MAX_CHAT_LEN);
         if text.is_empty() {
             return Ok(vec![]);
         }
+        let cid = clean_cid(m.cid.as_ref());
+        let kind = match &m.kind {
+            None => None,
+            Some(v) => match v.as_str() {
+                Some("") => None,
+                Some(k) => Some(k.to_string()),
+                None => return Err(Code::BadRequest),
+            },
+        };
         let Some(i) = self.me(id) else { return Err(Code::BadRequest) };
         if !self.members[i].chat_bucket.take(now_ms as f64, 6.0, 1000.0) {
             return Err(Code::SlowDown);
         }
+        // A retry of a message that did arrive: tell the sender again, store nothing.
+        if let Some(cid) = &cid {
+            let name = &self.members[i].peer.name;
+            if let Some(old) = self.chat.msgs.iter().find(|x| x.cid.as_ref() == Some(cid) && &x.name == name) {
+                return Ok(vec![Out { to: Target::One(id.to_string()), text: serde_json::to_string(&old.wire(now_ms)).unwrap() }]);
+            }
+        }
+        let d = match &kind {
+            None => None,
+            Some(kind) => Some(self.chat_kind(kind, m.d.as_ref(), now_ms)?),
+        };
         self.chat.seq += 1;
         let msg = ChatMsg {
             t: "chat".into(),
@@ -516,14 +619,68 @@ impl Space {
             name: self.members[i].peer.name.clone(),
             text,
             at: now_ms,
+            cid,
+            kind,
+            d,
         };
         if self.chat.msgs.len() >= self.history_cap() {
             self.chat.msgs.remove(0);
         }
-        let out = Out { to: Target::All, text: serde_json::to_string(&msg).unwrap() };
+        let out = Out { to: Target::All, text: serde_json::to_string(&msg.wire(now_ms)).unwrap() };
         self.chat.msgs.push(msg);
         self.chat_dirty = true;
         Ok(vec![out])
+    }
+
+    /// Check a kind and its payload and build what is stored. The server never picks a result.
+    fn chat_kind(&self, kind: &str, d: Option<&serde_json::Value>, now_ms: u64) -> Result<ChatData, Code> {
+        let field = |k: &str| d.and_then(|d| d.get(k));
+        let text = |k: &str| field(k).and_then(|v| v.as_str()).unwrap_or("");
+        let person = |mut out: ChatData| {
+            let p = self.me(text("to")).map(|i| &self.members[i].peer).ok_or(Code::BadRequest)?;
+            out.to = Some(p.id.clone());
+            out.to_name = Some(p.name.clone());
+            out.to_color = Some(p.color);
+            Ok(out)
+        };
+        match kind {
+            "word" if CHAT_WORDS.contains(&text("word")) => person(ChatData { word: Some(text("word").into()), ..Default::default() }),
+            "pick" => person(ChatData::default()),
+            "coin" if matches!(text("side"), "CT" | "T") => Ok(ChatData { side: Some(text("side").into()), ..Default::default() }),
+            "replay" => {
+                let secs = field("secs").and_then(|v| v.as_u64()).filter(|s| (1..=10).contains(s)).ok_or(Code::BadRequest)?;
+                Ok(ChatData { secs: Some(secs as u32), ..Default::default() })
+            }
+            // One poll at a time.
+            "poll" if self.chat.msgs.iter().any(|m| m.d.as_ref().and_then(|d| d.until).is_some_and(|u| u > now_ms)) => Err(Code::SlowDown),
+            "poll" => Ok(ChatData { votes: Some(vec![vec![], vec![]]), until: Some(now_ms + POLL_MS), ..Default::default() }),
+            _ => Err(Code::BadRequest),
+        }
+    }
+
+    /// Put the sender on one side of an open poll (one vote each, and it can be changed).
+    fn vote(&mut self, id: &str, d: Option<&serde_json::Value>, now_ms: u64) -> Result<Vec<Out>, Code> {
+        let poll = d.and_then(|d| d.get("poll")).and_then(|v| v.as_u64()).ok_or(Code::BadRequest)?;
+        let option = d.and_then(|d| d.get("option")).and_then(|v| v.as_u64()).filter(|o| *o <= 1).ok_or(Code::BadRequest)? as usize;
+        let Some(i) = self.me(id) else { return Err(Code::BadRequest) };
+        let open = |m: &ChatMsg| m.id == poll && m.d.as_ref().and_then(|d| d.until).is_some_and(|u| now_ms <= u + POLL_GRACE_MS);
+        let Some(at) = self.chat.msgs.iter().position(open) else { return Ok(vec![]) };
+        if !self.members[i].chat_bucket.take(now_ms as f64, 6.0, 1000.0) {
+            return Err(Code::SlowDown);
+        }
+        let me = &self.members[i].peer;
+        let members = &self.members;
+        let Some(d) = self.chat.msgs[at].d.as_mut() else { return Ok(vec![]) };
+        let until = d.until.unwrap_or(0);
+        let Some(votes) = d.votes.as_mut().filter(|v| v.len() == 2) else { return Ok(vec![]) };
+        for side in votes.iter_mut() {
+            // Somebody who reconnected has a new id: their old vote goes.
+            side.retain(|v| v.id != id && !(v.name == me.name && !members.iter().any(|m| m.id() == v.id)));
+        }
+        votes[option].push(Voter { id: id.to_string(), name: me.name.clone(), color: me.color });
+        let text = serde_json::json!({ "t": "poll", "id": poll, "votes": votes, "left": until.saturating_sub(now_ms) }).to_string();
+        self.chat_dirty = true;
+        Ok(vec![Out { to: Target::All, text }])
     }
 
     /// Tell everyone in the sender's channel (the sender too) to play a built-in clip.

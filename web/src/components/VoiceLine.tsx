@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fromDb } from '@/lib/level'
 import { clamp } from '@/lib/spring'
-import { startVoiceLine } from '@/lib/voice-line'
+import { startVoiceLine, type VoiceLineHandle } from '@/lib/voice-line'
+import { replayStore } from '@/lib/replay'
+import { useStore } from '@/lib/store'
 import { levelStore, sessionStore } from '@/lib/session-state'
 
 /** Everybody's loudness right now, 0..1. */
@@ -13,8 +15,31 @@ function loudness(): number {
   return clamp(sum * 1.1, 0, 1)
 }
 
+/** The card's line. While a replay plays, the line it is replaying is drawn again over the dimmed live one. */
 export function VoiceLine() {
   const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => (ref.current ? startVoiceLine(ref.current, loudness) : undefined), [])
-  return <canvas ref={ref} className="vline" aria-hidden="true" />
+  const line = useRef<VoiceLineHandle | null>(null)
+  const playing = useStore(replayStore, (s) => s.playing)
+  const [echo, setEcho] = useState({ d: '', w: 0, h: 0, at: 0, ms: 0 })
+
+  useEffect(() => {
+    if (!ref.current) return
+    line.current = startVoiceLine(ref.current, loudness)
+    return () => line.current?.stop()
+  }, [])
+
+  useEffect(() => {
+    const { startedAt: at, duration: ms } = replayStore.get()
+    if (playing && line.current) setEcho({ ...line.current.trace(), at, ms })
+  }, [playing])
+
+  return (
+    <>
+      <canvas ref={ref} className="vline" data-echo={playing || undefined} aria-hidden="true" />
+      <svg className="vline vline-echo" data-on={playing || undefined} viewBox={`0 0 ${echo.w || 1} ${echo.h || 1}`} aria-hidden="true">
+        {/* A new element for each replay, so the drawing starts from the left again. */}
+        {echo.d && <path key={echo.at} d={echo.d} style={{ animationDuration: `${echo.ms}ms` }} />}
+      </svg>
+    </>
+  )
 }

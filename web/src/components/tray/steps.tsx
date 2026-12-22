@@ -32,6 +32,7 @@ import { sameFields, useSelect } from '@/lib/ui-store'
 import { colorVar } from '@/lib/identity'
 import { t } from '@/lib/i18n'
 
+const QuickWords = lazy(() => import('@/components/fun/QuickWords'))
 const PersonPosition = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PersonPosition })))
 
 /* ------------------------------------------------------------------ person */
@@ -109,6 +110,9 @@ function PersonBody({ id }: { id: string }) {
         </div>
       ) : (
         <>
+          <Suspense fallback={<div className="fun-wordrow" />}>
+            <QuickWords id={id} />
+          </Suspense>
           <PillSlider
             label={t('Volume')}
             value={volume}

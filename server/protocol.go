@@ -27,6 +27,10 @@ type inMsg struct {
 	Action   string          `json:"action,omitempty"` // deck_cmd
 	Args     json.RawMessage `json:"args,omitempty"`   // deck_cmd
 	Tokens   []string        `json:"tokens,omitempty"` // deck_restore
+	// chat and vote. Kept raw: a wrong type must not drop the whole message.
+	Cid  json.RawMessage `json:"cid,omitempty"`
+	Kind json.RawMessage `json:"kind,omitempty"`
+	D    json.RawMessage `json:"d,omitempty"`
 }
 
 type peerInfo struct {
@@ -54,6 +58,30 @@ type chatMsg struct {
 	Name string `json:"name"`
 	Text string `json:"text"`
 	At   int64  `json:"at"` // unix ms, server clock
+	// Cid is the sender's own id for the message, echoed so it can tell its send arrived.
+	Cid string `json:"cid,omitempty"`
+	// Kind is empty for typed text, else one of word, poll, pick, coin, replay (chat.go). Text stays readable.
+	Kind string    `json:"kind,omitempty"`
+	D    *chatData `json:"d,omitempty"`
+}
+
+// chatData is what a kind of chat message carries beside its text.
+type chatData struct {
+	To      string    `json:"to,omitempty"` // word, pick: the person
+	ToName  string    `json:"toName,omitempty"`
+	ToColor *int      `json:"toColor,omitempty"`
+	Word    string    `json:"word,omitempty"`
+	Side    string    `json:"side,omitempty"`  // coin
+	Secs    int       `json:"secs,omitempty"`  // replay
+	Votes   [][]voter `json:"votes,omitempty"` // poll: eco, force
+	Until   int64     `json:"until,omitempty"` // poll: server clock, unix ms
+	Left    int64     `json:"left,omitempty"`  // poll: ms left when this was sent
+}
+
+type voter struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color int    `json:"color"`
 }
 
 // Error codes sent to the client as {"t":"error","code":...}.

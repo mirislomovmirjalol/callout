@@ -562,3 +562,45 @@ fn a_squad_room_keeps_200_messages_and_only_the_lobby_when_empty() {
     assert_eq!(s.space.meta.as_ref().unwrap().channels.len(), 1, "the channel somebody made is gone, so none pile up");
     assert_eq!(s.space.meta.as_ref().unwrap().password, "");
 }
+
+#[test]
+fn chat_kinds_cid_and_poll() {
+    let mut s = Sim::new();
+    let a = s.join("Anna");
+    let b = s.join("Boris");
+    let chat = |s: &mut Sim, id: &str, v: Value, now: u64| s.send_at(id, v, now);
+
+    let outs = chat(&mut s, &a, json!({"t":"chat","text":"hi","cid":"c-1"}), 10_000).unwrap();
+    assert_eq!(texts(&outs, "chat")[0]["cid"], "c-1");
+    // A retry is answered to the sender only and stored once.
+    let again = chat(&mut s, &a, json!({"t":"chat","text":"hi","cid":"c-1"}), 11_000).unwrap();
+    assert_eq!(again[0].to, Target::One(a.clone()));
+    assert_eq!(s.space.chat.msgs.len(), 1);
+    // Old clients send no cid and get none back; a wrong type is ignored.
+    let outs = chat(&mut s, &a, json!({"t":"chat","text":"old","cid":5}), 12_000).unwrap();
+    assert!(texts(&outs, "chat")[0].get("cid").is_none());
+
+    let outs = chat(&mut s, &a, json!({"t":"chat","text":"ns","kind":"word","d":{"word":"ns","to":b}}), 13_000).unwrap();
+    assert_eq!(texts(&outs, "chat")[0]["d"]["toName"], "Boris");
+    assert_eq!(chat(&mut s, &a, json!({"t":"chat","text":"x","kind":"coin","d":{"side":"edge"}}), 14_000).unwrap_err(), Code::BadRequest);
+    assert_eq!(chat(&mut s, &a, json!({"t":"chat","text":"x","kind":"nope"}), 15_000).unwrap_err(), Code::BadRequest);
+    let refused = Sim::parse(json!({"t":"chat","cid":"c-9"}));
+    assert_eq!(error_for(Code::SlowDown, &refused), r#"{"t":"error","code":"slow_down","cid":"c-9"}"#);
+
+    let outs = chat(&mut s, &a, json!({"t":"chat","text":"Eco or force?","kind":"poll"}), 20_000).unwrap();
+    let poll = texts(&outs, "chat")[0]["id"].clone();
+    assert_eq!(texts(&outs, "chat")[0]["d"]["left"], 15_000);
+    assert_eq!(chat(&mut s, &a, json!({"t":"chat","text":"p","kind":"poll"}), 21_000).unwrap_err(), Code::SlowDown);
+    chat(&mut s, &b, json!({"t":"vote","d":{"poll":poll,"option":0}}), 22_000).unwrap();
+    let outs = chat(&mut s, &b, json!({"t":"vote","d":{"poll":poll,"option":1}}), 23_000).unwrap();
+    let v = &texts(&outs, "poll")[0];
+    assert_eq!(v["left"], 12_000);
+    assert_eq!(v["votes"][0], json!([]));
+    assert_eq!(v["votes"][1][0]["name"], "Boris");
+    // After the end (and its grace) nothing changes.
+    assert!(chat(&mut s, &a, json!({"t":"vote","d":{"poll":poll,"option":0}}), 37_000).unwrap().is_empty());
+
+    // History stored before these fields existed still loads.
+    let old: Chat = serde_json::from_value(json!({"seq":1,"msgs":[{"t":"chat","id":1,"from":"x","name":"X","text":"hi","at":5}]})).unwrap();
+    assert!(old.msgs[0].cid.is_none() && old.msgs[0].kind.is_none() && old.msgs[0].d.is_none());
+}

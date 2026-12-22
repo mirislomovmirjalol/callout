@@ -14,10 +14,16 @@ const STEP = 1000 / RATE
 /** Below this every point draws on the same pixel row as zero. */
 const FLAT = 0.002
 
-/** Draws the line into `canvas`, asking `loudness()` (0..1, everybody's voices together) 24 times a second. Returns a stop function. */
-export function startVoiceLine(cv: HTMLCanvasElement, loudness: () => number): () => void {
+export interface VoiceLineHandle {
+  stop(): void
+  /** The line's recent shape as an SVG path in the canvas's own pixels, for the echo of a replay. */
+  trace(): { d: string; w: number; h: number }
+}
+
+/** Draws the line into `canvas`, asking `loudness()` (0..1, everybody's voices together) 24 times a second. */
+export function startVoiceLine(cv: HTMLCanvasElement, loudness: () => number): VoiceLineHandle {
   const ctx = cv.getContext('2d')
-  if (!ctx) return () => undefined
+  if (!ctx) return { stop: () => undefined, trace: () => ({ d: '', w: 0, h: 0 }) }
   // A ring buffer: `head` is the oldest sample. No array shifting, no allocation per frame.
   const hist = new Float32Array(N)
   const xs = new Float32Array(N)
@@ -179,10 +185,27 @@ export function startVoiceLine(cv: HTMLCanvasElement, loudness: () => number): (
     sleep()
   }
 
-  return () => {
-    stopped = true
-    halt()
-    ro.disconnect()
-    document.removeEventListener('visibilitychange', onVisibility)
+  const trace = () => {
+    let peak = 0
+    for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(hist[i]))
+    let d = ''
+    for (let i = 0; i < N; i++) {
+      const x = W - (N - 1 - i) * PX
+      if (x <= -PX * 2) continue
+      // Nothing on the line (the talk being replayed has scrolled off): a stand-in wave.
+      const v = peak < 0.15 ? Math.sin(i * 0.55) * Math.sin(i * 0.11) * 0.55 : (at(Math.max(0, i - 1)) + at(i) * 2 + at(Math.min(N - 1, i + 1))) / 4
+      d += `${d ? 'L' : 'M'}${x} ${(H - 31 - v * Math.round(H * 0.23)).toFixed(1)}`
+    }
+    return { d, w: W, h: H }
+  }
+
+  return {
+    trace,
+    stop: () => {
+      stopped = true
+      halt()
+      ro.disconnect()
+      document.removeEventListener('visibilitychange', onVisibility)
+    },
   }
 }

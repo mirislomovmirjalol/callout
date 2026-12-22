@@ -33,6 +33,20 @@ const MIC_STUB = () => {
   };
 };
 
+/** Lets the test lose a chat frame on its way out, or hold it back, and pull the socket. */
+const NET_STUB = () => {
+  const send = WebSocket.prototype.send;
+  window.__net = { mode: 'pass', held: [], ws: null };
+  WebSocket.prototype.send = function (data) {
+    if (this.url.includes('/ws')) window.__net.ws = this;
+    if (typeof data === 'string' && data.startsWith('{"t":"chat"')) {
+      if (window.__net.mode === 'drop') return;
+      if (window.__net.mode === 'hold') return void window.__net.held.push(() => send.call(this, data));
+    }
+    send.call(this, data);
+  };
+};
+
 async function until(label, fn, ms = 10_000) {
   const end = Date.now() + ms;
   let last;
@@ -48,6 +62,7 @@ async function openPerson(browser, name) {
   // 1400 px wide: the chat panel is a column next to the roster.
   const ctx = await browser.newContext({ permissions: ['microphone'], viewport: { width: 1400, height: 800 } });
   await ctx.addInitScript(MIC_STUB);
+  await ctx.addInitScript(NET_STUB);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
   await page.goto(`${BASE_URL}/r/${space}`, { waitUntil: 'domcontentloaded' });
@@ -91,10 +106,60 @@ try {
   const focusedAfterSend = await anna.page.evaluate(() => document.activeElement?.id);
   check('the input keeps focus after sending', focusedAfterSend === 'chat-input', focusedAfterSend);
 
+  // ---- optimistic sending
+  const net = (p, mode) => p.page.evaluate((m) => (window.__net.mode = m), mode);
+  const mineWith = (p, text) => p.page.locator('.rm-bubble').filter({ hasText: text });
+  const stateOf = (p, text) => mineWith(p, text).first().getAttribute('data-state');
+  const count = async (p, text) => (await chatOf(p)).filter((t) => t.endsWith(`: ${text}`)).length;
+  await net(anna, 'hold');
+  await say(anna, 'instant one');
+  check('my line shows at once, waiting, with a clock', (await stateOf(anna, 'instant one')) === 'sending' && (await mineWith(anna, 'instant one').locator('.st').isVisible()));
+  await anna.page.evaluate(() => {
+    window.__net.mode = 'pass';
+    window.__net.held.splice(0).forEach((go) => go());
+  });
+  check('the echo turns it solid', await until('', async () => (await stateOf(anna, 'instant one')) === 'sent'));
+  check('and there is one of it', (await mineWith(anna, 'instant one').count()) === 1 && (await count(anna, 'instant one')) === 1);
+
+  await net(anna, 'drop');
+  await say(anna, 'lost one');
+  const retry = anna.page.getByRole('button', { name: /not sent/i });
+  check('no echo in a few seconds: "Not sent. Tap to retry", the text stays', await retry.waitFor({ timeout: 8000 }).then(() => true, () => false) && (await stateOf(anna, 'lost one')) === 'failed');
+  await net(anna, 'pass');
+  await retry.click();
+  check('a retry delivers it', await until('', async () => (await count(bea, 'lost one')) === 1 && (await stateOf(anna, 'lost one')) === 'sent'));
+  await sleep(300);
+  check('once', (await count(bea, 'lost one')) === 1 && (await count(anna, 'lost one')) === 1 && (await mineWith(anna, 'lost one').count()) === 1);
+
+  // A dropped socket: what the server got is not offered again, what it did not get stays.
+  await net(anna, 'drop');
+  await say(anna, 'never left');
+  await anna.page.evaluate(() => {
+    window.__old = window.__net.ws;
+    window.__old.close();
+  });
+  await net(anna, 'pass');
+  // The new socket has joined (and its welcome replaced the history) before anything is checked.
+  await anna.page.waitForFunction(() => window.__net.ws !== window.__old && window.__net.ws.readyState === 1, null, { timeout: 15_000 });
+  await sleep(1000);
+  check('after a reconnect the unsent line is still there as not sent', (await stateOf(anna, 'never left')) === 'failed');
+  check('and the delivered ones are there once', (await mineWith(anna, 'lost one').count()) === 1 && (await mineWith(anna, 'instant one').count()) === 1 && (await retry.count()) === 1);
+  await retry.click();
+  check('and it can still be sent', await until('', async () => (await count(bea, 'never left')) === 1));
+
+  // An app that has not reloaded sends no cid.
+  const old = new WebSocket(BASE_URL.replace(/^http/, 'ws') + '/ws');
+  await new Promise((r) => (old.onopen = r));
+  old.send(JSON.stringify({ t: 'join', space, name: 'Oldie', password: '', muted: false, deafened: false }));
+  await sleep(300);
+  old.send(JSON.stringify({ t: 'chat', text: 'from an old app' }));
+  check('a message without cid still shows', await anna.page.getByRole('log').getByText('from an old app').waitFor({ timeout: 3000 }).then(() => true, () => false));
+  old.close();
+
   // ---- history for a late joiner
   const cleo = await openPerson(browser, 'Cleo');
   const history = await until('history', async () => (await chatOf(cleo)).length >= 2 && chatOf(cleo));
-  check('a late joiner gets the history in order', Array.isArray(history) && history[0] === 'Anna: Hello from Anna' && history[1].startsWith('Bea: Hi Anna'), JSON.stringify(history));
+  check('a late joiner gets the history in order', Array.isArray(history) && history[0] === 'Anna: Hello from Anna' && history[1].startsWith('Bea: Hi Anna') && history.at(-1) === 'Oldie: from an old app', JSON.stringify(history));
   const ids = await cleo.page.evaluate(() => window.__callout.chat().map((m) => m.id));
   check('history has no duplicates', new Set(ids).size === ids.length);
 

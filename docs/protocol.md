@@ -13,7 +13,8 @@ JSON messages over the WebSocket at `/ws`. Types live in
 | `{t:'create_channel', name}` | Create a channel and move into it. If the name exists, just move there. "Team 1" becomes `team-1` (the id is the name as a lower-case slug). |
 | `{t:'signal', to, data}` | Pass WebRTC data to one person in the same channel. |
 | `{t:'state', muted, deafened, ptt?, away?}` | Update what others see about me. |
-| `{t:'chat', text}` | Send a text message to the whole space (all channels). Cut to 500 characters. |
+| `{t:'chat', text, cid?, kind?, d?}` | Send a message to the whole space (all channels). `text` is cut to 500 characters. `cid` (1 to 36 of `A-Z a-z 0-9 -`) is the sender's own id for it. `kind` and `d` make it a chat tool, see [Chat tools](#chat-tools). |
+| `{t:'vote', d:{poll, option}}` | Vote in the poll with chat id `poll`: `option` 0 (eco) or 1 (force). |
 | `{t:'sound', sound}` | Play a soundboard clip for everyone in my channel. Only the clip's id travels. |
 | `{t:'ping'}` | Measure the round trip. |
 
@@ -25,9 +26,10 @@ JSON messages over the WebSocket at `/ws`. Types live in
 | `{t:'space', channels}` | Full list of channels and people, sent whenever anything changes. |
 | `{t:'moved', channel}` | Sent only to the person who moved. |
 | `{t:'signal', from, data}` | WebRTC data from another person. The server passes `data` on unchanged. Besides WebRTC data it can carry the seat finder's row for friends in the same club: `{seat: {<id>: {db, fit, peak, secs, lagMs}}, gen: -1}` (`seats.ts`). |
-| `{t:'chat', id, from, name, text, at}` | A text message, the sender's own included. `id` grows by one per space, `at` is unix ms. |
+| `{t:'chat', id, from, name, text, at, cid?, kind?, d?}` | A message, the sender's own included. `id` grows by one per space, `at` is unix ms. `cid` is the sender's, unchanged. |
+| `{t:'poll', id, votes, left}` | The votes of poll `id` after a change: `votes` is `[eco, force]`, each a list of `{id, name, color}`; `left` is ms until it closes. |
 | `{t:'sound', from, sound}` | Play this clip now (sent to the sender too). |
-| `{t:'error', code}` | `bad_request`, `bad_password`, `space_full`, `channel_full`, `already_joined` `too_many_channels` or `slow_down`. A phone can also get `deck_expired`, `deck_invalid` or `deck_full`. |
+| `{t:'error', code}` | `bad_request`, `bad_password`, `space_full`, `channel_full`, `already_joined` `too_many_channels` or `slow_down`. A refused `chat` that had a `cid` gets it back: `{t:'error', code, cid}`. A phone can also get `deck_expired`, `deck_invalid` or `deck_full`. |
 | `{t:'pong'}` | Reply to `ping`. |
 
 `channels` is a list of `{id, name, peers}`, and each peer is
@@ -45,6 +47,24 @@ JSON messages over the WebSocket at `/ws`. Types live in
 - Chat: bursts of 6, then one message a second. Soundboard: bursts of 3, then one every 2 s. Beyond that the sender gets `slow_down`.
 - Soundboard: the ids, names and order are in [`shared/sounds/sounds.json`](../shared/sounds/sounds.json) (`ding` Nice, `airhorn` Horn, `rimshot` Drum roll, `boing` Ace, `sad-trombone`, `crickets` Clock, `fanfare` Cheer, `buzzer` Nope). The web app, the phone page and the desktop app all read that file. Unknown ids are ignored.
 - Whoever enters a channel sends the offers. On a move, the mover closes its old connections first.
+
+## Chat tools
+
+Both servers (`server/chat.go`, `cloud/src/core.rs`) keep these in the chat history like any message, so a late joiner sees them as lines. They check the kind and the payload and never pick a result: the sender does.
+
+| `kind` | Sent `d` | Stored and relayed `d` |
+|---|---|---|
+| `word` | `{word, to}`: `word` is `ns nt gg wp ty clutch`, `to` a person's id in the space | `{word, to, toName, toColor}` |
+| `pick` | `{to}`: the person the sender picked | `{to, toName, toColor}` |
+| `coin` | `{side}`: `CT` or `T` | the same |
+| `replay` | `{secs}`: 1 to 10 | the same |
+| `poll` | nothing | `{votes: [[], []], until, left}` |
+
+- **Plain text.** Every one of them also has a readable `text` ("to Malika: ns"), in the sender's language. A client that has not reloaded, the phone deck and the desktop app show that line.
+- **Sending once.** The server echoes `cid`. A `chat` whose `cid` and name are already in the history is answered to the sender only, with the stored message, so a retry never makes a second one. A client that sends no `cid` works as before.
+- **Polls.** One open poll per space (`slow_down` otherwise), 15 s long. `until` is the server's clock; clients use `left` (ms left when the frame was sent) and close it themselves. A vote up to 1.5 s late still counts. One vote per person, and it can be changed.
+- **Limits.** Chat tools and votes use the chat's allowance (bursts of 6, then one a second).
+- **Old history.** `cid`, `kind` and `d` may be missing on any line.
 
 ## Accounts, saved data and who is in a room (HTTP, Cloudflare Worker only)
 

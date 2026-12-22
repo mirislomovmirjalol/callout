@@ -260,7 +260,7 @@ impl DurableObject for Space {
                 }
             }
             Err(code) => {
-                let _ = ws.send_with_str(error_msg(code));
+                let _ = ws.send_with_str(core::error_for(code, &msg));
             }
         }
         Ok(())

@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { holdChatNotices } from '@/components/Notices'
 import { PersonCircle } from '@/components/PersonCircle'
 import { tray } from '@/components/tray/tray-store'
-import { chatStore } from '@/lib/chat'
+import { chatPreview, chatStore } from '@/lib/chat'
 import { t } from '@/lib/i18n'
 import { panelStore, panelWanted } from '@/lib/panel'
 import { sessionStore } from '@/lib/session-state'
@@ -49,7 +49,7 @@ export function ChatPeek() {
       const m = grew ? s.messages.at(-1) : undefined
       if (!m) return
       setOut(false)
-      setPeek({ name: m.name, color: sessionStore.get().peers.find((p) => p.id === m.from)?.color ?? 0, text: m.text })
+      setPeek({ name: m.name, color: sessionStore.get().peers.find((p) => p.id === m.from)?.color ?? 0, text: chatPreview(m) })
       window.clearTimeout(timer)
       timer = window.setTimeout(() => setOut(true), SHOW_MS)
     })

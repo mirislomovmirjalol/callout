@@ -203,6 +203,8 @@ try {
     await ev(a, () => window.__callout.replay.request());
     const both = await until(async () => (await Promise.all([a, b, c].map(async (p) => (await sounds(p)).some((s) => s.played)))).every(Boolean), 8000);
     check('replay: plays on every side after talk', both);
+    check('replay: the card draws its echo', await b.page.locator('.vline-echo[data-on] path[d^="M"]').waitFor({ state: 'attached', timeout: 4000 }).then(() => true, () => false));
+    check('replay: the chat says who did it', await until(async () => ev(b, () => window.__callout.chat().some((m) => m.kind === 'replay' && m.name === 'Anvar' && m.d.secs > 0)), 4000));
     check('replay: the sound log says who pressed it', (await sounds(b))[0]?.name === 'Anvar');
     const noticeB = await ev(b, () => window.__callout.notices());
     check('replay: notice names the person', noticeB.includes('Anvar replayed that'), noticeB.join('|'));
@@ -241,6 +243,64 @@ try {
     await ev(a, () => window.__tone.set(0.3));
     check('replay: available again after new talk', await until(() => ev(a, () => window.__callout.replay.state().ready), 6000));
     for (const p of [a, b, c]) await p.ctx.close();
+  }
+
+  // ---------------------------------------------------------------- chat tools
+  {
+    const room = space('chat');
+    const a = await open(chromiumBrowser, room, 'Anvar', 300, 0);
+    const b = await open(chromiumBrowser, room, 'Bobur', 500, 0);
+    const c = await open(chromiumBrowser, room, 'Chori', 700, 0);
+    const all = [a, b, c];
+    for (const p of all) await connected(p, 2);
+    const lines = (p, kind) => ev(p, (k) => window.__callout.chat().filter((m) => m.kind === k), kind);
+    const same = (xs) => xs.every((x) => x !== undefined && x === xs[0]);
+    const idOf = (p, name) => ev(p, (n) => window.__callout.peers().find((x) => x.name === n).id, name);
+    const menu = async (p, item) => {
+      await p.page.getByRole('button', { name: 'Poll, pick a player, flip a coin' }).click();
+      await p.page.getByRole('menuitem', { name: item }).click();
+    };
+
+    // Quick words: a hold opens them and is not also a tap.
+    const bobur = `.person[data-p="${await idOf(a, 'Bobur')}"]`;
+    const box = await a.page.locator(`${bobur} .pc`).boundingBox();
+    const at = { pointerType: 'touch', clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true };
+    await a.page.dispatchEvent(bobur, 'pointerdown', at);
+    await sleep(600);
+    await a.page.dispatchEvent(bobur, 'pointerup', at);
+    await a.page.dispatchEvent(bobur, 'click');
+    const words = a.page.getByRole('menu', { name: 'Quick words for Bobur' });
+    check('word: holding a circle opens the words', await words.isVisible());
+    check('word: and does not open the person tray', (await a.page.locator('.tr-person').count()) === 0);
+    await words.getByRole('menuitem', { name: 'ns' }).click();
+    for (const p of [b, c]) {
+      check(`word: it pops over the circle for ${p.name}`, await p.page.locator('.fun-react', { hasText: 'ns' }).waitFor({ timeout: 4000 }).then(() => true, () => false));
+    }
+    const word = (await lines(c, 'word'))[0];
+    check('word: and lands in the chat with a readable text', word?.d.toName === 'Bobur' && word.text === 'to Bobur: ns', JSON.stringify(word));
+
+    // Poll: votes, a changed vote, closes by itself.
+    await menu(a, 'Poll: eco or force?');
+    const opt = (p, name) => p.page.locator('.fun-poll .fun-opt', { hasText: name });
+    await opt(b, 'Eco').waitFor();
+    await opt(b, 'Eco').click();
+    await opt(c, 'Eco').click();
+    await opt(c, 'Force').click();
+    const tally = async (p) => `${await opt(p, 'Eco').locator('.n').innerText()}-${await opt(p, 'Force').locator('.n').innerText()}`;
+    check('poll: everyone sees the same votes, one each', await until(async () => (await Promise.all(all.map(tally))).every((t) => t === '1-1'), 5000), (await Promise.all(all.map(tally))).join(' '));
+    await opt(a, 'Eco').click();
+    check('poll: closes by itself and the winner stays lit', await until(async () => (await opt(b, 'Eco').isDisabled()) && (await opt(b, 'Eco').getAttribute('aria-pressed')) === 'true' && (await opt(b, 'Force').getAttribute('aria-pressed')) === 'false', 20_000, 500));
+
+    // Pick and coin: the same for everyone.
+    await menu(a, 'Pick a player');
+    check('pick: the ring stops on someone for everyone', (await Promise.all(all.map((p) => p.page.locator('.fun-chip').waitFor({ timeout: 8000 }).then(() => true, () => false)))).every(Boolean));
+    const picked = await Promise.all(all.map(async (p) => (await lines(p, 'pick'))[0]?.d.to));
+    check('pick: the same person on every side', same(picked), picked.join(' '));
+    await menu(b, 'Flip a coin');
+    await until(async () => (await Promise.all(all.map(async (p) => (await lines(p, 'coin')).length))).every(Boolean), 5000);
+    const sides = await Promise.all(all.map(async (p) => (await lines(p, 'coin'))[0]?.d.side));
+    check('coin: the same side on every side', same(sides) && ['CT', 'T'].includes(sides[0]), sides.join(' '));
+    for (const p of all) await p.ctx.close();
   }
 
   // ---------------------------------------------------------------- Safari's engine

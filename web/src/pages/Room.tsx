@@ -30,6 +30,7 @@ import { focusChat, panelStore, toggleChat, toggleSounds } from '@/lib/panel'
 import { resetChatDraft } from '@/components/ChatPanel'
 import { loadSession } from '@/lib/join'
 import { clipNow } from '@/lib/clip-actions'
+import { funStore, holdFor, wasHeld } from '@/lib/fun'
 import { requestReplay } from '@/lib/replay'
 import { fromDb, useStoreLevel } from '@/lib/level'
 import { CHANNEL_CAPACITY } from '@/lib/limits'
@@ -61,8 +62,21 @@ function instantly(action: () => void) {
   }
 }
 
-const openPerson = (e: React.MouseEvent<HTMLButtonElement>, id: string) =>
-  tray.open('person', { id }, { anchor: e.currentTarget.querySelector<HTMLElement>('.pc') })
+const openPerson = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
+  // Letting go after a hold is not a tap.
+  if (!wasHeld()) tray.open('person', { id }, { anchor: e.currentTarget.querySelector<HTMLElement>('.pc') })
+}
+
+/** Quick words over a circle and the pick ring: loaded the first time there is something to draw. */
+const FunLayer = lazy(() => import('@/components/fun/FunLayer'))
+function Fun() {
+  const active = useStore(funStore, (s) => s.words !== null || s.pops.length > 0 || s.pick !== null)
+  return active ? (
+    <Suspense fallback={null}>
+      <FunLayer />
+    </Suspense>
+  ) : null
+}
 
 type Pos = { x: number; y: number; w: number }
 const place = (pos: Pos): React.CSSProperties => ({ left: pos.x, top: pos.y, width: pos.w })
@@ -126,7 +140,7 @@ const Peer = memo(function Peer({ id, ps, pos, leaving }: { id: string; ps: numb
             ? t('Reconnecting')
             : ''
   return (
-    <button type="button" className={leaving ? 'person leaving' : 'person'} style={place(pos)} data-p={id} disabled={leaving} tabIndex={leaving ? -1 : undefined} aria-hidden={leaving || undefined} aria-label={`${v.name}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, id)}>
+    <button type="button" className={leaving ? 'person leaving' : 'person'} style={place(pos)} data-p={id} disabled={leaving} tabIndex={leaving ? -1 : undefined} aria-hidden={leaving || undefined} aria-label={`${v.name}${sub ? `, ${sub}` : ''}`} onClick={(e) => openPerson(e, id)} {...holdFor(id)}>
       <PersonCircle name={v.name} color={v.color} size={ps} live={v.speaking && !v.muted && !v.deafened} level={level} dim={v.away} badge={v.deafened ? 'deafened' : v.muted ? 'muted' : null} />
       <span className="nm">{v.name}</span>
       {sub && <span className="sub">{sub}</span>}
@@ -488,6 +502,7 @@ export function Room() {
         </div>
         <RoomDock />
       </div>
+      <Fun />
     </main>
   )
 }

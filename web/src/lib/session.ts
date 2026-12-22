@@ -1,8 +1,9 @@
 import { AudioEngine, canChooseOutput, type MicConfig, type TransmitMode } from './audio'
-import { addChat, CHAT_MAX_CHARS, isChatAttended, resetChat, setChatHistory, showSlowDown } from './chat'
+import { addChat, addPending, applyPoll, CHAT_MAX_CHARS, chatPreview, countsUnread, failAllPending, failPending, isChatAttended, resetChat, retryPending, setChatHistory, setMyVote, showSlowDown } from './chat'
+import { newCid } from './chat-core'
 import { Mesh } from './mesh'
 import { pushNotice } from './notices'
-import type { ChannelInfo, ClientMessage, ServerMessage, SignalData } from './protocol'
+import type { ChannelInfo, ClientMessage, ServerMessage, SignalData, ChatData, ChatKind } from './protocol'
 import { Signaling } from './signaling'
 import { handleTac, tacConnected } from './tactics'
 import {
@@ -343,7 +344,10 @@ export async function joinSpace(space: string, name: string, password: string, c
     onStatus: (socket) => {
       const was = sessionStore.get().socket
       // A move sent on a socket that dropped may never be answered: show where the server has me.
-      if (socket !== 'open') undoMove(false)
+      if (socket !== 'open') {
+        undoMove(false)
+        failAllPending()
+      }
       sessionStore.patch({ socket })
       if (sessionStore.get().phase !== 'room') return
       if (was === 'open' && socket === 'reconnecting') {
@@ -504,10 +508,35 @@ export function toggleSoundMute(peerName: string) {
   setFlag('soundMutes', peerName, !isSoundMuted(peerName))
 }
 
+/** The line shows at once; it says "Not sent" if the server never shows it back (lib/chat.ts). */
 export function sendChat(text: string): boolean {
   const clean = text.trim().slice(0, CHAT_MAX_CHARS)
   if (!clean || sessionStore.get().phase !== 'room') return false
-  return signaling?.send({ t: 'chat', text: clean }) ?? false
+  const cid = newCid()
+  addPending(cid, clean)
+  deliverChat(cid, clean)
+  return true
+}
+
+/** "Not sent. Tap to retry": the same `cid`, so the server never stores it twice. */
+export function retryChat(cid: string) {
+  const text = retryPending(cid)
+  if (text !== null) deliverChat(cid, text)
+}
+
+function deliverChat(cid: string, text: string) {
+  const { phase, socket } = sessionStore.get()
+  if (phase !== 'room' || socket !== 'open' || !signaling?.send({ t: 'chat', text, cid })) failPending(cid)
+}
+
+/** A chat tool: a quick word, a poll, a pick, a coin or the replay line. `text` is what an older app shows. */
+export function sendFun(kind: ChatKind, text: string, d?: ChatData) {
+  const { phase, socket } = sessionStore.get()
+  if (phase !== 'room' || socket !== 'open' || !signaling?.send({ t: 'chat', text, kind, d, cid: newCid() })) pushNotice('error', 'Not sent. Try again.')
+}
+
+export function sendVote(poll: number, option: number) {
+  if (sessionStore.get().socket === 'open' && signaling?.send({ t: 'vote', d: { poll, option } })) setMyVote(poll, option)
 }
 
 /**
@@ -605,7 +634,7 @@ function onServerMessage(message: ServerMessage) {
         peers: others.map(newView),
       })
       pendingEnter = false
-      setChatHistory(message.chat ?? [], message.id)
+      setChatHistory(message.chat ?? [], message.id, sessionStore.get().name)
       applyGains()
       applyChannelRules(hasWelcomed ? previous : DEFAULT_CHANNEL, message.channel)
       const { muted, deafened } = sessionStore.get()
@@ -680,7 +709,7 @@ function onServerMessage(message: ServerMessage) {
     case 'error': {
       // Not a join problem: the chat and the soundboard show it inline.
       if (message.code === 'slow_down') {
-        showSlowDown()
+        showSlowDown(message.cid)
         return
       }
       // A move that was refused (that channel is full or gone): back where the server has me. The notice follows.
@@ -692,11 +721,15 @@ function onServerMessage(message: ServerMessage) {
       }
       return
     }
+    case 'poll': {
+      applyPoll(message.id, message.votes, message.left)
+      return
+    }
     case 'chat': {
       addChat(message)
-      if (message.from === sessionStore.get().selfId) return
+      if (message.from === sessionStore.get().selfId || !countsUnread(message)) return
       const color = colorOf(message.from)
-      pushNotice('chat', `${message.name}: ${message.text}`, color)
+      pushNotice('chat', `${message.name}: ${chatPreview(message)}`, color)
       if (!isChatAttended()) {
         cue('chat')
         announce('chat', message.name)

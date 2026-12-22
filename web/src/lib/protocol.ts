@@ -55,6 +55,37 @@ export interface ChatMessage {
   text: string
   /** Unix ms. */
   at: number
+  /** The sender's own id for it, echoed (absent on older lines). */
+  cid?: string
+  /** A chat tool's line; absent for typed text. `text` is always readable on its own. */
+  kind?: ChatKind
+  d?: ChatData
+}
+
+export type ChatKind = 'word' | 'poll' | 'pick' | 'coin' | 'replay'
+
+export interface Voter {
+  id: string
+  name: string
+  color: number
+}
+
+/** [eco, force] */
+export type PollVotes = Voter[][]
+
+export interface ChatData {
+  /** word, pick: the person. */
+  to?: string
+  toName?: string
+  toColor?: number
+  word?: string
+  side?: 'CT' | 'T'
+  secs?: number
+  votes?: PollVotes
+  /** poll: ms left when the server sent it. Its own `until` is on its clock and is not used here. */
+  left?: number
+  /** Added by this client: when the poll closes, on `performance.now()`. */
+  endsAt?: number
 }
 
 /** What a PC shares with its room while CS2 is live. */
@@ -92,7 +123,9 @@ export type ServerMessage =
   | { t: 'signal'; from: string; data: SignalData }
   | ({ t: 'chat' } & ChatMessage)
   | { t: 'sound'; from: string; sound: string }
-  | { t: 'error'; code: ErrorCode }
+  /** `cid`: the chat message that was refused. */
+  | { t: 'error'; code: ErrorCode; cid?: string }
+  | { t: 'poll'; id: number; votes: PollVotes; left: number }
   | { t: 'pong' }
   /** Squad rooms: which squad this is, my role in it, and whether it is locked. Sent after the join and whenever it changes. */
   | { t: 'squad'; id: string; name: string; color: string; glyph: string; role: 'host' | 'guest'; locked: boolean }
@@ -130,7 +163,8 @@ export type ClientMessage =
   | { t: 'create_channel'; name: string }
   | { t: 'signal'; to: string; data: SignalData }
   | { t: 'state'; muted: boolean; deafened: boolean; ptt?: boolean; away?: boolean }
-  | { t: 'chat'; text: string }
+  | { t: 'chat'; text: string; cid?: string; kind?: ChatKind; d?: ChatData }
+  | { t: 'vote'; d: { poll: number; option: number } }
   | { t: 'sound'; sound: string }
   | ({ t: 'game' } & SquadGameShare)
   | { t: 'tac'; op: string; m: string; s?: unknown; id?: string }

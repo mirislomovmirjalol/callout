@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -75,7 +76,9 @@ func (h *Hub) handle(ctx context.Context, c *Client, m inMsg, raw []byte) {
 	case "state":
 		h.setState(c, m)
 	case "chat":
-		err = h.sendChat(c, m.Text)
+		err = h.sendChat(c, m)
+	case "vote":
+		err = h.vote(c, m.D)
 	case "sound":
 		err = h.playSound(c, m.Sound)
 	case "ping":
@@ -90,7 +93,12 @@ func (h *Hub) handle(ctx context.Context, c *Client, m inMsg, raw []byte) {
 		h.deckRelay(c, m, raw)
 	}
 	if err != nil {
-		c.enqueue(mustJSON(map[string]string{"t": "error", "code": err.Error()}))
+		e := map[string]string{"t": "error", "code": err.Error()}
+		// Says which message was refused.
+		if cid := cleanCid(m.Cid); m.T == "chat" && cid != "" {
+			e["cid"] = cid
+		}
+		c.enqueue(mustJSON(e))
 	}
 }
 
@@ -160,7 +168,7 @@ func (h *Hub) join(ctx context.Context, c *Client, m inMsg) error {
 		"locked":     s.password != "",
 		"channels":   channels,
 		"iceServers": ice,
-		"chat":       append([]chatMsg{}, s.chat...),
+		"chat":       s.history(),
 	}))
 	snap := mustJSON(map[string]any{"t": "space", "channels": channels})
 	for id, p := range s.clients {
@@ -172,6 +180,16 @@ func (h *Hub) join(ctx context.Context, c *Client, m inMsg) error {
 	h.mu.Unlock()
 	log.Printf("space %q: %s joined #%s (%d online)", spaceName, name, ch.id, n)
 	return nil
+}
+
+// history is the chat as a joiner gets it (never nil).
+func (s *Space) history() []chatMsg {
+	now := time.Now()
+	out := make([]chatMsg, len(s.chat))
+	for i, m := range s.chat {
+		out[i] = wire(m, now)
+	}
+	return out
 }
 
 func (h *Hub) leave(c *Client) {

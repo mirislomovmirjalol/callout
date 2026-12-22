@@ -8,7 +8,8 @@ import type { AudioEngine } from './audio'
 import { createFxNode, type FxNode } from './fx-wasm'
 import { pushNotice } from './notices'
 import { MIN_TALK_MS, REPLAY_MS, replayStore } from './replay'
-import { getEngine, sendSound, sessionStore } from './session'
+import { t } from './i18n'
+import { getEngine, sendFun, sendSound, sessionStore } from './session'
 import { isLocalMuted, isSoundMuted, settingsStore } from './settings'
 import { logSound, playBuffer } from './soundboard'
 
@@ -175,7 +176,11 @@ export async function requestReplay() {
     pushNotice('info', 'Nothing to replay yet')
     return
   }
-  sendSound('replay')
+  // And one line in the chat, for everyone, saying who did it.
+  if (sendSound('replay')) {
+    const secs = Math.max(1, Math.min(8, Math.round(have / 1000)))
+    sendFun('replay', t('replayed that {secs} s, for everyone', { secs }), { secs })
+  }
 }
 
 export async function onReplaySound(from: string, who: { name: string; color?: number }, self: boolean) {
