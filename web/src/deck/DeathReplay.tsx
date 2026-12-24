@@ -23,7 +23,7 @@ export function askReplay() {
 }
 
 /** Without a path to replay, how long the death video may take to arrive before nothing is shown. */
-export const CLIP_WAIT_MS = 15_000
+const CLIP_WAIT_MS = 15_000
 
 interface View {
   at: number

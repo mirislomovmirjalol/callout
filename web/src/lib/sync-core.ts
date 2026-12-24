@@ -5,7 +5,7 @@ export const DAY_MS = 86_400_000
 /** A removed item is remembered this long, so a device that was away cannot bring it back. */
 export const TOMBSTONE_DAYS = 90
 /** The server keeps at most this much for one key. */
-export const MAX_BYTES = 12_000
+const MAX_BYTES = 12_000
 
 /** An item of a synced list: `at` is when it last changed, `gone` marks a removal (a tombstone). */
 export interface Item {
@@ -75,8 +75,8 @@ export function mergePrefs<V>(local: Versioned<V> | null, remote: Versioned<V> |
 
 /* ------------------------------------------------------------------ prefs */
 
-export const PREF_KEYS = ['volumes', 'localMutes', 'soundMutes', 'priority', 'theme', 'cues', 'cueVolume', 'soundVolume'] as const
-export type PrefKey = (typeof PREF_KEYS)[number]
+const PREF_KEYS = ['volumes', 'localMutes', 'soundMutes', 'priority', 'theme', 'cues', 'cueVolume', 'soundVolume'] as const
+type PrefKey = (typeof PREF_KEYS)[number]
 export type Prefs = Partial<Record<PrefKey, unknown>>
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

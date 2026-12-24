@@ -6,7 +6,7 @@ import { createStore, useStore } from './store'
 
 export const ASSISTANT_EVENTS = ['joined', 'left', 'muted', 'unmuted', 'deafened', 'moved', 'lost', 'back', 'chat'] as const satisfies readonly AssistantSwitch[]
 
-export const ASSISTANT_LANGS = ['uz', 'ru', 'en'] as const satisfies readonly Lang[]
+const ASSISTANT_LANGS = ['uz', 'ru', 'en'] as const satisfies readonly Lang[]
 
 export interface FeatureSettings {
   /** Voice assistant: short spoken notices. OFF by default. */
@@ -33,7 +33,7 @@ const KEY = 'callout.features.v4'
  */
 const OLD_KEYS = ['callout.features.v3', 'callout.features.v2']
 
-export const defaultFeatureSettings: FeatureSettings = {
+const defaultFeatureSettings: FeatureSettings = {
   assistant: false,
   assistantEvents: { joined: true, left: true, muted: true, unmuted: true, deafened: true, moved: true, lost: true, back: true, chat: false },
   assistantLang: 'uz',
@@ -45,7 +45,7 @@ export const defaultFeatureSettings: FeatureSettings = {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-export function sanitizeFeatures(raw: unknown): FeatureSettings {
+function sanitizeFeatures(raw: unknown): FeatureSettings {
   const out: FeatureSettings = { ...defaultFeatureSettings, assistantEvents: { ...defaultFeatureSettings.assistantEvents }, positionMap: {}, sides: {} }
   if (!isRecord(raw)) return out
   if (typeof raw.assistant === 'boolean') out.assistant = raw.assistant

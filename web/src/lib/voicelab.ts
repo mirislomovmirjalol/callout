@@ -55,7 +55,7 @@ export interface Variant {
   gate: boolean
 }
 
-export const kindToSuppression = (kind: LabKind): SuppressionKind => (kind === 'raw' ? 'off' : kind)
+const kindToSuppression = (kind: LabKind): SuppressionKind => (kind === 'raw' ? 'off' : kind)
 export const suppressionToKind = (s: SuppressionKind): LabKind => (s === 'off' ? 'raw' : s)
 
 /** The processing you use now, as a lab variant. */

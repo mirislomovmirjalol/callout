@@ -2,8 +2,8 @@
 
 export const BOMB_SECONDS = 40
 /** Defuse takes 10 s without a kit and 5 s with one: start at or before these many seconds left. */
-export const DEFUSE_NO_KIT = 10
-export const DEFUSE_KIT = 5
+const DEFUSE_NO_KIT = 10
+const DEFUSE_KIT = 5
 
 export type BombCall = 'ok' | 'start-kit' | 'start-no-kit' | 'too-late'
 
@@ -21,12 +21,4 @@ export function defuseCall(left: number, kit: boolean): BombCall {
   if (left < need) return 'too-late'
   if (left <= need + 1) return kit ? 'start-kit' : 'start-no-kit'
   return 'ok'
-}
-
-/** The marks to draw on the bar, as fractions of the 40 s clock from the left (time already used). */
-export function marks(): { left: number; at: number; kit: boolean }[] {
-  return [
-    { at: DEFUSE_NO_KIT, kit: false, left: 1 - DEFUSE_NO_KIT / BOMB_SECONDS },
-    { at: DEFUSE_KIT, kit: true, left: 1 - DEFUSE_KIT / BOMB_SECONDS },
-  ]
 }

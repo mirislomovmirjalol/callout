@@ -16,7 +16,7 @@ export type Route =
   /** `/q/<code>` the phone approves a PC, `/s/<code>` a squad invite, `/f/<code>` a friend invite. */
   | { page: 'link'; kind: 'q' | 's' | 'f'; code: string }
 
-export const MOMENTS_TABS = ['clips', 'plans'] as const
+const MOMENTS_TABS = ['clips', 'plans'] as const
 export type MomentsTab = (typeof MOMENTS_TABS)[number]
 export const momentsPath = (tab: MomentsTab) => (tab === 'clips' ? '/moments' : `/moments/${tab}`)
 
@@ -59,7 +59,7 @@ export function navigate(path: string, replace = false, motion?: Motion) {
 }
 
 /** Lowercase, spaces to hyphens, strip anything outside [a-z0-9-], cap at 40. */
-export function sanitizeSpace(input: string): string {
+function sanitizeSpace(input: string): string {
   return input
     .toLowerCase()
     .replace(/\s+/g, '-')
@@ -68,7 +68,7 @@ export function sanitizeSpace(input: string): string {
 }
 
 /** Same as sanitizeSpace, but also drops leading hyphens so the server accepts it. */
-export function finalizeSpace(input: string): string {
+function finalizeSpace(input: string): string {
   return sanitizeSpace(input).replace(/^-+/, '')
 }
 

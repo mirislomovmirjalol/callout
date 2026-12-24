@@ -5,7 +5,7 @@ import type { ChatMessage, PollVotes } from './protocol'
 import { createStore, useStore } from './store'
 
 /** Messages kept in memory; the server only sends the last 50 on join. */
-export const CHAT_LIMIT = 200
+const CHAT_LIMIT = 200
 export const CHAT_MAX_CHARS = 500
 
 interface ChatState {
@@ -38,7 +38,7 @@ const attending = (s: ChatState) => s.visible && !document.hidden
 
 export const isMine = (from: string) => mineIds.has(from)
 export const myId = () => selfId
-export const serverNow = () => Date.now() + skew
+const serverNow = () => Date.now() + skew
 
 /** A poll's time left turned into a moment on this device's own clock. */
 function stamp(m: ChatMessage): ChatMessage {

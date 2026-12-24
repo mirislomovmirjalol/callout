@@ -96,7 +96,7 @@ function ipv6(addr: string): number[] | null {
  * Is this address inside a private network: RFC 1918, link-local, loopback, unique-local or an mDNS name?
  * CGNAT space (100.64.0.0/10, also used by Tailscale) is deliberately NOT private: it is shared carrier space.
  */
-export function isPrivateAddress(raw: string): boolean {
+function isPrivateAddress(raw: string): boolean {
   const addr = raw.replace(/^\[|\]$/g, '').trim()
   if (addr.toLowerCase().endsWith('.local')) return true
   const v4 = ipv4(addr)
@@ -132,7 +132,7 @@ interface Cand {
  * addresses in the same /64 (one LAN with IPv6 and no NAT). When Chrome gives no address at all, host/host
  * is taken as LAN: an address-less host pair cannot be a public one in any browser we know of.
  */
-export function classifyRoute(local: Cand, remote: Cand, rttMs: number | null = null): LinkType {
+function classifyRoute(local: Cand, remote: Cand, rttMs: number | null = null): LinkType {
   if (local.type === 'relay' || remote.type === 'relay') return 'relay'
   // Sub-3 ms round trip: no path over the internet is that fast, so this is one local network even when the
   // candidates look public (a club that hands out public IPs, or two srflx candidates hairpinned by the router).

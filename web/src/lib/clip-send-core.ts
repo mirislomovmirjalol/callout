@@ -1,8 +1,8 @@
 // Which clips go to a phone, and when a piece may leave (no browser APIs), shared by the app and the tests.
 
-export const KEEP_OTHERS = 3
+const KEEP_OTHERS = 3
 /** Hold the next piece while this much is still waiting in the socket, so voice messages behind it are never late. */
-export const MAX_BUFFERED = 64 * 1024
+const MAX_BUFFERED = 64 * 1024
 /** Pieces sent per tick. */
 export const PIECES_PER_TICK = 4
 

@@ -5,7 +5,7 @@ import { staleIds } from './moments-core'
 import { createStore } from './store'
 import type { LineupNade } from './deck-protocol'
 
-export type ClipKind = 'death' | 'moment' | 'manual' | 'lineup'
+type ClipKind = 'death' | 'moment' | 'manual' | 'lineup'
 export interface Clip {
   id: string
   kind: ClipKind

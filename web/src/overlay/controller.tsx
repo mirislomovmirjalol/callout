@@ -25,7 +25,7 @@ export function isOverlaySupported(): boolean {
 }
 
 /** Small by default; the list still works down to 160 x 80. */
-export const DEFAULT_OVERLAY_SIZE = { width: 220, height: 120 } as const
+const DEFAULT_OVERLAY_SIZE = { width: 220, height: 120 } as const
 
 const overlayState = createStore({ open: false })
 
@@ -133,7 +133,7 @@ async function mount(win: Window): Promise<Live> {
  * Opens the overlay. Must run inside a user gesture (a click or key press), so the first await is the
  * requestWindow call itself.
  */
-export async function openOverlay(size: { width: number; height: number } = DEFAULT_OVERLAY_SIZE): Promise<boolean> {
+async function openOverlay(size: { width: number; height: number } = DEFAULT_OVERLAY_SIZE): Promise<boolean> {
   const api = pipApi()
   if (!api || live) return live !== null
   try {
@@ -157,7 +157,7 @@ export async function openOverlay(size: { width: number; height: number } = DEFA
   }
 }
 
-export function closeOverlay() {
+function closeOverlay() {
   const current = live
   if (!current) return
   current.win.close()

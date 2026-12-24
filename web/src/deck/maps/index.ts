@@ -41,7 +41,7 @@ export const ACTIVE = 9
 export const MAPS: readonly MapDef[] = LIST
 
 /** No radar for this map: a plain grid, and the view fits itself to where the squad is. */
-export const GRID: MapDef = { id: '', name: 'Map', posX: 0, posY: 0, scale: 1, img: '', spots: [], fit: true }
+const GRID: MapDef = { id: '', name: 'Map', posX: 0, posY: 0, scale: 1, img: '', spots: [], fit: true }
 
 const BY_ID: Record<string, MapDef> = Object.fromEntries(LIST.map((m) => [m.id, m]))
 

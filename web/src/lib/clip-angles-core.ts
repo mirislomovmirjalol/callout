@@ -1,7 +1,7 @@
 /** Multi-angle clips, pure parts. */
 
 /** The ring buffer keeps ~32 s; a window that reaches back past this cannot be cut any more. */
-export const RING_LIMIT_MS = 30_000
+const RING_LIMIT_MS = 30_000
 /** Raw bytes per part: 30 000 bytes is 40 000 base64 characters (40 KB), under the 64 KiB frame cap. */
 export const PART_BYTES = 30_000
 /** Biggest view we send. */

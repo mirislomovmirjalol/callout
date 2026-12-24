@@ -133,7 +133,7 @@ export function Places() {
 }
 
 /** A name and one button: keeps the sound settings you have now. Used at the end of the mic check and in its own step. */
-export function SavePlaceForm({ onSaved, autoFocus }: { onSaved?: (name: string) => void; autoFocus?: boolean }) {
+function SavePlaceForm({ onSaved, autoFocus }: { onSaved?: (name: string) => void; autoFocus?: boolean }) {
   const [name, setName] = useState('')
   const signedIn = useAccount((s) => !!s.user)
   const net = useStore(placesStore, (s) => s.here)

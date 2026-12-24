@@ -4,7 +4,7 @@ import { api } from './account'
 import { createStore, useStore } from './store'
 
 export const CFG_FILE = 'gamestate_integration_callout.cfg'
-export const CFG_FOLDER = 'Counter-Strike Global Offensive/game/csgo/cfg'
+const CFG_FOLDER = 'Counter-Strike Global Offensive/game/csgo/cfg'
 export const STEAM_PATH = `C:\\Program Files (x86)\\Steam\\steamapps\\common\\${CFG_FOLDER.replaceAll('/', '\\')}`
 
 export interface GsiState {
@@ -21,7 +21,7 @@ export interface GsiState {
   error?: string
 }
 
-export const gsiStore = createStore<GsiState>({ phase: 'idle' })
+const gsiStore = createStore<GsiState>({ phase: 'idle' })
 export const useGsi = () => useStore(gsiStore, (s) => s)
 
 interface DirHandle {
@@ -54,7 +54,7 @@ let lastCfg = ''
  * One PowerShell line: find Steam (registry), every Steam library (libraryfolders.vdf), the first one with CS2, and write
  * our file there. Chrome cannot write under Program Files, so this is the main way. It runs nothing it downloads.
  */
-export function psCommand(cfg: string): string {
+function psCommand(cfg: string): string {
   // A double-quoted PowerShell string: quotes as `" and line breaks as `n, so the file keeps its lines.
   const body = cfg.trim().replaceAll('`', '').replaceAll('$', '').replaceAll('"', '`"').replace(/\r?\n/g, '`n')
   const token = /"token"\s+"([^"]+)"/.exec(cfg)?.[1] ?? ''

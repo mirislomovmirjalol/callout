@@ -2,7 +2,7 @@ import '@/ui/screens/settings.css'
 import { Segment } from '@/ui/kit'
 import { cn } from '@/lib/utils'
 
-export interface SegmentedOption<T extends string> {
+interface SegmentedOption<T extends string> {
   value: T
   label: string
 }

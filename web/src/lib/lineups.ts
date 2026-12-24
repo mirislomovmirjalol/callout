@@ -10,8 +10,8 @@ import { pushNotice } from './notices'
 import { cut, recorderStore } from './recorder'
 
 /** CS2 short names to the lineup kind (both fire grenades are one kind: they land the same). */
-export const NADE_OF: Record<string, LineupNade> = { smokegrenade: 'smoke', flashbang: 'flash', molotov: 'molotov', incgrenade: 'molotov', hegrenade: 'he', decoy: 'decoy' }
-export const NADE_NAME: Record<LineupNade, string> = { smoke: 'Smoke', flash: 'Flash', molotov: 'Molotov', he: 'HE', decoy: 'Decoy' }
+const NADE_OF: Record<string, LineupNade> = { smokegrenade: 'smoke', flashbang: 'flash', molotov: 'molotov', incgrenade: 'molotov', hegrenade: 'he', decoy: 'decoy' }
+const NADE_NAME: Record<LineupNade, string> = { smoke: 'Smoke', flash: 'Flash', molotov: 'Molotov', he: 'HE', decoy: 'Decoy' }
 
 interface Throw {
   nade: LineupNade

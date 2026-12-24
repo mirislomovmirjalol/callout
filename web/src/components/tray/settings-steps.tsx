@@ -36,11 +36,8 @@ const ToolsPage = page('ToolsPage')
 const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({ default: m.MicDoctorBody })))
 const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ default: m.PlaceBody })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
-// The Moments pages are written elsewhere: loose lookups so a missing export is an empty step, not a build error.
-const clipsBody = (name: 'MomentsSettingsBody' | 'GameBody') =>
-  lazy(() => import('@/components/Clips').then((m) => ({ default: (m as unknown as Record<string, ComponentType>)[name] ?? (() => null) })))
-const MomentsSettingsBody = clipsBody('MomentsSettingsBody')
-const GameBody = clipsBody('GameBody')
+const MomentsSettingsBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.MomentsSettingsBody })))
+const GameBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.GameBody })))
 
 /** Level 1's rows: the group's icon and colour. */
 const LOOK: Record<GroupId, { icon: IconName; tint: string }> = {

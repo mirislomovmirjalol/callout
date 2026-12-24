@@ -185,7 +185,7 @@ function Dot({ who, pan, dragging, onDrag, onEnd, track }: { who: Who; pan: numb
 }
 
 /** A strip with one dot per person. Drag a dot to move that voice; it is saved under the person's name. */
-export function PositionStrip({ people, pans, only }: { people: Who[]; pans: Record<string, number>; only?: string }) {
+function PositionStrip({ people, pans, only }: { people: Who[]; pans: Record<string, number>; only?: string }) {
   const track = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<string | null>(null)
   return (

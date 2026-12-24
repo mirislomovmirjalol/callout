@@ -5,16 +5,14 @@ import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
 import { Btn, Row, TextField } from '@/components/tray/ui'
 import { Note } from '@/ui/kit'
-import { api, ApiError, devSignIn, markKept, personIndex, providerUrl, saveLook, useAccount } from '@/lib/account'
+import { ApiError, devSignIn, markKept, personIndex, providerUrl, saveLook, useAccount } from '@/lib/account'
 import { colorVar, GLYPHS, OBJECT_COLORS, type GlyphName, type ObjectColor } from '@/lib/identity'
 import { settingsStore } from '@/lib/settings'
 import { select, success, warn } from '@/lib/haptics'
 import { t } from '@/lib/i18n'
 
-export { api, ApiError }
-
 /** What an error code from the server says to a person. */
-export const SAY: Record<string, string> = {
+const SAY: Record<string, string> = {
   not_signed_in: 'You are signed out. Sign in again.',
   personal_device_only: 'Use your own phone for this. A shared computer cannot.',
   wrong_number: 'That was not the number on the computer. The code is cancelled, so ask the computer for a new one.',

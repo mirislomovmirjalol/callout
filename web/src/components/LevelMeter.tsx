@@ -1,8 +1,8 @@
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-export const METER_MIN = -80
-export const METER_MAX = -10
+const METER_MIN = -80
+const METER_MAX = -10
 
 const toFraction = (db: number) => Math.min(1, Math.max(0, (db - METER_MIN) / (METER_MAX - METER_MIN)))
 

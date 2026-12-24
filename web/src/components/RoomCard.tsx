@@ -8,7 +8,7 @@ import type { PeekPerson } from '@/lib/peek-core'
 import { useRoomLook } from '@/lib/recent'
 import { cn } from '@/lib/utils'
 
-export interface ChannelPill {
+interface ChannelPill {
   id: string
   name: string
   count: number
@@ -31,7 +31,7 @@ function useLook(space: string, override?: RoomLook) {
 const SHOWN = 4
 
 /** Up to four overlapped circles of who is inside, then "+N". */
-export function PeekCircles({ people, n, size = 36 }: { people: PeekPerson[]; n: number; size?: number }) {
+function PeekCircles({ people, n, size = 36 }: { people: PeekPerson[]; n: number; size?: number }) {
   if (n <= 0) return null
   const shown = people.slice(0, SHOWN)
   const more = n - shown.length

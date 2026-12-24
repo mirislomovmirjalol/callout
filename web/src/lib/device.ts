@@ -22,7 +22,7 @@ import { safeInsets } from './layout'
 import { getMyColor, subscribeMyColor } from './me'
 
 export type Rail = 'right' | 'left' | null
-export interface DeviceState {
+interface DeviceState {
   standalone: boolean
   rail: Rail
   railWidth: number
@@ -101,7 +101,7 @@ function readSegments(): DeviceState['segments'] {
   return null
 }
 
-export const deviceStore = createStore<DeviceState>({ standalone: false, rail: null, railWidth: 0, posture: 'continuous', segments: null })
+const deviceStore = createStore<DeviceState>({ standalone: false, rail: null, railWidth: 0, posture: 'continuous', segments: null })
 
 function apply() {
   const standalone = isStandalone()
@@ -162,7 +162,7 @@ try {
 }
 
 export const device = () => deviceStore.get()
-export function useDevice<T>(select: (s: DeviceState) => T): T {
+function useDevice<T>(select: (s: DeviceState) => T): T {
   return useSyncExternalStore(deviceStore.subscribe, () => select(deviceStore.get()))
 }
 /** The Duo rail this page owns, or null. */

@@ -12,7 +12,7 @@ import { createStore } from './store'
  * nothing runs between startPttBridge() and stopPttBridge().
  */
 
-export type PttStatus = 'off' | 'connecting' | 'connected' | 'unavailable'
+type PttStatus = 'off' | 'connecting' | 'connected' | 'unavailable'
 
 export interface PttState {
   status: PttStatus

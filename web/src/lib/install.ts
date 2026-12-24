@@ -3,11 +3,11 @@ import { useSyncExternalStore } from 'react'
 /** Install to the Home Screen: iPhone Safari only (other browsers there cannot do it), and not once it is already installed. */
 const KEY = 'callout.install.dismissed.v1'
 
-export function isIphoneSafari(ua = navigator.userAgent): boolean {
+function isIphoneSafari(ua = navigator.userAgent): boolean {
   return /iPhone|iPod/.test(ua) && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)
 }
 
-export function isStandalone(): boolean {
+function isStandalone(): boolean {
   return (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
 }
 

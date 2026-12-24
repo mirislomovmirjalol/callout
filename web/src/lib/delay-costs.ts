@@ -11,7 +11,7 @@ export const GATE_MS = GATE_LOOKAHEAD_MS
 /** Voice positions (the left and right placing of friends): Chrome hands a placed voice to Web Audio about 16 ms later
     than its direct playback (median of 6 headless runs, 8–22 ms; docs/decisions.md). The head model itself adds nothing,
     and a voice in the exact middle stays direct. The positions page says "about 16 ms". */
-export const POSITIONS_MS = 16
+const POSITIONS_MS = 16
 /** What "Smallest audio buffer" gives back on the speakers' side ("About 15 ms faster"). */
 export const SMALL_BUFFER_SAVES_MS = 15
 

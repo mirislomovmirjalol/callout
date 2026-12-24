@@ -1,5 +1,5 @@
 // Teammate colours: the design's palette without red (red means muted) and graphite.
-export const PALETTE = ['#1E9BFF', '#14B86A', '#FF8A1F', '#8B4DFF', '#10B5C4', '#F03FA8', '#E9A90C']
+const PALETTE = ['#1E9BFF', '#14B86A', '#FF8A1F', '#8B4DFF', '#10B5C4', '#F03FA8', '#E9A90C']
 export const colorOf = (i: number) => PALETTE[((i % PALETTE.length) + PALETTE.length) % PALETTE.length]
 
 export function prettySpace(space: string): string {
@@ -9,12 +9,3 @@ export function prettySpace(space: string): string {
 
 /** A light tap on press (Android vibrates, iOS 18+ plays its switch haptic). Settings have a switch for it. */
 export { tap as tick } from '@/lib/haptics'
-
-export function ago(at: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - at) / 1000))
-  if (s < 10) return 'now'
-  if (s < 60) return `${s} s ago`
-  const m = Math.round(s / 60)
-  if (m < 60) return `${m} min ago`
-  return `${Math.round(m / 60)} h ago`
-}

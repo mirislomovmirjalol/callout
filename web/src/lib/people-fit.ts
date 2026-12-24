@@ -27,7 +27,7 @@ export interface Fit {
   scroll: boolean
 }
 
-export const MIN_CIRCLE = 56
+const MIN_CIRCLE = 56
 /** The name, and a line for "Muted" under it. */
 export const LABEL = 52
 const MIN_CELL = 72

@@ -64,7 +64,7 @@ export interface ChatMessage {
 
 export type ChatKind = 'word' | 'poll' | 'pick' | 'coin' | 'replay'
 
-export interface Voter {
+interface Voter {
   id: string
   name: string
   color: number
@@ -96,7 +96,7 @@ export interface SquadGameShare {
   nades?: { id: string; kind: 'smoke' | 'molotov' | 'flash' | 'he'; x: number; y: number; yaw: number; age: number; placed?: boolean }[]
 }
 
-export interface ClipPart {
+interface ClipPart {
   id: string
   seq: number
   total: number

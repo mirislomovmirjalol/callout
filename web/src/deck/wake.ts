@@ -2,7 +2,7 @@
 // The lock is released by the browser whenever the page is hidden, so it is asked for again when it comes back.
 import { createStore } from '@/lib/store'
 
-export const wake = createStore<{ held: boolean; supported: boolean }>({
+const wake = createStore<{ held: boolean; supported: boolean }>({
   held: false,
   supported: typeof navigator !== 'undefined' && 'wakeLock' in navigator,
 })

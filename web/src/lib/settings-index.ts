@@ -6,7 +6,7 @@
 export type GroupId = 'voice' | 'hear' | 'delay' | 'alerts' | 'account' | 'app' | 'tools'
 
 /** Where an entry lives. `top` is level 1 itself ("Check my mic" is its first row). */
-export type EntryGroup = GroupId | 'top'
+type EntryGroup = GroupId | 'top'
 
 export interface Entry {
   /** The row's id: `data-row="<id>"` on its row in the page. Unique. */
@@ -119,10 +119,6 @@ export const OLD_STEPS: Readonly<Record<string, { group: GroupId; row?: string; 
 }
 
 export const entryById = (id: string): Entry | undefined => ENTRIES.find((e) => e.id === id)
-export const groupOf = (id: string): GroupId | undefined => {
-  const g = entryById(id)?.group
-  return g && g !== 'top' ? g : undefined
-}
 
 // ------------------------------------------------------------------------------------------------ search
 

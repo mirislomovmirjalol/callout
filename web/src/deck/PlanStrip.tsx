@@ -22,7 +22,7 @@ import { mapFor } from './maps'
 export const isFreeze = (game: DeckGameState) => game.clock?.phase === 'freeze' || game.me.roundPhase === 'freezetime'
 
 /** The people in the room, from the PC's snapshot: who plays what in a shown plan. */
-export function deckPeople(st: DeckState | null): Who[] {
+function deckPeople(st: DeckState | null): Who[] {
   const seen = new Set<string>()
   return (st?.channels ?? []).flatMap((c) => c.people).filter((p) => !seen.has(p.id) && seen.add(p.id)).map((p) => ({ id: p.id, n: p.name }))
 }

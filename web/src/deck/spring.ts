@@ -75,4 +75,3 @@ export class Spring {
 }
 
 export const RESIZE = { k: 380, c: 39 }
-export const OPEN = { k: 1300, c: 72 }

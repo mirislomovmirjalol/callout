@@ -55,7 +55,7 @@ import { SOUNDS } from './soundboard'
 import { createStore, useStore } from './store'
 import { roundPos, wireTrail } from './trail'
 
-export interface DeckPhone {
+interface DeckPhone {
   id: string
   at: number
   /** A deck tab of this browser (lib/deck-local.ts), not a phone: it does not count towards the two phones. */
@@ -133,7 +133,7 @@ function resetRemote() {
 }
 
 /** Mic level dBFS (-120..0) as 0..100: silence below -60. */
-export const dbToLevel = (db: number) => Math.round(Math.min(1, Math.max(0, (db + 60) / 60)) * 100)
+const dbToLevel = (db: number) => Math.round(Math.min(1, Math.max(0, (db + 60) / 60)) * 100)
 
 const MAX_FRAME_CHAT = DECK_CHAT_KEEP
 const LEVELS_HZ = 15
@@ -176,7 +176,7 @@ let levelsTimer = 0
 let lastLevelsZero = false
 let devices: { inputs: DeckDevice[]; outputs: DeckDevice[] } = { inputs: [], outputs: [] }
 
-export function deckUrl(space: string, code: string): string {
+function deckUrl(space: string, code: string): string {
   return `${location.origin}/d/${encodeURIComponent(space)}/${code}`
 }
 
@@ -265,7 +265,7 @@ function buildGame(): DeckGameState | null {
   return { me: live, squad, bomb, ago: Math.round((now - seenAt) / 1000), now, nades: squadNades(now), clock: clockView(clockOf(g), live, g.cd, now) }
 }
 
-export function buildState(): DeckState {
+function buildState(): DeckState {
   const s = sessionStore.get()
   const set = settingsStore.get()
   const runtime = new Map(s.peers.map((p) => [p.id, p]))

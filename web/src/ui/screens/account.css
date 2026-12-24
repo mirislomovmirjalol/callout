@@ -49,7 +49,6 @@
 /* ======================================================================================== account pages */
 .ac-page { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
 .ac-page > .ui-note, .ac-page .ui-note { padding: 0 4px; }
-.ac-foot { padding: 0 4px; text-align: center; }
 .ac-gap { margin-top: var(--s-3); }
 .ac-copy { word-break: break-all; text-align: center; padding: 0 4px; }
 

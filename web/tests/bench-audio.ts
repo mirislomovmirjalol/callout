@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { BLOCK, RATE, loadGate, rng } from './gate-host.ts'
 
-export const BENCH_DIR = process.env.GATE_BENCH_DIR || path.join(os.tmpdir(), 'callout-gate-bench')
+const BENCH_DIR = process.env.GATE_BENCH_DIR || path.join(os.tmpdir(), 'callout-gate-bench')
 export const SEC = (s: number) => Math.round(s * RATE)
 
 export const YOU_VOICE = 'Daniel'
@@ -35,7 +35,7 @@ export const BANTER = [
 
 // ---- wav files ------------------------------------------------------------------------------------------------
 
-export function parseWav(file: string): Float32Array {
+function parseWav(file: string): Float32Array {
   const buf = readFileSync(file)
   let at = 12
   let fmt: { tag: number; channels: number; rate: number; bits: number } | null = null
@@ -55,7 +55,7 @@ export function parseWav(file: string): Float32Array {
   throw new Error(`no data chunk in ${file}`)
 }
 
-export function trimSilence(x: Float32Array, floor = 0.003): Float32Array {
+function trimSilence(x: Float32Array, floor = 0.003): Float32Array {
   let a = 0
   let b = x.length
   while (a < b && Math.abs(x[a]) < floor) a++

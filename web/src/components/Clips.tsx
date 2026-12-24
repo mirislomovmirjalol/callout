@@ -328,7 +328,7 @@ function useNow(ms: number): number {
   return now
 }
 
-export function Status({ connected }: { connected: boolean }) {
+function Status({ connected }: { connected: boolean }) {
   const seen = useStore(gameStore, (s) => s.seenAt)
   const now = useNow(1000)
   const secs = seen ? Math.max(0, Math.round((now - seen) / 1000)) : null

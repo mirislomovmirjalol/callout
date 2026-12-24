@@ -31,11 +31,6 @@ export function useCheckFlags() {
   return useStore(store, (s) => s)
 }
 
-/** True once the mic check ran or was skipped on this device, or a sound place already exists for where you are. */
-export function useClubCheckDone(): boolean {
-  return useStore(store, (s) => s.done || s.placeHere)
-}
-
 export function setClubCheckDone() {
   try {
     localStorage.setItem(KEY, '1')

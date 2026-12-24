@@ -29,12 +29,12 @@ export interface RawEvent {
 /** Events closer together than this are said as one. */
 export const BATCH_MS = 700
 /** Things I did myself are said sooner: nothing else is likely to pile up beside them. */
-export const SELF_BATCH_MS = 200
+const SELF_BATCH_MS = 200
 const SELF: ReadonlySet<AssistantEvent> = new Set(['muted', 'unmuted', 'deafened', 'undeafened', 'moved'])
 /** An event that waited longer than this is stale: skipped. */
 export const STALE_MS = 3000
 /** Most notices said for one batch. */
-export const MAX_PER_BATCH = 2
+const MAX_PER_BATCH = 2
 
 export interface Announcement {
   kind: AssistantEvent
@@ -244,7 +244,7 @@ const PLAIN_ORDER: Record<Lang, string[]> = { uz: ['uz', 'tr', 'ru', 'en'], ru: 
 /** The language a voice speaks decides which words it is given. */
 const TEMPLATE_OF: Record<string, Lang> = { uz: 'uz', tr: 'uz', ru: 'ru', uk: 'ru', bg: 'ru', sr: 'ru', be: 'ru', kk: 'ru', ky: 'ru', mk: 'ru', en: 'en' }
 
-export function pickVoice(voices: VoiceInfo[], order: string[]): VoiceInfo | null {
+function pickVoice(voices: VoiceInfo[], order: string[]): VoiceInfo | null {
   for (const lang of order) {
     const hit = voices.find((v) => langOf(v) === lang)
     if (hit) return hit

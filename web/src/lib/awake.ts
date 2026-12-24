@@ -11,7 +11,7 @@ type WakeNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<Senti
  * Keeps the screen on while `active` and the device is touch (a phone in a call). The browser drops the lock whenever the page
  * is hidden, so it is asked for again when the page comes back. No-op where Screen Wake Lock does not exist.
  */
-export function keepAwake(): () => void {
+function keepAwake(): () => void {
   const api = (navigator as WakeNav).wakeLock
   if (!api || inputKind() !== 'touch') return () => undefined
   let lock: Sentinel | null = null

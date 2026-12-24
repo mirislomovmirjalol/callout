@@ -2,7 +2,7 @@
 // Used by the voice changer and by Replay; nothing here runs until one of them is first used.
 import { addModuleOnce } from './audio'
 
-export const FX_WASM_URL = '/worklets/fx.wasm'
+const FX_WASM_URL = '/worklets/fx.wasm'
 const READY_MS = 2500
 
 interface Wasm {
@@ -13,7 +13,7 @@ interface Wasm {
 
 let loading: Promise<Wasm> | null = null
 
-export function loadFxWasm(): Promise<Wasm> {
+function loadFxWasm(): Promise<Wasm> {
   loading ??= (async () => {
     const response = await fetch(FX_WASM_URL)
     if (!response.ok) throw new Error(`fx.wasm: HTTP ${response.status}`)

@@ -93,11 +93,11 @@ export function bombView(bomb: { plantedAt: number; blowsAt: number; state: 'pla
 }
 
 // ---------- money ----------
-export const WIN_REWARD = 3250
-export const LOSS_BASE = 1400
-export const LOSS_STEP = 500
-export const LOSS_MAX = 3400
-export const MONEY_CAP = 16000
+const WIN_REWARD = 3250
+const LOSS_BASE = 1400
+const LOSS_STEP = 500
+const LOSS_MAX = 3400
+const MONEY_CAP = 16000
 
 /** Rounds my team lost in a row, newest first, from the last winners ("CT" | "T", oldest first). */
 export function lossStreak(wins: GameMe['wins'], team: GameMe['team']): number {
@@ -214,9 +214,9 @@ export interface EdgeCue {
 const NONE: EdgeCue = { kind: 'none', period: 1000, hard: false }
 
 /** Seconds of bomb left, with the cut-off for a CT with / without a kit. */
-export const DEFUSE_CUTOFF = { kit: 5, noKit: 10 }
-export const HARD_MS = 600
-export const ROUND_WARN = 10
+const DEFUSE_CUTOFF = { kit: 5, noKit: 10 }
+const HARD_MS = 600
+const ROUND_WARN = 10
 
 /** Which border pulse is on now (phone time). The highest priority wins: bomb, molotov, smoke, round clock. */
 export function edgeCue(game: DeckGameState, now: number): EdgeCue {

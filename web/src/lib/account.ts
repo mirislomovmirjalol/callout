@@ -15,7 +15,7 @@ export interface Look {
   color: ObjectColor
   glyph: GlyphName
 }
-export interface AccountUser {
+interface AccountUser {
   id: string
   name: string
   /** The sign-in name of a password account, or null (a provider account has none). */
@@ -39,11 +39,11 @@ export interface Friend {
   color: ObjectColor | null
   glyph: GlyphName | null
 }
-export interface Presence {
+interface Presence {
   online: boolean
   squad: { id: string; name: string } | null
 }
-export interface Providers {
+interface Providers {
   google: boolean
   telegram: boolean
   steam: boolean

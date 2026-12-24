@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 export const RATE = 48000
 export const BLOCK = 128
 
-export interface GateReportLike {
+interface GateReportLike {
   level: number
   open: boolean
   speaking: boolean
@@ -66,7 +66,7 @@ export function run(Gate: GateClass, options: Record<string, unknown>, input: Fl
   return continueRun(gate, input, schedule, reports)
 }
 
-export function continueRun(gate: GateInstance, input: Float32Array, schedule: Schedule = [], reports: GateReportLike[] = []): RunResult {
+function continueRun(gate: GateInstance, input: Float32Array, schedule: Schedule = [], reports: GateReportLike[] = []): RunResult {
   gate.port.postMessage = (m: unknown) => reports.push(m as GateReportLike)
   const out = new Float32Array(input.length)
   const gainSignal = new Float32Array(input.length)
@@ -134,7 +134,7 @@ export function tone(seconds: number, hz = 1000): Float32Array {
 }
 
 /** Highest detector level (dBFS, as the gate reports it) a signal reaches: used to set signals to a known level. */
-export function detectorPeakDb(signal: Float32Array): number {
+function detectorPeakDb(signal: Float32Array): number {
   const { reports } = run(loadGate(CLASSIC_GATE), { threshold: 0, mode: 'voice', reportMs: 10 }, signal)
   return Math.max(...reports.map((r) => r.level))
 }

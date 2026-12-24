@@ -17,7 +17,7 @@ export { readJoinInput, type Typed }
 export const roomLink = (space: string) => `${location.origin}/r/${space}`
 
 /** What an old six-digit code points to: the room, 'none' for a code nobody has, 'error' when the server cannot be reached. */
-export async function lookupCode(code: string): Promise<string | 'none' | 'error'> {
+async function lookupCode(code: string): Promise<string | 'none' | 'error'> {
   try {
     const r = await api<{ room?: string }>(`/code/${encodeURIComponent(code)}`)
     return typeof r.room === 'string' && SPACE_RE.test(r.room) ? r.room : 'none'

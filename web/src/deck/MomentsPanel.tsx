@@ -110,7 +110,7 @@ function Reel({ list, onClose }: { list: DeckClipInfo[]; onClose: () => void }) 
   )
 }
 
-export function MomentsSheet({ onClose }: { onClose: () => void }) {
+function MomentsSheet({ onClose }: { onClose: () => void }) {
   const { list, loaded } = useStore(moments, (s) => s)
   const groups = useMemo(() => groupByMatch(list.filter((c) => c.kind !== 'lineup')), [list])
   const lineups = useMemo(() => list.filter((c) => c.kind === 'lineup' && !c.parent), [list])

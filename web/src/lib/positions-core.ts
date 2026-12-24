@@ -88,7 +88,7 @@ export function remoteWidth(count: number, clubToo: boolean): number {
 }
 
 /** The same order on every PC: by name, then by the server's id (names may repeat). */
-export function byName(a: Teammate, b: Teammate): number {
+function byName(a: Teammate, b: Teammate): number {
   return a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
@@ -114,7 +114,7 @@ export interface Placement {
 }
 
 /** The row to use: the seat finder's when it fits the club exactly, else everybody by name. */
-export function clubRow(club: readonly Teammate[], me: Teammate, row?: readonly string[] | null): { row: string[]; source: 'sound' | 'names' } {
+function clubRow(club: readonly Teammate[], me: Teammate, row?: readonly string[] | null): { row: string[]; source: 'sound' | 'names' } {
   const ids = new Set([me.id, ...club.map((p) => p.id)])
   if (row && row.length === ids.size && row.every((id) => ids.has(id))) return { row: [...row], source: 'sound' }
   return { row: [...club, me].sort(byName).map((p) => p.id), source: 'names' }

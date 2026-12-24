@@ -13,7 +13,7 @@ export const money = (n: number) => `$${num(n)}`
 
 /** "Smoke", "Incendiary" on CT: what a nade is called when it has no text of its own. */
 export const nadeName = (k: number, side: 0 | 1) => t(k === 2 && side === 1 ? 'Incendiary' : (NADE_NAMES[k] ?? 'Smoke'))
-export const nadeText = (n: Nade, side: 0 | 1) => n.t.trim() || nadeName(n.k, side)
+const nadeText = (n: Nade, side: 0 | 1) => n.t.trim() || nadeName(n.k, side)
 
 export const Side = ({ s }: { s: 0 | 1 }) => (
   <span className="pl-side" data-ct={s === 1 || undefined}>

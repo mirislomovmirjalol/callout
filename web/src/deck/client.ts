@@ -10,7 +10,7 @@ import { putRemote, setRemote } from '@/lib/playbook'
 import { DECK_TAB_PATH } from '@/lib/deck-local-core'
 import { localTransport, wsTransport, type Transport } from './transport'
 
-export type Link = 'connecting' | 'open' | 'reconnecting' | 'gone'
+type Link = 'connecting' | 'open' | 'reconnecting' | 'gone'
 /**
  * pc: the PC session ended or lost its connection. invalid: no usable link. expired: the code was used or is too old.
  * disconnected: the PC pressed Disconnect. full: two phones already. replaced: this phone is open in another tab.
@@ -212,7 +212,7 @@ function saveToken(space: string, token: string | null) {
 }
 
 /** /d/<space>/<code> from the QR, or /d/<space> after pairing (the token is in storage). */
-export function parseRoute(path = location.pathname): Route | null {
+function parseRoute(path = location.pathname): Route | null {
   if (path.replace(/\/$/, '') === DECK_TAB_PATH) return { space: '', local: true }
   const m = /^\/d\/([a-z0-9-]{1,40})(?:\/([A-Za-z0-9_-]{6,64}))?\/?$/.exec(path)
   if (!m) return null

@@ -7,31 +7,31 @@
 export type IssueKind = 'muted' | 'no-signal' | 'unheard' | 'bluetooth' | 'clipping' | 'echo' | 'quiet' | 'noise' | 'loud-room'
 
 /** Most urgent first. Muted, no signal and "did not hear you" hide the rest: nothing else can be judged without a voice. */
-export const ISSUE_PRIORITY: readonly IssueKind[] = ['muted', 'no-signal', 'unheard', 'bluetooth', 'clipping', 'echo', 'quiet', 'noise', 'loud-room']
+const ISSUE_PRIORITY: readonly IssueKind[] = ['muted', 'no-signal', 'unheard', 'bluetooth', 'clipping', 'echo', 'quiet', 'noise', 'loud-room']
 const BLOCKING: ReadonlySet<IssueKind> = new Set(['muted', 'no-signal', 'unheard'])
 
 /** The longest the check listens. */
 export const TAKE_SECONDS = 5
 /** It stops sooner once it has this much of your voice ... */
-export const ENOUGH_SPEECH_SECONDS = 1.5
+const ENOUGH_SPEECH_SECONDS = 1.5
 /** ... and this much clean room between your words (to hear the neighbours) ... */
-export const ENOUGH_GAP_SECONDS = 0.7
+const ENOUGH_GAP_SECONDS = 0.7
 /** ... but never before this. */
 export const MIN_TAKE_SECONDS = 2.5
 /** Analysis windows: the gate learns your level from 50 ms windows too. */
-export const WINDOW_MS = 50
+const WINDOW_MS = 50
 
 /** The cue: a soft upward sweep. As loud as a teammate's voice, never full scale (leakage is linear, so this is enough). */
 export const CUE_SECONDS = 0.24
-export const CUE_PEAK = 0.15
+const CUE_PEAK = 0.15
 const CUE_FROM_HZ = 600
 const CUE_TO_HZ = 1800
 /** How late the mic may hear the cue: speaker, room, mic and the audio buffers. */
-export const CUE_LAG_SECONDS = 0.5
+const CUE_LAG_SECONDS = 0.5
 
 export const MIC_GAIN_MAX = 24
-export const AUTO_LEVEL_TARGET_DB = -18
-export const MIN_MARGIN_DB = 6
+const AUTO_LEVEL_TARGET_DB = -18
+const MIN_MARGIN_DB = 6
 
 /** "You" are the windows within this much of your loudest speech. */
 const YOU_BAND_DB = 9
@@ -46,11 +46,11 @@ const FILLED_SPREAD_DB = 22
 /** A steady noise (a fan) hardly moves. */
 const STEADY_SPREAD_DB = 6
 /** Voices in the gaps that are at most this far under you open a mic, so they count as neighbours. */
-export const NEIGHBOUR_RANGE_DB = 25
+const NEIGHBOUR_RANGE_DB = 25
 /** Neighbours this close to you need the strongest filter as well. */
-export const STRONG_FILTER_RANGE_DB = 18
+const STRONG_FILTER_RANGE_DB = 18
 /** Neighbours this close to you: no gate can tell you apart. */
-export const NEAR_EQUAL_DB = 8
+const NEAR_EQUAL_DB = 8
 /** Only my voice opens for sound at most 14 dB under you (public/worklets/gate.js). The loud end of the room (p95 of
  *  the gaps, after the filter) should stay well under that: one 50 ms peak above it holds the mic open for 200 ms or
  *  more. With this much room the neighbours stay out ... */
@@ -59,9 +59,9 @@ const ONLY_ME_SURE_DB = 5
 /** ... and with less than this they open it often (push to talk is better). */
 const ONLY_ME_HEADROOM_DB = 3
 /** Speaker sound in the mic, dB re what was played: from here on Only my voice keeps it out ... */
-export const LEAK_NOTICE_DB = -45
+const LEAK_NOTICE_DB = -45
 /** ... and from here on teammates would hear themselves. */
-export const LEAK_ECHO_DB = -35
+const LEAK_ECHO_DB = -35
 
 export interface Recording {
   sampleRate: number
@@ -76,8 +76,8 @@ export interface Device {
   label: string
 }
 
-export type Suppression = 'off' | 'browser' | 'rnnoise' | 'gtcrn'
-export type TransmitMode = 'voice' | 'ptt' | 'open'
+type Suppression = 'off' | 'browser' | 'rnnoise' | 'gtcrn'
+type TransmitMode = 'voice' | 'ptt' | 'open'
 
 export interface DoctorContext {
   micGainDb: number
@@ -98,7 +98,7 @@ export interface DoctorContext {
   devices: Device[]
 }
 
-export interface SettingsPatch {
+interface SettingsPatch {
   micId?: string
   micAuto?: boolean
   micGainDb?: number
@@ -127,7 +127,7 @@ export interface IssueText {
   fix: Fix | null
 }
 
-export interface Plan {
+interface Plan {
   /** Gate threshold in dB that fits this room (the gate closes 4 dB lower). */
   threshold: number
   marginDb: number
@@ -141,7 +141,7 @@ export interface Plan {
   headroomDb: number
 }
 
-export interface Levels {
+interface Levels {
   floorDb: number
   speechDb: number
   snrDb: number
@@ -159,7 +159,7 @@ export interface Diagnosis {
 
 // ---- small numeric helpers ---------------------------------------------------------------------------
 
-export function dbOf(x: number): number {
+function dbOf(x: number): number {
   return x > 1e-9 ? 20 * Math.log10(x) : -180
 }
 
@@ -197,7 +197,7 @@ export function pearson(x: number[], y: number[]): number {
   return sxy / Math.sqrt(sxx * syy)
 }
 
-export function peakOf(samples: Float32Array): number {
+function peakOf(samples: Float32Array): number {
   let peak = 0
   for (let i = 0; i < samples.length; i++) {
     const v = Math.abs(samples[i])
@@ -342,7 +342,7 @@ export class Meter {
   }
 }
 
-export function measure(samples: Float32Array, sampleRate: number): Meter {
+function measure(samples: Float32Array, sampleRate: number): Meter {
   const m = new Meter(sampleRate)
   m.push(samples)
   return m
@@ -617,7 +617,7 @@ const HIGH_BAND = grid(4800, 7200, 120)
  * A headset in call mode sends 8 or 16 kHz audio: nearly nothing up there (below -40). NaN when there was no
  * speech to look at or the capture rate is too low to have those bands. `active` marks the speech in `frameMs` frames.
  */
-export function highBandDb(samples: Float32Array, sampleRate: number, active: boolean[], frameMs = 20): number {
+function highBandDb(samples: Float32Array, sampleRate: number, active: boolean[], frameMs = 20): number {
   if (sampleRate < 16000) return NaN
   const size = 1024
   const hop = Math.round((sampleRate * frameMs) / 1000)
@@ -668,7 +668,7 @@ export function suggestGainDb(voiceDb: number): number {
 const LOOPBACK = /stereo mix|loopback|monitor of|what u hear|what you hear|cable output|blackhole|soundflower|voicemeeter|virtual/i
 const HEADSET = /hands-?free|headset|bluetooth|airpods|buds|\bhfp\b|wh-1000|wf-1000|bose|jabra|beats|pods/i
 
-export const looksLikeHeadset = (label: string) => HEADSET.test(label)
+const looksLikeHeadset = (label: string) => HEADSET.test(label)
 
 function otherDevice(ctx: DoctorContext, skip?: (label: string) => boolean): Device | undefined {
   return ctx.devices.find(
@@ -679,7 +679,7 @@ function otherDevice(ctx: DoctorContext, skip?: (label: string) => boolean): Dev
 const strongerSuppression = (s: Suppression): Suppression | null => (s === 'off' || s === 'browser' ? 'rnnoise' : s === 'rnnoise' ? 'gtcrn' : null)
 
 /** The words and the fix for one issue. One sentence, no jargon. Texts and labels are English keys for t(). */
-export function describe(kind: IssueKind, ctx: DoctorContext, plan: Plan): IssueText {
+function describe(kind: IssueKind, ctx: DoctorContext, plan: Plan): IssueText {
   switch (kind) {
     case 'muted': {
       const other = otherDevice(ctx)

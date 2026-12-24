@@ -326,11 +326,6 @@ async function mux(snap: ReturnType<typeof snapshot>): Promise<{ blob: Blob; ms:
   return { blob: new Blob([target.buffer], { type: 'video/mp4' }), ms: snap.ms }
 }
 
-/** The MP4 of the last `seconds`, after waiting `afterSeconds` more. Null when not recording or nothing is kept yet. */
-export async function clip(seconds: number, afterSeconds = 0): Promise<Blob | null> {
-  return (await cut(seconds, afterSeconds))?.blob ?? null
-}
-
 /** Cuts the last 30 s, saves it as a manual clip, and returns it. */
 export async function clipNow(): Promise<Clip | null> {
   const c = await cut(Math.min(30, RING_SECONDS))

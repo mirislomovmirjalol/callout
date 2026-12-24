@@ -26,11 +26,11 @@ function learn(what: 'round' | 'c4', mode: string, ms: number) {
 }
 
 /** Game events from the account socket (`{ t: 'game', ev, ... }`), sent by the server from CS2's state integration. */
-export type GameLive = GameMe & { ev: 'live' }
-export interface GameDeath { ev: 'death'; round: number; map: string; at: number; localAt?: number }
-export interface GameKill { ev: 'kill'; round: number; roundKills: number; headshot: boolean }
-export interface GameRound { ev: 'round'; round: number; winner: string; won: boolean; roundKills: number }
-export interface GameMap { ev: 'map'; map: string; phase: string }
+type GameLive = GameMe & { ev: 'live' }
+interface GameDeath { ev: 'death'; round: number; map: string; at: number; localAt?: number }
+interface GameKill { ev: 'kill'; round: number; roundKills: number; headshot: boolean }
+interface GameRound { ev: 'round'; round: number; winner: string; won: boolean; roundKills: number }
+interface GameMap { ev: 'map'; map: string; phase: string }
 export type GameEvent = GameDeath | GameKill | GameRound | GameMap
 
 interface GameState {

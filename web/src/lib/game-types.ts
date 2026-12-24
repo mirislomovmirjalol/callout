@@ -103,7 +103,7 @@ export interface DeckNade {
 }
 
 /** The round clock. Times are in the PC's clock; the phone shifts them with `DeckGameState.now`. */
-export interface GameClock {
+interface GameClock {
   phase: 'freeze' | 'live' | 'over' | 'none'
   /** When the freeze or the round ends (PC ms), null when unknown (first freeze of the match, no clock in this mode, or a plant). */
   endsAt: number | null

@@ -38,7 +38,6 @@
 .mo-setup { width: 100%; max-width: 560px; }
 /* Plans: the board fills the page down to the bar. */
 .mo-plans { gap: 0; padding-bottom: var(--page-b); }
-.mo-plans > .mo-lobby { overflow-y: auto; width: 100%; margin-block: auto; max-height: 100%; }
 .mo-row { display: flex; align-items: center; gap: 4px; }
 .mo-row > .mo-status { flex: 1; min-width: 0; }
 :root[data-input=mouse] .mo-pane { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
@@ -179,7 +178,6 @@
 .mo-panel .ui-btn[data-block] { align-self: stretch; }
 .mo-panel[data-hot] { background: var(--red); color: var(--on-color); }
 .mo-panel[data-hot] > .ui-label { color: var(--on-color-2); }
-.mo-conn .mo-status { padding: 0; }
 
 .mo-place b { display: block; font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; letter-spacing: var(--track-title); }
 .mo-place small { color: var(--fg-2); font-size: var(--t-md); }
@@ -198,17 +196,8 @@
 .mo-fuse b { display: block; font-size: 64px; line-height: 64px; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .mo-fuse small { font-size: var(--t-md); opacity: .8; }
 .mo-fuse-s { font-size: var(--t-h2); line-height: var(--lh-h2); font-weight: 600; }
-.mo-buttons { display: flex; flex-direction: column; gap: var(--s-2); }
-
-/* ============================================================================================== plans without a room */
-.mo-lobby { display: flex; flex-direction: column; gap: var(--s-3); max-width: 520px; margin-inline: auto; }
-.mo-lobby .ui-empty { padding-bottom: var(--s-4); }
-.mo-fail { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: 0 4px; }
 
 /* ============================================================================================== settings */
-.mo-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s-8) var(--s-8); align-items: start; max-width: 960px; }
-.mo-form { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-.mo-form > .ui-label { padding: 0 4px; }
 .mo-status { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
 .mo-code { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 4px 4px 16px; border-radius: var(--r-md); background: var(--tile); }
 .mo-code code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-sm); line-height: var(--lh-sm); word-break: break-all; user-select: all; }
@@ -219,11 +208,9 @@
 .mo-clip { animation-delay: calc(var(--i, 0) * 35ms); }
 .mo-angle { position: relative; }
 .mo-angle::before { content: ""; position: absolute; inset: -6px -2px; }
-.mo-fine { padding: 0 4px; }
 .mo-stage-foot .mo-clip-angles { margin-right: auto; }
 .mo-stage .ui-btn[data-tone=glass][aria-pressed=true] svg { fill: currentColor; }
 .mo-stage .ui-btn[data-tone=glass][aria-pressed=true] { background: #fff; color: #000; }
-.mo-section-gap { margin-top: var(--s-4); }
 
 /* A quiet button inside a panel keeps its shape, so it lines up with the text. */
 .mo-panel .ui-btn[data-tone=ghost] { background: var(--tile-2); }

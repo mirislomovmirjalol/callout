@@ -46,16 +46,15 @@ export interface Plan {
 
 export const MAX_PLANS = 20
 export const MAX_ROLES = 6
-export const MAX_NADES = 12
-export const MAX_BUYS = 10
+const MAX_NADES = 12
+const MAX_BUYS = 10
 /** Marks per role and points per path (the server's caps, cloud/src/core/tac.rs). */
 export const MAX_MARKS = 10
-export const MAX_MARK_POINTS = 48
+const MAX_MARK_POINTS = 48
 /** The server refuses a shown plan bigger than 16 kB of JSON. */
-export const MAX_PLAN_BYTES = 15_000
+const MAX_PLAN_BYTES = 15_000
 export const ROLE_COLORS = ['#ff8a3d', '#ffd60a', '#ff3b47', '#2f9bff', '#2ee66b', '#c77dff'] as const
 export const NADE_NAMES = ['Smoke', 'Flash', 'Molotov', 'HE'] as const
-export const DEFAULT_ROLES = ['Entry', 'Second', 'Support', 'Lurk', 'AWP'] as const
 
 /** What the shop sells, with the prices of the game. Molotov is T side, incendiary CT side. */
 export const SHOP: { name: string; p: number }[] = [
@@ -92,20 +91,9 @@ export function newRole(name: string, c: number, buyGun?: Buy): Role {
   return { id: newId().slice(0, 6), n: name, c: c % ROLE_COLORS.length, w: [], g: [], b: buyGun ? [buyGun, { t: 'Kevlar+Helmet', p: 1000 }] : [] }
 }
 
-/** A plan with the five default roles, rifles and armor in their buy lists. */
-export function newPlan(name: string, side: 0 | 1): Plan {
-  const rifle: Buy = side === 1 ? { t: 'M4A1-S', p: 2900 } : { t: 'AK-47', p: 2700 }
-  return { id: newId(), n: name, s: side, r: DEFAULT_ROLES.map((n, i) => newRole(n, i, n === 'AWP' ? { t: 'AWP', p: 4750 } : rifle)) }
-}
-
 /** The role this person plays in the plan, if any. */
 export function roleOf(plan: Plan | undefined, id: string | null): Role | undefined {
   return id ? plan?.r.find((r) => r.w.some((w) => w.id === id)) : undefined
-}
-
-/** Replaces one role in a plan. */
-export function withRole(plan: Plan, roleId: string, f: (r: Role) => Role): Plan {
-  return { ...plan, r: plan.r.map((r) => (r.id === roleId ? f(r) : r)) }
 }
 
 /** Every role, with `w` set to who plays it now: room picks first, then who the plan itself names, then everybody else

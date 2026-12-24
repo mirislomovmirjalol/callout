@@ -12,7 +12,7 @@ import { useRenderProbe } from '@/lib/ui-store'
 import { cn } from '@/lib/utils'
 import { DockButton, useCall, useCallButtons } from './controls'
 
-export { DockButton, useCall } from './controls'
+export { useCall } from './controls'
 
 /** Tells the frame how much room the bar takes, and on which edge (ui/frame.css). */
 function useBarMark(kind: 'bottom' | 'side' | 'rail', edge?: 'left' | 'right') {

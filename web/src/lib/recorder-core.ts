@@ -1,7 +1,7 @@
 // Ring buffer and clip rules for the recorder (no browser APIs), shared by the app and the tests.
 
 export const RING_SECONDS = 32
-export const GOP_SECONDS = 1
+const GOP_SECONDS = 1
 
 /** One encoded piece of video. `ts` and `dur` are microseconds. `cfg` ties it to the encoder setup it came from. */
 export interface Piece {
@@ -43,7 +43,7 @@ export function startIndex(pieces: readonly Piece[], fromUs: number): number {
 }
 
 /** Less footage than this is not worth a clip. */
-export const MIN_CLIP_SECONDS = 2
+const MIN_CLIP_SECONDS = 2
 
 /** How much footage the pieces cover, in microseconds. */
 export const spanUs = (pieces: readonly Piece[]) => (pieces.length ? pieces[pieces.length - 1].ts + pieces[pieces.length - 1].dur - pieces[0].ts : 0)
@@ -102,7 +102,7 @@ export const wantKeyframe = (tsUs: number, lastKeyUs: number | null) => lastKeyU
 /** Drop this frame instead of encoding it: the encoder is behind. */
 export const shouldDrop = (queueSize: number) => queueSize > 2
 
-export type ClipKind = 'death' | 'moment' | 'manual'
+type ClipKind = 'death' | 'moment' | 'manual'
 export interface ClipPlan {
   kind: ClipKind
   seconds: number

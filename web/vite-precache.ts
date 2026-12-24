@@ -13,12 +13,12 @@ import path from 'node:path'
 import type { Plugin } from 'vite'
 
 /** Each built page, by the URL the worker fetches it from and keeps it under. Both servers answer these without a redirect. */
-export const SHELLS: Record<string, string> = { 'index.html': '/', 'deck.html': '/deck-tab' }
+const SHELLS: Record<string, string> = { 'index.html': '/', 'deck.html': '/deck-tab' }
 /** Folders of public/ whose files must always match the app code. */
-export const PUBLIC_DIRS = ['worklets']
-export const KILL_SWITCH = path.resolve(import.meta.dirname, 'sw-kill.js')
+const PUBLIC_DIRS = ['worklets']
+const KILL_SWITCH = path.resolve(import.meta.dirname, 'sw-kill.js')
 
-export interface PrecacheFile {
+interface PrecacheFile {
   url: string
   /** Fixed-name files only: the first 16 hex of their SHA-256, checked at install so a page never gets another build's copy. */
   sha?: string
@@ -31,7 +31,7 @@ export interface Manifest {
   files: PrecacheFile[]
 }
 
-export const sha16 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex').slice(0, 16)
+const sha16 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex').slice(0, 16)
 
 /** The /assets/ files a page names (scripts, styles, preloads, and the language files in its inline script), once each. */
 export function assetRefs(html: string): string[] {

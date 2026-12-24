@@ -50,7 +50,7 @@ export interface SessionState {
   squad: SquadRoom | null
 }
 
-export interface SquadRoom {
+interface SquadRoom {
   id: string
   name: string
   color: string
@@ -125,7 +125,7 @@ export function newView(info: PeerInfo): PeerView {
   }
 }
 
-export function sameInfo(a: PeerInfo, b: PeerInfo): boolean {
+function sameInfo(a: PeerInfo, b: PeerInfo): boolean {
   return a.name === b.name && a.muted === b.muted && a.deafened === b.deafened && a.ptt === b.ptt && a.away === b.away && a.color === b.color && a.host === b.host && a.uid === b.uid
 }
 

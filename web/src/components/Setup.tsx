@@ -14,7 +14,7 @@ import { recorderStore } from '@/lib/recorder'
 import { useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
-export function Tile({ icon, color, label, state, on, busy, name, onClick }: { icon: IconName; color: string; label: string; state: string; on: boolean; busy?: boolean; name: string; onClick: () => void }) {
+function Tile({ icon, color, label, state, on, busy, name, onClick }: { icon: IconName; color: string; label: string; state: string; on: boolean; busy?: boolean; name: string; onClick: () => void }) {
   return (
     <button type="button" className={cn('su-tile', on && 'on')} aria-label={name} aria-pressed={on} data-busy={busy || undefined} onClick={onClick}>
       <Sq icon={icon} color={color} size="lg" />

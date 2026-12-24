@@ -158,7 +158,7 @@ export function useOpenRow(hl?: string, open?: boolean): [string | null, (id: st
 
 // ------------------------------------------------------------------------------------------------ the glow
 
-export const GLOW_MS = 1600
+const GLOW_MS = 1600
 const SCROLL_PAD = 72
 
 /**
@@ -208,7 +208,7 @@ export function startMicCheck() {
 // ------------------------------------------------------------------------------------------------ search
 
 /** Go to the page of a search result; it scrolls to the row and the row glows. */
-export function openEntry(e: Entry) {
+function openEntry(e: Entry) {
   if (e.group === 'top') return startMicCheck()
   const signedOut = e.group === 'account' && !accountStore.get().user
   tray.go((signedOut ? 'signin' : GROUP_STEP[e.group]) as StepName, signedOut ? {} : { hl: e.id, open: e.open })

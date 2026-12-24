@@ -285,8 +285,7 @@
 .ui-tray-pane[data-top] { --ft: 16px; }
 .ui-tray-pane[data-more] { --fb: 24px; }
 /* Inside a pane: the main button at the end gets air above it. */
-.ui-tray-pane > div > .ui-btn[data-block]:last-child, .ui-tray-pane .ui-tray-foot { margin-top: var(--s-5); }
-.ui-tray-pane .ui-tray-foot { display: flex; flex-direction: column; gap: var(--s-2); }
+.ui-tray-pane > div > .ui-btn[data-block]:last-child { margin-top: var(--s-5); }
 
 /* A book-pose fold: the tray lives in the right-hand pane, like a sheet in an iPad split view. */
 @media (horizontal-viewport-segments: 2) {

@@ -18,7 +18,7 @@ export type Playout = 'native' | 'boost' | 'placed'
  * from JavaScript (AudioContext.outputLatency only describes WebAudio), so the delay estimate uses this
  * documented constant (10-20 ms is typical on Windows and macOS) and the UI marks it as assumed.
  */
-export const NATIVE_OUTPUT_MS = 15
+const NATIVE_OUTPUT_MS = 15
 
 /** Longest far-ear delay the head can hold (s). The model asks for 0.6 ms at most. */
 const MAX_EAR_DELAY_S = 0.002

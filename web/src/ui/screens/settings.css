@@ -38,18 +38,13 @@
 .st-note[data-tone=bad] { color: var(--danger); }
 .st-note b { font-weight: 500; color: var(--fg); white-space: nowrap; }
 
-/* A setting with a segment under its name (appearance, language). */
-.st-pick { display: flex; flex-direction: column; gap: var(--s-3); padding: 12px 16px 16px; border-radius: var(--r-md); background: var(--tile); font-size: var(--t-body); font-weight: 500; }
-.st-pick-h { display: flex; align-items: center; gap: 12px; min-height: 30px; }
-.st-pick .ui-tabs { --track: var(--tile-2); }
-
 /* ======================================================================================== level meters */
 .st-meter { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--tile); }
 .st-meter > svg { flex: none; color: var(--fg-2); }
-.st-meter .lm, .st-lm .lm { flex: 1; position: relative; height: 14px; border-radius: var(--r-full); background: var(--tile-3); }
-.st-meter .lm > .clip, .st-lm .lm > .clip { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-full); }
-.st-meter .lm i, .st-lm .lm i { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: var(--r-full); background: var(--lm-c, var(--good)); transition: transform 100ms linear, background-color var(--d-base) var(--ease-out); }
-.st-meter .lm .tick, .st-lm .lm .tick { position: absolute; top: -5px; width: 3px; height: 24px; margin-left: -1.5px; border-radius: 2px; background: var(--fg); box-shadow: 0 0 0 2px var(--tile); }
+.st-meter .lm { flex: 1; position: relative; height: 14px; border-radius: var(--r-full); background: var(--tile-3); }
+.st-meter .lm > .clip { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-full); }
+.st-meter .lm i { display: block; width: 100%; height: 100%; transform-origin: left; border-radius: var(--r-full); background: var(--lm-c, var(--good)); transition: transform 100ms linear, background-color var(--d-base) var(--ease-out); }
+.st-meter .lm .tick { position: absolute; top: -5px; width: 3px; height: 24px; margin-left: -1.5px; border-radius: 2px; background: var(--fg); box-shadow: 0 0 0 2px var(--tile); }
 .st-meter .db { flex: none; min-width: 56px; text-align: right; color: var(--fg-2); font-size: var(--t-md); font-variant-numeric: tabular-nums; }
 .st-card { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; border-radius: var(--r-md); background: var(--tile); }
 .st-card .ui-slider { margin-top: -2px; }
@@ -73,7 +68,6 @@
 .st-tips p { margin: 0; }
 .st-tips b { font-weight: 600; }
 .st-line { display: flex; align-items: center; gap: var(--s-2); }
-.st-after { margin-top: var(--s-2); }
 .st-box .ui-rowi > .ui-row { border-radius: 0; background: transparent; }
 :root[data-input=mouse] .st-box .ui-rowi > button.ui-row:hover:not(:disabled) { background: var(--tile-2); }
 
@@ -155,7 +149,6 @@
 /* ======================================================================================== push to talk */
 .st-port { width: 96px; flex: none; }
 .st-port .ui-field input { min-height: 40px; padding: 8px; text-align: center; font-size: var(--t-body); border-radius: var(--r-sm); background: var(--tile-2); }
-.st-keybtn { min-width: 92px; }
 
 /* ======================================================================================== shortcuts */
 .st-keys { display: flex; flex-direction: column; margin: 0; border-radius: var(--r-md); background: var(--tile); overflow: hidden; }
@@ -163,11 +156,9 @@
 .st-keys > div + div { border-top: .5px solid var(--line); }
 .st-keys dt { font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
 .st-keys dd { margin: 0; }
-.st-keys .st-hint { margin-top: 1px; color: var(--fg-2); font-size: var(--t-sm); line-height: var(--lh-sm); font-weight: 400; text-wrap: pretty; }
 .st-keys .st-caps { display: flex; align-items: center; gap: 4px; flex: none; }
 .st-keys .ui-kbd { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 8px; font-size: var(--t-sm); box-shadow: inset 0 -1.5px 0 var(--line-2); }
 .st-keys .st-to { color: var(--fg-3); font-size: var(--t-xs); }
-.ui-kbd.st-kbd { box-shadow: inset 0 -1.5px 0 var(--line-2); }
 
 /* ======================================================================================== voice lab */
 .st-labsec { display: flex; flex-direction: column; gap: var(--s-2); }

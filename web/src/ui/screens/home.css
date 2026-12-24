@@ -227,8 +227,6 @@ button.hm-fr:active { transform: scale(.96); }
 .hm-h { font-size: var(--t-h1); line-height: var(--lh-h1); font-weight: 600; letter-spacing: var(--track-h1); text-wrap: balance; }
 :root[data-layout=regular] .hm-h, :root[data-layout=wide] .hm-h { font-size: var(--t-hero); line-height: var(--lh-hero); }
 :root[data-layout=side] .hm-h { font-size: var(--t-h2); line-height: var(--lh-h2); letter-spacing: var(--track-title); }
-.hm-p { color: var(--fg-2); font-size: var(--t-lg); line-height: 24px; letter-spacing: var(--track-sm); text-wrap: pretty; }
-:root[data-layout=side] .hm-p { font-size: var(--t-md); line-height: var(--lh-md); }
 
 .hm-try { width: 100%; }
 :root[data-layout=wide] .hm-try, :root[data-layout=regular] .hm-try { max-width: 320px; }
@@ -240,7 +238,6 @@ button.hm-fr:active { transform: scale(.96); }
 :root[data-layout=wide] .hm-voice { margin-inline: 0 auto; max-width: 440px; }
 .hm-first-voice { display: flex; align-items: center; gap: 12px; }
 .hm-first-name { flex: 1; min-width: 0; }
-.hm-signin { align-self: center; }
 
 .hm-faq { display: flex; flex-wrap: wrap; gap: 2px var(--s-4); margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); }
 .hm-faq li { display: inline-flex; align-items: center; min-height: 36px; }
@@ -355,7 +352,6 @@ button.hm-fr:active { transform: scale(.96); }
 .hm-squad-st { color: var(--on-color-2); font-size: var(--t-body); line-height: var(--lh-body); font-weight: 500; }
 
 /* ============================================================================================== shared text bits */
-.hm-note { color: var(--fg-2); font-size: var(--t-md); line-height: var(--lh-md); text-wrap: pretty; }
 .hm-eyebrow { padding: 0 4px; margin-bottom: calc(var(--s-1) * -1); }
 
 /* Small buttons in a top row: 36 to look at, 44 to touch. */

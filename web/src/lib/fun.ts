@@ -46,7 +46,7 @@ export function startPick(key: number, to: string) {
   window.setTimeout(() => endPick(key), 6500)
 }
 
-export const openWords = (id: string) => funStore.patch({ words: id })
+const openWords = (id: string) => funStore.patch({ words: id })
 export const closeWords = () => funStore.patch({ words: null })
 export const resetFun = () => funStore.set({ words: null, pops: [], pick: null })
 

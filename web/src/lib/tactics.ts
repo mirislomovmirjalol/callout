@@ -20,7 +20,7 @@ interface TacState {
 
 export const tac = createStore<TacState>({ boards: {}, live: {}, epoch: 0, linked: false })
 
-export interface Shown {
+interface Shown {
   /** Map id. */
   m: string
   /** Plan id (the same as plan.id). */

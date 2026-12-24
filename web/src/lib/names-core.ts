@@ -6,8 +6,8 @@
 // Who owns a name: the room, while it is in use and for 24 hours after (see "Room names" in docs/protocol.md). Then it is free again.
 import { slugify } from './slug.ts'
 
-export const NAME_MIN = 3
-export const NAME_MAX = 30
+const NAME_MIN = 3
+const NAME_MAX = 30
 
 /**
  * Names nobody can have: every first path segment the app or the servers answer to, so `/<name>` never hides a page or

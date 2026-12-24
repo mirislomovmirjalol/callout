@@ -5,7 +5,7 @@ import { parsePeek, peekGone, peekLine as corePeekLine, type Peek } from './peek
 import { createStore, useStore } from './store'
 import { t } from './i18n'
 
-export { type Peek, type PeekPerson } from './peek-core'
+export { type Peek } from './peek-core'
 
 /** The room's line in the user's language (see peek-core.ts). */
 export const peekLine = (p: Peek | undefined, fallback: string) => corePeekLine(p, fallback, t)
@@ -21,7 +21,7 @@ interface State {
 const store = createStore<State>({ rooms: {}, gone: false })
 
 /** One request for up to 8 rooms. Resolves true when the server answered in a way we understand. */
-export async function fetchPeek(rooms: string[], signal?: AbortSignal): Promise<'ok' | 'gone' | 'error'> {
+async function fetchPeek(rooms: string[], signal?: AbortSignal): Promise<'ok' | 'gone' | 'error'> {
   let res: Response
   try {
     res = await fetch(`/api/peek?rooms=${encodeURIComponent(rooms.join(','))}`, { signal, credentials: 'same-origin', headers: { accept: 'application/json' } })

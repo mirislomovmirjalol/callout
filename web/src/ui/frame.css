@@ -27,10 +27,7 @@
 .view { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .view::-webkit-scrollbar { display: none; }
 
-/* A screen fills the window; only its lists scroll. */
-.ui-screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
 .ui-pad { padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l); }
-.ui-pad-x { padding-left: var(--pad-l); padding-right: var(--pad-r); }
 
 /* A page's own top row: title or identity on the leading side, actions on the trailing side. 52 high, or the
    title bar strip of an installed desktop app (it drags the window there). */
@@ -97,27 +94,11 @@
 .ui-rail > * { pointer-events: auto; }
 :root[data-rail=right] .ui-rail { display: flex; right: 0; }
 :root[data-rail=left] .ui-rail { display: flex; left: 0; }
-.ui-rail-group { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
-/* The rail's controls sit on a narrow vertical pill of the bar surface, like the dock turned on its side. */
-.ui-rail-pill { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: var(--r-full); background: var(--sf); box-shadow: var(--shadow-float); }
 /* Short rails (the closed Duo on its side): tighter. */
-@media (max-height: 500px) { .ui-rail { gap: var(--s-2); } .ui-rail-pill { gap: 2px; padding: 4px; } }
-
-/* Anything that should only exist in one kind of frame. */
-:root:not([data-rail]) .ui-only-rail { display: none !important; }
-:root[data-rail] .ui-no-rail { display: none !important; }
-:root[data-input=touch] .ui-only-mouse { display: none !important; }
-:root[data-input=mouse] .ui-only-touch { display: none !important; }
+@media (max-height: 500px) { .ui-rail { gap: var(--s-2); } }
 
 /* ---------------------------------------------------------------------------------------------- two panes */
-.ui-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--s-8); min-height: 0; }
-/* A fold (book pose): each pane fills its own side, the crease falls in the gap. */
+/* A fold (book pose): the crease falls in the gap between the room and the panel. */
 @media (horizontal-viewport-segments: 2) {
   :root { --fold-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)); }
-  .ui-split { column-gap: calc(var(--fold-gap) + var(--gutter) * 2); }
-}
-/* Laptop pose: people above the fold, controls below it. Screens opt in with .ui-fold-top / .ui-fold-bottom. */
-@media (vertical-viewport-segments: 2) {
-  .ui-fold-top { max-height: env(viewport-segment-height 0 0, 50dvh); }
-  .ui-fold-bottom { min-height: env(viewport-segment-height 0 1, 50dvh); }
 }

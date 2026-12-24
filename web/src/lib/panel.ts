@@ -32,7 +32,7 @@ export const panelWanted = () => layout() === 'wide'
 export const closePanel = () => panelStore.patch({ open: false })
 
 /** The dock button of a tab: opens the panel on that tab, or closes it when that tab is the one showing. */
-export function togglePanel(tab: PanelTab) {
+function togglePanel(tab: PanelTab) {
   const s = panelStore.get()
   if (s.open && s.tab === tab) panelStore.patch({ open: false })
   else panelStore.patch({ open: true, tab })

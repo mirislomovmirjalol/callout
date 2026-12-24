@@ -31,7 +31,6 @@ export function rememberMap(map: string) {
 }
 
 export const knownMap = (id: string) => MAPS.some((m) => m.id === id)
-export const lastMap = () => last.get().map
 
 /** The map the game is on ("de_mirage"), else the last one somebody looked at here. */
 export function usePlanMap(gameMap: string): string {

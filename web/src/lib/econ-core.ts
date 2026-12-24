@@ -1,10 +1,10 @@
 // CS2 economy helpers for the squad money card (no browser APIs).
 // Simplified on purpose: kill rewards, bomb bonuses and the 16000 cap are ignored.
 
-export const LOSS_BASE = 1400
-export const LOSS_STEP = 500
-export const LOSS_MAX = 3400
-export const WIN_REWARD = 3250
+const LOSS_BASE = 1400
+const LOSS_STEP = 500
+const LOSS_MAX = 3400
+const WIN_REWARD = 3250
 
 export type BuyCall = 'eco' | 'force' | 'full'
 

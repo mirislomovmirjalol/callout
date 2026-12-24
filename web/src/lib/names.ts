@@ -8,8 +8,6 @@ import { isSoloSpace } from '@/lib/solo-core'
 
 /** `https://<host>/billz`: the short link of a name. The permanent link of a room stays `/r/<id>` (QR code, share sheet). */
 export const nameLink = (name: string) => `${location.origin}/${name}`
-/** `<host>/billz`, to say or type. */
-export const nameHost = (name: string) => `${location.host}/${name}`
 
 const status = (e: unknown) => (e as { status?: number }).status
 

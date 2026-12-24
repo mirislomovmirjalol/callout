@@ -54,7 +54,7 @@ const vars = (palette: Palette) =>
     .join(';')
 
 /** Dark is the default; the theme script adds `.light` before first paint. */
-export function tokensCss(t: Tokens): string {
+function tokensCss(t: Tokens): string {
   const people = t.people.map((c, i) => `--person-${i}:${c}`).join(';')
   const radius = Object.entries(t.radius)
     .map(([key, px]) => `--r-${key}:${px}px`)

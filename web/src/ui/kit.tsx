@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom'
 import { t } from '@/lib/i18n'
 import { Tabs } from './Tabs'
 
-export { Tabs, type TabItem, type TabsProps } from './Tabs'
+export { Tabs,   } from './Tabs'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
 
@@ -23,7 +23,7 @@ interface Snapshot {
   box: DOMRect | null
 }
 
-export function MorphLabel({ text }: { text: string }) {
+function MorphLabel({ text }: { text: string }) {
   const lab = useRef<HTMLSpanElement>(null)
   const prev = useRef<Snapshot | null>(null)
 

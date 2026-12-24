@@ -6,7 +6,7 @@ import { MIC_GAIN_MAX, pearson, percentile, type Device } from './mic-doctor-cor
 export type WatchKind = 'device-gone' | 'device-wrong' | 'silent' | 'clipping' | 'echo' | 'quiet' | 'noisy'
 
 /** Most urgent first: when several are true, the first one wins and the rest wait. */
-export const WATCH_PRIORITY: readonly WatchKind[] = ['device-gone', 'silent', 'device-wrong', 'clipping', 'echo', 'quiet', 'noisy']
+const WATCH_PRIORITY: readonly WatchKind[] = ['device-gone', 'silent', 'device-wrong', 'clipping', 'echo', 'quiet', 'noisy']
 
 export const FRAME_MS = 50
 const KEEP_FRAMES = 600 // 30 s
@@ -45,7 +45,7 @@ export interface WatchContext {
   names: Record<string, string>
 }
 
-export type Fix =
+type Fix =
   | { type: 'settings'; patch: Record<string, unknown> }
   | { type: 'snooze' }
   | { type: 'restart-mic' }
@@ -59,7 +59,7 @@ export interface WatchText {
   fix: Fix | null
 }
 
-export interface EchoScore {
+interface EchoScore {
   corr: number
   lagMs: number
   /** How much louder my mic is while they talk than while they are silent, dB. */
@@ -73,7 +73,7 @@ export interface EchoScore {
  * `mine[i]` marks frames where I was speaking myself (dropped: that is not echo). The mic is allowed to lag the
  * remote by 100..600 ms (speaker to room to mic). Returns null when there is too little to judge.
  */
-export function echoScore(remote: number[], mic: number[], mine: boolean[], frameMs = FRAME_MS): EchoScore | null {
+function echoScore(remote: number[], mic: number[], mine: boolean[], frameMs = FRAME_MS): EchoScore | null {
   const minLag = Math.round(100 / frameMs)
   const maxLag = Math.round(600 / frameMs)
   let best: EchoScore | null = null
@@ -101,7 +101,7 @@ export function echoScore(remote: number[], mic: number[], mine: boolean[], fram
 
 // ---- the analyzer ------------------------------------------------------------------------------------
 
-export type Truth = 'raise' | 'hold'
+type Truth = 'raise' | 'hold'
 
 export interface Finding {
   truth: Truth
@@ -334,7 +334,7 @@ export function describe(kind: WatchKind, ctx: WatchContext, who: string[] = [])
 // ---- deciding what is shown -------------------------------------------------------------------------
 
 /** How long a problem has to stay true before it is raised, ms. */
-export const RAISE_AFTER_MS: Record<WatchKind, number> = {
+const RAISE_AFTER_MS: Record<WatchKind, number> = {
   'device-gone': 1500,
   silent: 1000, // the analyzer already needed 5 s of silence
   'device-wrong': 2000,
@@ -345,7 +345,7 @@ export const RAISE_AFTER_MS: Record<WatchKind, number> = {
 }
 
 /** How long it has to be gone before it is cleared, ms. */
-export const CLEAR_AFTER_MS: Record<WatchKind, number> = {
+const CLEAR_AFTER_MS: Record<WatchKind, number> = {
   'device-gone': 2000,
   silent: 3000,
   'device-wrong': 3000,
@@ -356,7 +356,7 @@ export const CLEAR_AFTER_MS: Record<WatchKind, number> = {
 }
 
 /** The user has to be quiet this long before the shown issue may change: never in the middle of a sentence. */
-export const PAUSE_BEFORE_CHANGE_MS = 1200
+const PAUSE_BEFORE_CHANGE_MS = 1200
 
 export const SNOOZE_AFTER_FIX_MS = 120_000
 

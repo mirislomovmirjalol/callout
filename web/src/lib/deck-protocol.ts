@@ -28,7 +28,7 @@ export interface DeckChannel {
   people: DeckPerson[]
 }
 
-export interface DeckNotice {
+interface DeckNotice {
   id: number
   kind: string
   text: string

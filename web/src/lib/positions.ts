@@ -19,7 +19,7 @@ export interface SeatState {
 export const seatStore = createStore<SeatState>({ row: null, status: 'off' })
 
 /** Everybody in my channel, with whether they are on my local network (the same club). */
-export function teammatesOf(state: SessionState): Teammate[] {
+function teammatesOf(state: SessionState): Teammate[] {
   return state.peers.map((p) => ({ id: p.id, name: p.name, lan: p.type === 'lan' }))
 }
 

@@ -12,7 +12,7 @@ import '@/ui/screens/account.css'
 
 export type AuthMode = 'in' | 'up'
 
-export const USERNAME_RE = /^[a-z0-9_]{3,20}$/
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
 interface Problem {
   field: 'username' | 'password' | 'form'
@@ -39,7 +39,7 @@ export function authProblem(e: unknown): Problem {
 }
 
 /** What can be said before the request is sent. Null: fine. */
-export function checkFields(mode: AuthMode, username: string, password: string): Problem | null {
+function checkFields(mode: AuthMode, username: string, password: string): Problem | null {
   if (!username) return { field: 'username', text: t('Type your username.') }
   if (mode === 'up' && !USERNAME_RE.test(username)) return { field: 'username', text: t('Use 3 to 20 letters, numbers or underscores.') }
   if (!password) return { field: 'password', text: t('Type your password.') }

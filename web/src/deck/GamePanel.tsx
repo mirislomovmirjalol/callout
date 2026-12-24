@@ -552,7 +552,7 @@ function MapSlot({ game, chips }: { game: DeckGameState; chips: NadeChip[] }) {
  * plans strip. Freeze time puts the plan and the buy first; a live round puts the map and the team first. On a phone on
  * its side and on bigger screens: two columns.
  */
-export const GameView = memo(function GameView({ game, rec, onClip, onJob, paused, plans }: { game: DeckGameState; rec: boolean; onClip: () => void; onJob: (shown: boolean) => void; paused?: boolean; plans?: ReactNode }) {
+const GameView = memo(function GameView({ game, rec, onClip, onJob, paused, plans }: { game: DeckGameState; rec: boolean; onClip: () => void; onJob: (shown: boolean) => void; paused?: boolean; plans?: ReactNode }) {
   const now = useNow(200, paused)
   const offset = clockOffset(game, now)
   const chips = nadeChips(game, now)

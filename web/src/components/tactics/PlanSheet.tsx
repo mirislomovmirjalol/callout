@@ -14,7 +14,7 @@ import { YourJob } from './Job'
 import { useRoomPeople } from './people'
 import { useShownPlan } from './plan-state'
 
-export const planStore = createStore({ open: false })
+const planStore = createStore({ open: false })
 
 export function PlanSheet() {
   const open = useStore(planStore, (s) => s.open)

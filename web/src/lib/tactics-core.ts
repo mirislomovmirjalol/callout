@@ -2,13 +2,9 @@
 // No React, no DOM, so it can run in node tests.
 
 export const GRID = 1024
-/** White, yellow, red, blue, green: all readable on the radar. */
-export const COLORS = ['#ffffff', '#ffd60a', '#ff3b47', '#2f9bff', '#2ee66b'] as const
-export const STROKE_W = 7
 /** Points closer than this to the last one are dropped. */
-export const MIN_STEP = 4
+const MIN_STEP = 4
 export const MAX_POINTS = 400
-export const PEN = 0
 export const ARROW = 1
 
 export interface Stroke {
@@ -60,18 +56,6 @@ export function penPath(p: number[]): string {
     d += `Q${p[i * 2]} ${p[i * 2 + 1]} ${+mx.toFixed(1)} ${+my.toFixed(1)}`
   }
   return d + `L${p[n * 2 - 2]} ${p[n * 2 - 1]}`
-}
-
-/** Arrow: the shaft ends where the head starts, and the head is a triangle `[x1,y1,x2,y2,x3,y3]`. */
-export function arrowParts(p: number[]): { shaft: [number, number, number, number]; head: number[] } | null {
-  if (p.length < 4) return null
-  const x0 = p[0], y0 = p[1], x1 = p[p.length - 2], y1 = p[p.length - 1]
-  const len = Math.hypot(x1 - x0, y1 - y0)
-  if (len < 1) return null
-  const ux = (x1 - x0) / len, uy = (y1 - y0) / len
-  const hl = Math.min(34, len * 0.6), hw = hl * 0.55
-  const bx = x1 - ux * hl, by = y1 - uy * hl
-  return { shaft: [x0, y0, bx, by], head: [x1, y1, bx - uy * hw, by + ux * hw, bx + uy * hw, by - ux * hw].map((n) => +n.toFixed(1)) }
 }
 
 function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {

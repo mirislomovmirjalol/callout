@@ -6,11 +6,11 @@
 // No imports on purpose: it runs under plain node for the tests and the bench (scripts/seat-bench.mjs).
 
 /** Samples per frame at 48 kHz: 10.7 ms, four render quanta. */
-export const FRAME = 512
+const FRAME = 512
 export const FRAME_RATE = 48000 / FRAME
 /** The network voice comes this many frames after the sound in the air, at least (21 ms) and at most (512 ms). */
-export const LAG_MIN = 2
-export const LAG_MAX = 48
+const LAG_MIN = 2
+const LAG_MAX = 48
 const LAGS = LAG_MAX - LAG_MIN + 1
 const RING = LAG_MAX + 1
 /** A gated stream is talking above this mean square (-50 dBFS); a closed gate sends silence far below it. */

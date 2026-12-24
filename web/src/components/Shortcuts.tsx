@@ -12,7 +12,7 @@ export function keyLabel(code: string): string {
   return code
 }
 
-export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
+function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
   return <kbd className={cn('ui-kbd', className)}>{children}</kbd>
 }
 

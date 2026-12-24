@@ -10,7 +10,7 @@ export const SERVER_SOUND_EVERY_MS = 2000
  * A little stricter than the server: a clip held up in a slow network can reach it closer to the one before than it
  * left here. With 2.5 s instead of 2 s, two clips may bunch up by half a second before the server would say no.
  */
-export const SOUND_EVERY_MS = 2500
+const SOUND_EVERY_MS = 2500
 
 export interface Bucket {
   used: number

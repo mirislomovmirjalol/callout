@@ -49,8 +49,8 @@
 :root[data-input=mouse] .ui-btn[data-tone=glass]:hover:not(:disabled) { background: rgba(255, 255, 255, .28); }
 
 /* The morphing label (Copy link to Copied): shared letters slide, the rest fade. */
-.ui-btn .lab, .ui-morph { display: inline-flex; white-space: pre; position: relative; }
-.ui-btn .ch, .ui-morph .ch { display: inline-block; white-space: pre; }
+.ui-btn .lab { display: inline-flex; white-space: pre; position: relative; }
+.ui-btn .ch { display: inline-block; white-space: pre; }
 
 /* A text button: quiet words that act. */
 .ui-link {
@@ -168,14 +168,6 @@ button.ui-row:active:not(:disabled), a.ui-row:active { transform: scale(.985); b
 .ui-sq[data-size=xl] { width: 56px; height: 56px; border-radius: 17px; }
 .ui-sq svg { color: inherit !important; }
 :root.dark .ui-sq[style*="graphite"], .ui-sq[data-c=graphite] { box-shadow: var(--edge); }
-
-/* Joined rows inside one rounded card, with hairlines: for long lists on a page. */
-.ui-group { display: flex; flex-direction: column; border-radius: var(--r-md); background: var(--tile); overflow: hidden; }
-.ui-group > .ui-row { border-radius: 0; background: transparent; }
-.ui-group > .ui-row + .ui-row::before { content: ""; position: absolute; top: 0; right: 0; left: 16px; height: .5px; background: var(--line); }
-.ui-group > .ui-row:has(.ui-sq) + .ui-row::before { left: 58px; }
-:root[data-input=mouse] .ui-group > button.ui-row:hover:not(:disabled) { background: var(--tile-2); }
-.ui-group > button.ui-row:active:not(:disabled) { transform: none; background: var(--tile-2); }
 
 /* ======================================================================================== switch */
 .ui-switch {
@@ -352,13 +344,6 @@ button.ui-chip:active { transform: scale(.95); }
   letter-spacing: 0;
 }
 
-.ui-card { border-radius: var(--r-xl); background: var(--sf); box-shadow: var(--edge); padding: var(--s-5); }
-:root.light .ui-card { box-shadow: var(--shadow-float); }
-.ui-card[data-tone=tile] { background: var(--tile); box-shadow: none; }
-.ui-card[data-tone=color] { background: var(--c); color: var(--on-color); box-shadow: none; }
-
-.ui-divider { height: .5px; background: var(--line); border: 0; margin: var(--s-2) 0; }
-
 .ui-spin {
   width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
@@ -367,8 +352,6 @@ button.ui-chip:active { transform: scale(.95); }
   flex: none;
 }
 @keyframes ui-spin { to { transform: rotate(1turn); } }
-
-.ui-skel { border-radius: var(--r-md); background: linear-gradient(90deg, var(--tile) 0%, var(--tile-2) 40%, var(--tile) 80%) 0 0 / 300% 100%; animation: ui-shimmer 1.4s linear infinite; }
 @keyframes ui-shimmer { to { background-position: -150% 0; } }
 
 /* Empty and first-use states: one glyph in a colour, one sentence, one action. */

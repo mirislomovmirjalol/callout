@@ -42,13 +42,13 @@ export interface GateReport {
 }
 
 /** Auto level aims the speech p50 (after the makeup gain) at this level, dBFS. */
-export const AUTO_LEVEL_TARGET_DB = -18
+const AUTO_LEVEL_TARGET_DB = -18
 
 /**
  * The WaveShaper only sees input in +-1, so the makeup gain signal is scaled down by this factor (the gate worklet
  * does it, see GAIN_SCALE there) and the curve below is defined over +-SOFT_CLIP_RANGE of real signal.
  */
-export const SOFT_CLIP_RANGE = 4
+const SOFT_CLIP_RANGE = 4
 const SOFT_CLIP_KNEE = 0.6
 const SOFT_CLIP_CEILING = 0.98
 
@@ -70,7 +70,7 @@ export function softClipCurve(length = 8193): Float32Array<ArrayBuffer> {
   return curve
 }
 
-export function clampMicGainDb(db: number): number {
+function clampMicGainDb(db: number): number {
   return Math.min(MIC_GAIN_MAX_DB, Math.max(0, db))
 }
 
@@ -96,10 +96,10 @@ export const SUPPRESSION_LATENCY_MS: Record<SuppressionKind, number> = {
 }
 
 /** Engine-context under-runs (in the first minute) after which the lowest-latency buffer is given up. */
-export const UNDERRUN_LIMIT = 8
+const UNDERRUN_LIMIT = 8
 
 /** What the package's own RNNoise worklet adds (992 samples); used when our worklet could not start. */
-export const STOCK_RNNOISE_LATENCY_MS = 20.7
+const STOCK_RNNOISE_LATENCY_MS = 20.7
 
 /** Voice-mode gate look-ahead (ms). Costs exactly this much latency; keeps the first syllable intact. */
 export const GATE_LOOKAHEAD_MS = 5
@@ -110,7 +110,7 @@ export function gateLookaheadMs(instantGate: boolean): number {
 }
 
 /** Headset voice focus: ~100 Hz high-pass plus a gentle high shelf. */
-export const VOICE_FOCUS = { highpassHz: 100, offHz: 10, shelfHz: 5500, shelfDb: -4 } as const
+const VOICE_FOCUS = { highpassHz: 100, offHz: 10, shelfHz: 5500, shelfDb: -4 } as const
 
 /** Configure the two voice-focus biquads (no smoothing; for offline rendering). */
 export function configureVoiceFocus(hp: BiquadFilterNode, shelf: BiquadFilterNode, on: boolean) {
@@ -330,7 +330,7 @@ export function voiceGateOptions(threshold: number, instantGate: boolean, onlyMe
 }
 
 /** Created `AudioContext` options for the engine; `lowLatencyOutput` asks the browser for its smallest buffer. */
-export function engineContextOptions(lowLatencyOutput: boolean): AudioContextOptions {
+function engineContextOptions(lowLatencyOutput: boolean): AudioContextOptions {
   return { sampleRate: 48000, latencyHint: lowLatencyOutput ? 0 : 'interactive' }
 }
 

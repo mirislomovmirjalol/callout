@@ -70,7 +70,7 @@ function onDeathMark(ts: number) {
   mark = { ts, got: Date.now() }
 }
 /** Seconds of the clip before and after the death. */
-export const AROUND = { before: 5, after: 2 }
+const AROUND = { before: 5, after: 2 }
 
 /**
  * The death clip from the phone's own buffer: 5 s before the moment I died and 2 s after, cut on the exact time the

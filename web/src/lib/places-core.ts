@@ -2,8 +2,8 @@
 // settings, and how names are chosen. No imports on purpose: it runs under plain node for the tests (web/tests).
 // The stateful half (store, sync, the notice) is places.ts.
 
-export type Suppression = 'off' | 'browser' | 'rnnoise' | 'gtcrn'
-export type TransmitMode = 'voice' | 'ptt' | 'open'
+type Suppression = 'off' | 'browser' | 'rnnoise' | 'gtcrn'
+type TransmitMode = 'voice' | 'ptt' | 'open'
 
 /** The settings a place saves. */
 export interface SoundSettings {
@@ -21,7 +21,7 @@ export interface SoundSettings {
   onlyMe: boolean
 }
 
-export const SOUND_KEYS = ['suppression', 'transmitMode', 'threshold', 'micAuto', 'micGainDb', 'highpass', 'echoCancellation', 'instantGate', 'onlyMe'] as const
+const SOUND_KEYS = ['suppression', 'transmitMode', 'threshold', 'micAuto', 'micGainDb', 'highpass', 'echoCancellation', 'instantGate', 'onlyMe'] as const
 
 export interface Place extends SoundSettings {
   id: string
@@ -144,7 +144,7 @@ export function cleanName(raw: string): string {
 }
 
 /** The same name is the same place, whatever the case. */
-export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** Saves `s` under `name`: a place with that name is overwritten, else a new one is added. At most MAX_PLACES stay. */
 export function savePlace(places: readonly Place[], name: string, s: SoundSettings, net: string | undefined, id: string, now: number): { places: Place[]; saved: Place } {
