@@ -242,6 +242,18 @@ try {
 
   // ---------------------------------------------------------------- voice positions
   {
+    // Off by default, also for somebody whose browser saved the old default (on) under the previous key.
+    const space = newSpace('posoff');
+    const a = await open(space, 'Anna', { init: () => localStorage.setItem('callout.features.v3', JSON.stringify({ positions: true })) });
+    const b = await open(space, 'Bobur');
+    await until(async () => (await peers(a)) === 1 && (await peers(b)) === 1);
+    await sleep(3000); // the route arrives with the stats every 2 s; a placement would follow it
+    const seen = await Promise.all([a, b].map((w) => w.page.evaluate(() => window.__callout.peers().map((p) => p.playout))));
+    check('positions: off by default, the voices play the direct way', seen.flat().length === 2 && seen.flat().every((x) => x !== 'placed'), JSON.stringify(seen));
+    await a.ctx.close();
+    await b.ctx.close();
+  }
+  {
     const space = newSpace('pos');
     const on = { features: { positions: true } };
     const a = await open(space, 'Anna', on);

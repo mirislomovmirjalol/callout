@@ -101,7 +101,7 @@ try {
 
   // ---- the PC shows a QR code in its pair panel
   await pc.page.evaluate(() => window.__callout.deck.tray());
-  const tray = pc.page.getByRole('dialog', { name: 'Your phone' });
+  const tray = pc.page.getByRole('dialog', { name: 'Phone remote' });
   await tray.waitFor();
   const url = await until(() => pc.page.evaluate(() => window.__callout.deck.state().url));
   check('the PC tray shows a QR code with a single-use link', !!url && new RegExp(`/d/${space}/[a-z2-9]{8}$`).test(url) && (await tray.getByRole('img', { name: /QR/ }).waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false)), url);
@@ -149,13 +149,13 @@ try {
   // ---- chat both ways
   await phone.getByRole('tab', { name: 'Chat' }).click();
   await phone.getByLabel('Message').fill('Hello from the phone');
-  await phone.getByRole('button', { name: 'Send' }).click();
+  await phone.getByLabel('Message').press('Enter');
   check('chat from the phone reaches the room', await until(async () => (await bea.page.evaluate(() => window.__callout.chat().map((m) => `${m.name}: ${m.text}`))).includes('Anna: Hello from the phone')));
   check('the phone shows its own message', await until(() => phone.locator('.mt', { hasText: 'Hello from the phone' }).isVisible()));
   await phone.getByRole('tab', { name: 'Room' }).click();
   await bea.page.locator('#chat-input').fill('Reply from Bea');
   await bea.page.locator('#chat-input').press('Enter');
-  check('the Chat tab counts the unread message', await until(() => phone.locator('.tab .cnt').first().isVisible()));
+  check('the Chat tab counts the unread message', await until(() => phone.getByRole('tab', { name: /Chat \d/ }).isVisible()));
   await phone.getByRole('tab', { name: /Chat/ }).click();
   check('chat from the room shows on the phone', await until(() => phone.locator('.mt', { hasText: 'Reply from Bea' }).isVisible()));
   await shot(phone, 'chat-portrait');
@@ -167,11 +167,11 @@ try {
   check('a sound from the phone plays in the room', await until(async () => (await bea.page.evaluate(() => window.__callout.sounds())).some((s) => s.sound === 'airhorn' && s.name === 'Anna')));
 
   // ---- audio: talk mode, noise
-  await phone.getByRole('tab', { name: 'Audio' }).click();
+  await phone.getByRole('tab', { name: 'More' }).click();
+  await phone.getByRole('button', { name: /^Audio/ }).click();
   await phone.getByRole('radio', { name: 'Open mic' }).click();
   check('talk mode set from the phone reaches the PC', await until(() => phone.evaluate(() => window.__deck.view().state?.mode === 'open')));
-  const ns = phone.getByRole('switch', { name: /Noise suppression/ });
-  if ((await ns.getAttribute('aria-checked')) === 'true') await ns.click();
+  await phone.getByRole('radio', { name: 'Off', exact: true }).click();
   check('noise suppression set from the phone reaches the PC', await until(() => phone.evaluate(() => window.__deck.view().state?.noise === 'off')));
   await shot(phone, 'audio-portrait');
 
@@ -199,7 +199,7 @@ try {
   await phone.setViewportSize({ width: 844, height: 390 });
   await sleep(500);
   await shot(phone, 'room-landscape');
-  for (const t of ['Chat', 'Sounds', 'Audio']) {
+  for (const t of ['Chat', 'Sounds', 'More']) {
     await phone.getByRole('tab', { name: new RegExp(t) }).click();
     await shot(phone, `${t.toLowerCase()}-landscape`);
   }
@@ -313,6 +313,8 @@ try {
     });
   }
   check('three scans in a row from a phone that lost its page all pair', okScans === 3, String(okScans));
+  await sleep(7_000); // the three scans used the budget up again
+  cur = await pc.page.evaluate(() => window.__callout.deck.state().url);
   const again = await openPhone(browser, cur);
   check('and a phone can pair again with the newest code', await until(async () => (await link(again.page)) === 'open'));
 

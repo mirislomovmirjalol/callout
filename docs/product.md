@@ -1,7 +1,7 @@
 # Product overview
 
 Callout is voice chat for a small group of friends playing CS2. You open a link, type a
-nickname and talk. Accounts are optional (on the Cloudflare Worker only): players install nothing and guests only need a name.
+nickname and talk. Players install nothing, and guests only need a name. Accounts are optional.
 
 ## Who it is for
 
@@ -24,7 +24,7 @@ filter is not the default, because it adds more delay.
 
 ## How it works
 
-One person hosts Callout on their own computer and shares the link. That computer only helps
+The live site runs on a Cloudflare Worker; you can also host it from your own computer. Either way the server only helps
 browsers find each other. The voice then goes straight from player to player.
 
 ## What it does
@@ -32,20 +32,21 @@ browsers find each other. The voice then goes straight from player to player.
 | Area | Features |
 |---|---|
 | Talking | Voice activation, push-to-talk or open mic; mute and deafen |
-| Groups | Spaces with channels (Lobby, Team 1, Team 2, AFK), plus your own channels |
+| Groups | Rooms opened by an easy word, with a Lobby and your own channels |
 | Clean sound | Four noise levels, a voice gate, and automatic mic volume |
-| Setup for loud places | Club check listens to the room and to you, then sets the gate |
+| Setup for loud places | A 5-second mic check listens to the room and to you, then picks the filter and the gate |
 | Listening | Volume per person, mute someone just for you, and priority speakers who lower everyone else |
 | Trust | Shows the estimated delay and the route (LAN, Direct or Relay) for each person |
+| Chat | Text chat, quick words, polls, a coin flip, sounds, and Replay of the last 8 seconds |
+| CS2 | Recording and clips (Moments), plans, and your match on your phone (the deck) |
 | Testing | Voice lab lets you hear yourself and compare noise filters on one recording |
 | While playing | A small always-on-top window that shows who is talking |
 
 ## What it does not do
 
-- No text chat, video or screen sharing.
+- No video calls or screen sharing.
 - No required accounts. A link space has no history and disappears when the last person leaves; a squad (account holders only) stays, with its last 200 chat lines.
 - No large groups: up to 10 people in a channel and 40 in a space.
-- No hosting in the cloud: the host's computer must stay on.
 
 ## Read next
 

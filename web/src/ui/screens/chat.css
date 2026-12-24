@@ -1,6 +1,5 @@
 /* The chat (components/room/ChatPanel.tsx): in the side panel of a wide window, in the tray everywhere else. Prefix rm-.
-   Somebody else's group is their circle, name, time and plain lines; yours are bubbles on the trailing side.
-   Values from design/prototype-room/css/app.css. */
+   Somebody else's group is their circle, name, time and plain lines; yours are bubbles on the trailing side. */
 
 .chat { --px: 16px; display: flex; flex-direction: column; flex: 1; box-sizing: border-box; height: 100%; min-height: 0; }
 .rm-msgs-wrap { position: relative; flex: 1; min-height: 0; }

@@ -108,16 +108,9 @@ You need Go, Node and pnpm. `cloudflared` is only for the public link.
 | `make build` | Rebuild after you change code |
 | `make dev` | Web app with hot reload plus a local server; open the link Vite prints |
 | `make check` | Lint, type-check and unit tests |
-| `make e2e` | Voice and channel tests in headless browsers with a fake microphone |
+| `make e2e` | Browser tests with a fake microphone; `make e2e SUITES="chat fun"` runs only some |
 
-```
-server/       Go signaling server, embeds the built web app
-web/          React app: UI, audio processing and WebRTC
-ptt-helper/   Windows push-to-talk helper (Go)
-e2e/          Playwright tests
-scripts/      What the make commands run
-docs/         How it works
-```
+[AGENTS.md](AGENTS.md) says where everything is and how to work on it, for people and coding agents alike.
 
 ## Documentation
 
@@ -128,4 +121,7 @@ docs/         How it works
 | [To do](docs/todo.md) | Unfinished and paused work |
 | [Decisions](docs/decisions.md) | What we chose and why |
 | [Architecture](docs/architecture.md) | How the code is organized; start here to change it |
+| [Live server](cloud/README.md) | The Cloudflare Worker: accounts, deploying, TURN |
+| [Design](design/SPEC-room-v2.md) | How screens look and behave; start with this one, then [SPEC-native](design/SPEC-native.md) |
+| [Service worker](docs/service-worker.md) | How updates reach players |
 | [Signaling protocol](docs/protocol.md) | Messages between the browser and the server |

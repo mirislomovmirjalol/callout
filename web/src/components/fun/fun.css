@@ -1,5 +1,5 @@
 /* The chat tools (components/fun/, loaded on demand): the "+" menu, quick words and the pick ring over the people,
-   and the lines they leave in the chat. Values from design/prototype-room/css/app.css. Prefix fun-. */
+   and the lines they leave in the chat. Prefix fun-. */
 
 /* Under the tray (30, 40): a sheet covers them like it covers the people. */
 .fun-layer { position: fixed; inset: 0; z-index: 20; pointer-events: none; }

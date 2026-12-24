@@ -4,7 +4,7 @@
 //   node screens.mjs --quick                                         fewer sizes, chromium only
 //   node screens.mjs --browsers=chromium --only=room                 pick browsers / scenario names
 //
-// What runs (spec/SPEC-one-room.md, "Done means"):
+// What runs (design/SPEC-one-room.md, "Done means"):
 //   Home (first visit, one room, three rooms with people through a mocked /api/peek), the invite page,
 //   a room with 1, 3 and 8 people (raw WebSocket joins keep the others in), chat with messages,
 //   every tray (settings and each of its steps, sounds, chat, invite, channels, new channel, new room, join,

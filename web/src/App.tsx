@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Notices, Reconnecting } from '@/components/Notices'
-import { TrayHost, loadSteps } from '@/components/tray/TrayHost'
+import { TrayHost } from '@/components/tray/TrayHost'
+import { loadSteps } from '@/components/tray/tray-steps'
 import { AppBar } from '@/components/shell/AppBar'
 import { loadMoments } from '@/components/shell/places'
 import { Home } from '@/pages/Home'

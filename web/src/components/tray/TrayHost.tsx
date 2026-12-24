@@ -1,40 +1,19 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '@/lib/i18n'
 import { OPEN, RESIZE, Spring, clamp, lerp, reducedMotion } from '@/lib/app/spring'
-import type { StepDef } from './step-types'
 import { keyboardInset, visibleHeight } from '@/lib/app/keyboard'
 import { inputKind, layout, safeInsets } from '@/lib/app/layout'
 import { panelStore } from '@/lib/room/panel'
-import { device } from '@/lib/app/device'
 import { useAccount } from '@/lib/account/account'
 import { Sq } from '@/ui/kit'
 import { SearchField, startMicCheck, warmDoctor } from '@/components/settings/settings-parts'
-import { GROUP_STEP, OLD_STEPS } from '@/lib/app/settings-index'
-import type { IconName } from '@/components/Icon'
+import { autoAnchor, bottomPx, byKey, fades, landscapePhone, mouse, onEdge, ROOT, sideEdge, topPx, trackInput } from './tray-geometry'
+import { activeSection, isPage, loadSteps, sections, settingsFamily, sizeOf, stepDef, stepLabel, STEPS, type Entry } from './tray-steps'
 import { registerTray, settingsSearch, trayState, type CloseOptions, type OpenOptions, type StepName, type StepParams } from './tray-store'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
 const FOCUSABLE =
   'button:not([disabled]):not([tabindex="-1"]),input:not([disabled]),[tabindex]:not([tabindex="-1"]),a[href],textarea:not([disabled])'
-
-interface Entry {
-  key: number
-  name: StepName
-  params: StepParams
-}
-
-type Steps = Record<StepName, StepDef>
-let STEPS: Steps | null = null
-let loading: Promise<Steps> | null = null
-/** The step bodies pull in the call code, so they load on first use (or when the page is idle). */
-export function loadSteps(): Promise<Steps> {
-  loading ??= import('./steps').then((m) => {
-    // The settings pages are their own chunk: fetch them a little later, off the critical path.
-    window.setTimeout(m.warmSettings, 2500)
-    return (STEPS = m.STEPS)
-  })
-  return loading
-}
 
 /**
  * The shapes the one tray takes:
@@ -59,147 +38,6 @@ const DRAWER = 'cubic-bezier(.32,.72,0,1)'
 const CLOSE_SCALE = 0.98
 /** Between a popover and its control: the arrow lives in it. */
 const GAP = 10
-
-/** Steps that open as a window on a desktop unless their definition says otherwise (StepDef.size). Everything else
-    is small: a popover beside its control. */
-const ACCOUNT_PAGES: StepName[] = ['account', 'profile', 'password', 'devices', 'friends']
-const SMALL_SETTINGS: StepName[] = ['phone']
-const settingsFamily = (n: StepName) => n === 'settings' || n.startsWith('settings.') || n === 'doctor' || n === 'phone' || n === 'moments.settings' || n === 'cs2'
-function sizeOf(n: StepName): 'small' | 'window' {
-  const own = STEPS?.[n]?.size
-  if (own) return own
-  return (settingsFamily(n) && !SMALL_SETTINGS.includes(n)) || ACCOUNT_PAGES.includes(n) ? 'window' : 'small'
-}
-
-/** The window's sidebar: "Check my mic", then My voice, What I hear, Delay and Alerts, then Account (while accounts
-    exist; signed out it is the way in), App and Game tools. `gap` leaves some air above the first of a block. */
-interface Section {
-  name: StepName
-  icon: IconName
-  tint: string
-  gap?: boolean
-}
-const CHECK: Section = { name: 'doctor', icon: 'wave', tint: 'var(--green)' }
-const FIRST: Section[] = [
-  { name: 'settings.voice', icon: 'mic', tint: 'var(--blue)', gap: true },
-  { name: 'settings.hear', icon: 'headphones', tint: 'var(--teal)' },
-  { name: 'settings.delay', icon: 'monitor', tint: 'var(--orange)' },
-  { name: 'settings.alerts', icon: 'bell', tint: 'var(--red)' },
-]
-const APP: Section = { name: 'settings.app', icon: 'sliders', tint: 'var(--indigo)' }
-const TOOLS: Section = { name: 'settings.tools', icon: 'star', tint: 'var(--gold)' }
-function sections(available: boolean, signedIn: boolean): Section[] {
-  const who: Section[] = available ? [{ name: signedIn ? 'account' : 'signin', icon: 'user', tint: 'var(--green)', gap: true }] : []
-  return [CHECK, ...FIRST, ...who, who.length ? APP : { ...APP, gap: true }, TOOLS]
-}
-const GROUP_STEPS = new Set<string>(Object.values(GROUP_STEP))
-/** The sidebar section a step belongs to: a group's page is its own, and the old step names, Save this place, the
-    phone remote, CS2 and the recording settings belong to the group they now live in. */
-function sectionOf(n: StepName): StepName | null {
-  if (n === 'settings' || n === 'settings.place') return 'settings.voice'
-  if (n === 'doctor') return 'doctor'
-  if (n === 'phone') return 'settings.app'
-  if (n === 'cs2' || n === 'moments.settings') return 'settings.tools'
-  if (n in OLD_STEPS) return GROUP_STEP[OLD_STEPS[n].group] as StepName
-  if (GROUP_STEPS.has(n)) return n === 'account' ? 'account' : n
-  if (ACCOUNT_PAGES.includes(n)) return 'account'
-  if (n === 'signin' || n === 'signin.phone') return 'signin'
-  return null
-}
-/** A page of the window, like picking it in the sidebar: going there replaces what is shown instead of stacking on it. */
-const isPage = (n: StepName) => n === 'settings' || n === 'settings.search' || n === 'doctor' || n === 'signin' || n in OLD_STEPS || GROUP_STEPS.has(n)
-
-/** In the window "Settings" is its first page, My voice. */
-const stepDef = (n: StepName, win: boolean): StepDef => STEPS![n === 'settings' && win ? 'settings.voice' : n]
-/** The section a stack is in: the deepest entry that is one. */
-function activeSection(stack: Entry[], list: Section[]): StepName | null {
-  for (let i = stack.length - 1; i >= 0; i--) {
-    const sec = sectionOf(stack[i].name)
-    if (sec && list.some((x) => x.name === sec)) return sec
-  }
-  return null
-}
-const stepLabel = (n: StepName, p: StepParams = {}) => {
-  if (!STEPS) return ''
-  const step = stepDef(n, true)
-  return step.title(p) || step.aria?.(p) || ''
-}
-
-/** The control a tray was asked for from: the last thing pressed, or the focused control when a key did it. A
-    shortcut key or a timer opens it with nothing to point at. */
-const ANCHORABLE = 'button,a[href],[role=button],[role=tab],[role=menuitem],summary,[tabindex]:not([tabindex="-1"])'
-let lastInput: { el: HTMLElement | null; t: number } = { el: null, t: 0 }
-/** What the last input of any kind was, even inside the tray: a tray that a key opens or closes has no motion. */
-let lastKind: { key: boolean; t: number } = { key: false, t: 0 }
-const byKey = () => lastKind.key && performance.now() - lastKind.t < 1500
-function trackInput() {
-  const own = (n: Element) => !!n.closest('.ui-tray,.ui-scrim')
-  const down = (ev: PointerEvent) => {
-    lastKind = { key: false, t: performance.now() }
-    const tg = ev.target
-    if (!(tg instanceof Element) || own(tg)) return
-    lastInput = { el: tg.closest<HTMLElement>(ANCHORABLE), t: performance.now() }
-  }
-  const key = (ev: KeyboardEvent) => {
-    lastKind = { key: true, t: performance.now() }
-    const a = document.activeElement
-    if (a instanceof Element && own(a)) return
-    const press = ev.key === 'Enter' || ev.key === ' '
-    lastInput = { el: press && a instanceof HTMLElement && a.matches(ANCHORABLE) ? a : null, t: performance.now() }
-  }
-  document.addEventListener('pointerdown', down, true)
-  document.addEventListener('keydown', key, true)
-  return () => {
-    document.removeEventListener('pointerdown', down, true)
-    document.removeEventListener('keydown', key, true)
-  }
-}
-const autoAnchor = (): HTMLElement | null => (lastInput.el?.isConnected && performance.now() - lastInput.t < 1500 ? lastInput.el : null)
-
-const mouse = () => inputKind() === 'mouse'
-/** A phone on its side: too short for a sheet from the bottom. */
-const landscapePhone = () => !mouse() && window.innerWidth > window.innerHeight && window.innerHeight < 520
-/** A Home Screen app on a touch screen: the sheet rests 8 px from the display's bottom edge, its corners concentric with
-    the display's, and the home indicator floats over its padding (ui/tray.css [data-edge]). In a browser tab the
-    bottom of the page is the browser's toolbar, so the sheet keeps clear of the safe area instead. */
-const onEdge = () => !mouse() && device().standalone
-const ROOT = document.documentElement
-
-/** The side a sideways sheet comes from: away from the Duo's rail, away from the camera cutout, else the right
-    (where the thumb is). iOS reports the same inset on both sides in landscape, so its rotation tells the notch. */
-function sideEdge(): 'left' | 'right' {
-  const rail = device().rail
-  if (rail) return rail === 'right' ? 'left' : 'right'
-  const sa = safeInsets()
-  if (Math.abs(sa.l - sa.r) > 4) return sa.l < sa.r ? 'left' : 'right'
-  return (window as Window & { orientation?: number }).orientation === -90 ? 'left' : 'right'
-}
-
-/** How far the tray's bottom edge is from the bottom of the window. A card sits above the dock; a sheet on the edge. */
-function bottomPx(): number {
-  const sa = safeInsets()
-  if (!mouse()) return keyboardInset() > 0 || onEdge() ? 8 : Math.max(8, sa.b)
-  let b = Math.max(16, sa.b)
-  const dock = document.querySelector('.dockwrap .dock')
-  if (dock && layout() !== 'side') {
-    const r = dock.getBoundingClientRect()
-    if (r.height > 0 && r.top > 0) b = Math.max(b, window.innerHeight - r.top + 12)
-  }
-  return b
-}
-const topPx = () => {
-  const sa = safeInsets()
-  return layout() === 'side' && inputKind() === 'touch' ? Math.max(8, sa.t) : Math.max(16, sa.t + 8)
-}
-
-/** The scroll fades: the top 16px fade once scrolled, the bottom 24px while there is more. */
-function fades(pane: HTMLElement | null | undefined) {
-  if (!pane) return
-  const top = pane.scrollTop > 1
-  const more = pane.scrollHeight - pane.scrollTop - pane.clientHeight > 1
-  if (top !== pane.hasAttribute('data-top')) pane.toggleAttribute('data-top', top)
-  if (more !== pane.hasAttribute('data-more')) pane.toggleAttribute('data-more', more)
-}
 
 /**
  * The one tray. Every action opens it, every next step swaps its content and animates its height.

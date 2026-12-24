@@ -14,7 +14,7 @@ WebRTC signal relay, and serves the web app.
 
 ## Differences from the Go server
 
-- The web app opens `/ws?space=<space>` (one-line change in `web/src/lib/call/signaling.ts` and `session.ts`) so the socket can be routed to that space's object before any message arrives. Without `?space=` the Worker still works: it accepts the socket, waits for `join`, then relays to the object. That path cannot hibernate, so it is only for raw clients such as `e2e/channels.mjs`.
+- The web app opens `/ws?space=<space>` so the socket can be routed to that space's object before any message arrives. Without `?space=` the Worker still works: it accepts the socket, waits for `join`, then relays to the object. That path cannot hibernate, so it is only for raw clients such as `e2e/channels.mjs`.
 - A `join` whose space differs from `?space=` gets `bad_request`.
 - Cloudflare Realtime TURN uses `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` (the Go server calls them `CF_TURN_*`). See "TURN relay" below.
 - `/download/callout-ptt.exe` is served only if the file is in the build (`cloud/dist/download/`).
@@ -37,14 +37,14 @@ Accounts are optional. A guest joins any link with only a name; nothing below ch
 - **Hardening.** Every mutating route checks `Origin` (and the account sockets refuse a foreign one); request bodies are read as a capped stream (16 KiB, `Content-Length` checked first); JSON answers carry `no-store` and `nosniff`; every SQL value is a bound parameter (the only `format!` builds a list of `?` or names a constant column list); per-visitor limits count an IPv4 address as is and an IPv6 address by its /64. A wrong login and an unknown name are indistinguishable. Known trade-off: wrong guesses are counted per username, so anybody can keep one name's password login slowed down with a guess every two minutes; QR sign-in and signed-in devices are not affected.
 - **D1 writes.** The free plan allows 100,000 row writes a day. Session renewals are one write a day per phone; multi-row changes use one `batch`; rate limits, presence, chat and QR sockets are Durable Object state, not D1; a daily cron deletes expired devices, login requests and challenges.
 
-Migrations are in `migrations/` (`0001` accounts, `0002` squad look, `0003` user look, `0004` saved data).
+Migrations are in `migrations/` (one file per change, applied in order).
 
-## Deploy accounts (not done yet: nothing here has been run against a real account)
+## Set up accounts (done for the live site; for a new Cloudflare account)
 
 ```sh
 cd cloud
 npx -y wrangler@4 d1 create callout                  # prints a database_id: paste it into wrangler.toml, replacing 0000...
-npx -y wrangler@4 d1 migrations apply DB --remote     # applies migrations/0001..0005
+npx -y wrangler@4 d1 migrations apply DB --remote     # applies everything in migrations/
 # Optional providers. Redirect URIs to register: https://<your host>/api/auth/google/callback and /api/auth/telegram/callback
 npx -y wrangler@4 secret put GOOGLE_CLIENT_ID
 npx -y wrangler@4 secret put GOOGLE_CLIENT_SECRET

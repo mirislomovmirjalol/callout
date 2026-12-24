@@ -24,5 +24,5 @@ lint: ## go vet, oxlint and TypeScript
 	cd ptt-helper && go vet ./... && GOOS=windows go vet ./...
 	cd web && pnpm install --frozen-lockfile && pnpm lint && pnpm exec tsc -b --noEmit
 
-e2e: ## Voice and channel tests in headless browsers
-	./scripts/e2e.sh
+e2e: ## Browser tests; only some suites: make e2e SUITES="chat fun"
+	./scripts/e2e.sh $(SUITES)

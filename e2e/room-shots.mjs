@@ -1,5 +1,5 @@
 // Room v2 in the real app: screenshots and layout checks at the six sizes the redesign was drawn for
-// (design/SPEC-room-v2.md; the same checks as design/prototype-room/shots.mjs).
+// (design/SPEC-room-v2.md).
 //
 //   ./scripts/e2e.sh room-shots                 builds and serves the app, sets BASE_URL
 //   BASE_URL=http://127.0.0.1:8102 node room-shots.mjs

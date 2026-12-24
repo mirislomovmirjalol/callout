@@ -1,5 +1,5 @@
 // A thing that stays on screen is never drawn twice: the room card you tap on Home becomes the room's header.
-// The card is cloned at the click, and flies to where the header will be (ported from design/prototype/js/app.js).
+// The card is cloned at the click, and flies to where the header will be.
 import { RESIZE, Spring, clamp, lerp, reducedMotion } from './spring'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'

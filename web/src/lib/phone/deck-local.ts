@@ -5,7 +5,8 @@
 // the answers (relayed by deck-host from the room) come back to it. Simpler and safer than a second socket per deck tab.
 // Two PC tabs open in one browser would both answer; one Callout tab per browser is the supported setup.
 import { DECK_CHANNEL, DECK_TAB_NAME, DECK_TAB_PATH, PRUNE_MS, isLocalId, type ToDeck, type ToPc } from './deck-local-core'
-import { addLocalPhone, applyCommand, deckStore, removeLocalPhone, setLocalSink } from './deck-host'
+import { addLocalPhone, applyCommand, removeLocalPhone } from './deck-host'
+import { deckStore, setLocalSink } from './deck-wire'
 import { sendDeck } from '@/lib/call/session'
 
 /** Opens the deck in its own tab (a second click focuses it). Call it from a user gesture. */

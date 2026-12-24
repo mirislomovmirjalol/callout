@@ -1,6 +1,6 @@
 # Callout design v2: in the spirit of Family
 
-The client asked for Benji Taylor's style, and for something close to the look and feel of his Family app. This replaces SPEC-old.md. Study first: ../fam/overview.png (every screen), ../fam/s-02.png, s-04.png, s36.png (flows), morph.png (how a tray changes content), and the mp4s beside them (extract frames with ffmpeg when unsure).
+The client asked for Benji Taylor's style, and for something close to the look and feel of his Family app.
 Take the principles, proportions and motion. Do NOT copy Family's logo, its square flower mark, its font, its icons or wallet content. Callout must be its own product.
 
 ## What makes it feel like Family
@@ -55,9 +55,6 @@ Circles carry a white glyph chosen by the person (bolt, moon, flame, leaf, star,
 **Overlay**: a full-page CSS/SVG game scene (dusty street, doorway, crosshair, HUD; believable, not coloured rectangles). Top left: only people talking now, as a 28px circle with its ring and the name 14/600 white on a black pill at 55%, no blur. Notices under them in the same pill. Nothing when quiet.
 
 **Phone, 390**: same, dock inside the safe area, trays 10px from the edges, draggable down to close with velocity, rubber-band upward.
-
-## Prototype behaviour
-Simulated voices with real speech rhythm, people take turns and sometimes overlap. After 12s "Malika joined" and their circle arrives. Keys M, D, C, 1-8, Esc. Hashes for screenshots: #home #room #chat #settings #person #sounds #invite #newroom #overlay with ?theme=light|dark and ?still=1 (Gʻayrat loud, Дмитрий soft). A tiny 12px switcher bottom left (Home, Room, Overlay, Theme), hidden when still=1 and under 640px. Real buttons, labels, focus rings, focus trapped in trays, 44px targets on touch.
 
 ## Never
 Gradients, glow, blur panels, outlined boxes, uppercase labels, badge rows, emoji, initials, sparkles, dashboards, three panes, marketing copy, em dashes or middle dots in copy.

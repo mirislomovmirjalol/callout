@@ -3,12 +3,11 @@
 // The server only relays; pairing codes and phone tokens live with this socket (see docs/protocol.md).
 import { chatStore } from '@/lib/room/chat'
 import { clipNow, keepMoment } from '@/lib/clips/clip-actions'
-import { PIECES_PER_TICK, backlog, canSendPiece } from '@/lib/clips/clip-send-core'
-import { clipsStore, deleteClip, type Clip } from '@/lib/clips/clips'
-import { phoneDeathClip, replayNow } from '@/lib/clips/clips-auto'
+import { clipsStore, deleteClip } from '@/lib/clips/clips'
+import { replayNow } from '@/lib/clips/clips-auto'
 import { saveLineup } from '@/lib/clips/lineups'
 import { isSoloSpace } from './solo-core'
-import { drop as dropRtc, dropAll as dropAllRtc, initDeckRtc, rtcSignal, streamingTo } from './deck-rtc'
+import { drop as dropRtc, dropAll as dropAllRtc, initDeckRtc, rtcSignal } from './deck-rtc'
 import { bgTimeout } from '@/lib/app/bg-timer'
 import { clockOf, gameStore } from '@/lib/game/game'
 import type { DeckGameState } from '@/lib/game/game-types'
@@ -16,9 +15,6 @@ import { clockView } from '@/lib/game/nades-core'
 import { squadMembers, squadNades, squadStore } from '@/lib/call/squad-game'
 import { recorderStore } from '@/lib/clips/recorder'
 import {
-  CLIP_CHUNK_BYTES,
-  CLIP_LIST_ID,
-  type DeckClipInfo,
   DECK_CHAT_KEEP,
   DECK_CHAT_TEXT_MAX,
   type DeckChannel,
@@ -38,7 +34,6 @@ import { noticeStore, pushNotice } from '@/lib/app/notices'
 import { getRoomLook } from '@/lib/room/recent'
 import type { ChatMessage, ServerMessage } from '@/lib/call/protocol'
 import {
-  deckBuffered,
   levelStore,
   moveToChannel,
   sendChat,
@@ -52,65 +47,14 @@ import {
 } from '@/lib/call/session'
 import { isLocalMuted, getVolume, setVolume, settingsStore, updateSettings } from '@/lib/app/settings'
 import { SOUNDS } from '@/lib/audio/soundboard'
-import { createStore, useStore } from '@/lib/app/store'
+import { forgetSent, queueClip, sendBacklog, sendClipList } from './deck-clips'
+import { deckStore, hasLocal, IDLE, isLocalPhone, out, toBase64, toLocalDecks } from './deck-wire'
 import { roundPos, wireTrail } from '@/lib/game/trail'
-
-interface DeckPhone {
-  id: string
-  at: number
-  /** A deck tab of this browser (lib/phone/deck-local.ts), not a phone: it does not count towards the two phones. */
-  local?: boolean
-}
-
-export interface DeckHostState {
-  /** off: nothing asked for. opening: asked, no code yet. ready: the server holds this deck for us. */
-  phase: 'off' | 'opening' | 'ready'
-  /** The single-use pairing code in the QR. Null once a phone used it or it ran out. */
-  code: string | null
-  /** What the QR holds. */
-  url: string | null
-  /** When the code stops working (this PC's clock). */
-  expiresAt: number
-  /** Phones connected right now. */
-  phones: DeckPhone[]
-}
-
-const IDLE: DeckHostState = { phase: 'off', code: null, url: null, expiresAt: 0, phones: [] }
-export const deckStore = createStore<DeckHostState>(IDLE)
-
-export const useDeck = () => useStore(deckStore, (s) => s)
-
-// ---- local decks (other tabs of this browser) -------------------------------------------------------------
-
-/** Where messages for local decks go (set by deck-local.ts): `to` empty means every local deck. */
-let localSink: ((to: string | undefined, msg: Record<string, unknown>) => void) | null = null
-export function setLocalSink(fn: typeof localSink) {
-  localSink = fn
-}
-const hasLocal = () => deckStore.get().phones.some((p) => p.local)
-const hasRemote = () => deckStore.get().phones.some((p) => !p.local)
-const isLocalPhone = (id: string) => deckStore.get().phones.some((p) => p.local && p.id === id)
-
-/**
- * One way out for everything a deck should see: local decks get it over the BroadcastChannel (no 64 KiB frame limit,
- * no server), phones through the room socket. A message for one deck (`to`) goes only the way that deck is reached.
- */
-function out(msg: Record<string, unknown> & { to?: string }): boolean {
-  if (msg.to !== undefined) {
-    if (isLocalPhone(msg.to)) {
-      localSink?.(msg.to, msg)
-      return true
-    }
-    return sendDeck(msg as never)
-  }
-  if (hasLocal()) localSink?.(undefined, msg)
-  return hasRemote() ? sendDeck(msg as never) : hasLocal()
-}
 
 /** A deck tab said hello. It gets a snapshot, the chat and the clip backlog like a phone that just paired. */
 export function addLocalPhone(id: string): void {
   deckStore.patch({ phones: [...deckStore.get().phones.filter((p) => p.id !== id), { id, at: Date.now(), local: true }] })
-  sentTo.delete(id)
+  forgetSent(id)
   sendState(id)
   sendHistory(id)
   sendBacklog(id)
@@ -121,7 +65,7 @@ export function removeLocalPhone(id: string): void {
   const phones = deckStore.get().phones.filter((p) => p.id !== id)
   if (phones.length === deckStore.get().phones.length) return
   deckStore.patch({ phones })
-  sentTo.delete(id)
+  forgetSent(id)
   if (phones.length === 0) stopLevels()
 }
 
@@ -584,7 +528,7 @@ function onServerMessage(m: ServerMessage) {
         saveTokens()
       }
       deckStore.patch({ phones, phase: 'ready', code: null, url: null })
-      sentTo.delete(m.phone)
+      forgetSent(m.phone)
       sendState(m.phone)
       sendHistory(m.phone)
       sendBacklog(m.phone)
@@ -595,13 +539,13 @@ function onServerMessage(m: ServerMessage) {
       const phones = deckStore.get().phones.filter((p) => p.id !== m.phone)
       dropRtc(m.phone)
       deckStore.patch({ phones })
-      sentTo.delete(m.phone)
+      forgetSent(m.phone)
       if (phones.length === 0) stopLevels()
       return
     }
     case 'tac':
       // Answers and other people's strokes from the room reach the deck tabs too (they have no room socket of their own).
-      if (hasLocal()) localSink?.(undefined, m as unknown as Record<string, unknown>)
+      toLocalDecks(m as unknown as Record<string, unknown>)
       return
     case 'deck_cmd':
       applyCommand(m.action, m.args, m.from)
@@ -686,124 +630,6 @@ sessionStore.subscribe(() => {
   const inRoom = sessionStore.get().phase === 'room'
   if (inRoom && !wasInRoom) void readDevices()
   wasInRoom = inRoom
-})
-
-// ---- clips: PC to phone ----------------------------------------------------------------------------
-
-/** Per phone: the clip ids it has been sent. A phone that joins again starts empty (it may have reloaded). */
-const sentTo = new Map<string, Set<string>>()
-/** Clips from before this page loaded are not new: they only go out as a joining phone's backlog. */
-const pageStart = Date.now()
-
-function toBase64(bytes: Uint8Array): string {
-  let s = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(s)
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-/** A yield that a background tab does not slow down (timers there wait at least 1 s; messages do not). */
-const yieldNow = () =>
-  new Promise<void>((r) => {
-    const ch = new MessageChannel()
-    ch.port1.onmessage = () => r()
-    ch.port2.postMessage(0)
-  })
-void sleep
-
-interface ClipJob {
-  c: Clip
-  to?: string
-  req: boolean
-  cancel: boolean
-}
-
-/** Sends one clip in order, a few pieces per turn, holding back while the socket is backed up so voice messages are never late. */
-async function sendClip(job: ClipJob): Promise<void> {
-  const { c, to, req } = job
-  const total = Math.max(1, Math.ceil(c.blob.size / CLIP_CHUNK_BYTES))
-  for (let seq = 0; seq < total; seq++) {
-    let spins = 0
-    while (!canSendPiece(deckBuffered())) {
-      if (!deckStore.get().phones.length || job.cancel) return
-      // Short waits by message, not timer, so a hidden tab keeps its pace; back off a little if the socket stays full.
-      if (++spins > 200) await sleep(20)
-      else await yieldNow()
-    }
-    if (!deckStore.get().phones.length || job.cancel) return
-    const bytes = new Uint8Array(await c.blob.slice(seq * CLIP_CHUNK_BYTES, (seq + 1) * CLIP_CHUNK_BYTES).arrayBuffer())
-    const meta = seq === 0 ? { kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, mime: c.blob.type || 'video/mp4', ms: c.ms, ...(req ? { req: true } : c.kind === 'death' ? { death: true } : {}) } : undefined
-    if (!out({ t: 'deck_clip', id: c.id, seq, total, d: toBase64(bytes), ...(meta ? { meta } : {}), ...(to ? { to } : {}) })) return
-    if ((seq + 1) % PIECES_PER_TICK === 0) await yieldNow()
-  }
-}
-
-/** One clip at a time (the phone keeps one in flight). A clip the user asked for goes first and stops the one being sent. */
-const clipJobs: ClipJob[] = []
-let clipCurrent: ClipJob | null = null
-async function pumpClips() {
-  if (clipCurrent) return
-  while (clipJobs.length) {
-    clipCurrent = clipJobs.shift()!
-    const job = clipCurrent
-    await sendClip(job).catch(() => undefined)
-    // An interrupted automatic clip is sent again after the one asked for.
-    if (job.cancel && !job.req) clipJobs.push({ ...job, cancel: false })
-    clipCurrent = null
-  }
-}
-function queueClip(c: Clip, to?: string, req = false) {
-  const targets = to ? [to] : deckStore.get().phones.map((p) => p.id)
-  if (!req) targets.forEach((id) => sentTo.set(id, (sentTo.get(id) ?? new Set()).add(c.id)))
-  const job: ClipJob = { c, to, req, cancel: false }
-  if (req) {
-    for (let i = clipJobs.length - 1; i >= 0; i--) if (clipJobs[i].req) clipJobs.splice(i, 1) // only the newest ask counts
-    clipJobs.unshift(job)
-    if (clipCurrent && !(clipCurrent.req && clipCurrent.c.id === c.id)) clipCurrent.cancel = true
-  } else if (c.kind === 'death') clipJobs.splice(clipJobs.findIndex((j) => !j.req) === -1 ? clipJobs.length : clipJobs.findIndex((j) => !j.req), 0, job)
-  else clipJobs.push(job)
-  void pumpClips()
-}
-
-/** The Moments list (no video): every clip's facts, newest first. */
-function sendClipList(to?: string) {
-  const list: DeckClipInfo[] = clipsStore.get().clips.map((c) => ({ id: c.id, kind: c.kind, title: c.title, map: c.map, round: c.round, at: c.at, ms: c.ms, saved: !!c.saved, match: c.match ?? '', ...(c.parent ? { parent: c.parent } : {}), ...(c.owner ? { owner: c.owner } : {}), ...(c.nade ? { nade: c.nade } : {}), ...(c.side ? { side: c.side } : {}) }))
-  out({ t: 'deck_clip', id: CLIP_LIST_ID, seq: 0, total: 1, d: toBase64(new TextEncoder().encode(JSON.stringify(list))), ...(to ? { to } : {}) })
-}
-
-/** A phone just joined: the newest death clip and the last 3 others it does not have yet. */
-function sendBacklog(phone: string) {
-  const has = sentTo.get(phone) ?? new Set<string>()
-  // Only the newest death clip: the rest the phone fetches when they are opened in Moments.
-  for (const c of backlog(clipsStore.get().clips.filter((x) => !x.parent), has).filter((x) => x.kind === 'death').slice(0, 1)) queueClip(c, phone)
-}
-
-clipsStore.subscribe(() => {
-  const phones = deckStore.get().phones
-  if (!phones.length) return
-  // Full-quality death clips stay in Moments: the phones got the small one at once (below), or cut it themselves.
-  // Lineups wait in the library until the phone asks for one.
-  const fresh = clipsStore.get().clips.filter((c) => c.at >= pageStart && !c.parent && c.kind !== 'death' && c.kind !== 'lineup')
-  for (const c of fresh.reverse()) {
-    const lacking = phones.filter((p) => !sentTo.get(p.id)?.has(c.id))
-    if (lacking.length === phones.length) queueClip(c)
-    else lacking.forEach((p) => queueClip(c, p.id))
-  }
-})
-
-// ---- the death clip, small and at once ---------------------------------------------------------------------------
-
-// Phones that stream the live video build the clip themselves; the others get the small clip, sent at once (not behind
-// a bigger clip in the queue: the phone keeps two clips in flight).
-phoneDeathClip.subscribe(() => {
-  const d = phoneDeathClip.get().clip
-  if (!d) return
-  const c = { ...d, kind: 'death' } as Clip
-  for (const p of deckStore.get().phones) {
-    if (streamingTo(p.id)) continue
-    sentTo.set(p.id, (sentTo.get(p.id) ?? new Set()).add(c.id))
-    void sendClip({ c, to: p.id, req: false, cancel: false }).catch(() => undefined)
-  }
 })
 
 initDeckRtc((to, msg) => out({ ...msg, to }))

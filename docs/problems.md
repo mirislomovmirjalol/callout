@@ -82,7 +82,7 @@ Why it is off by default (bench of 2026-12-19, per word: at least 90 % of the en
 start lost): in a quiet room it lets through 41 of 59 normal callouts against 52 of 59 for the old -50 gate, and none
 of 8 callouts said 16 dB softer than usual (old gate: 6 of 8). That is the same cost as the Loud club gate at -38,
 so in Loud club it costs nothing extra. A mic moved 12 dB further from the mouth is not relearned within 40 s.
-A version that lifts only as much as the room needs (branch `t3/5def473b`, not merged) matches the old gate in a
+A version that lifts only as much as the room needs (git tag `archive/adaptive-gate`, not merged) matches the old gate in a
 quiet room, but it leaks for 0.6-0.8 s each time neighbors start shouting (10.2 % open at 14 dB under you against
 3.8 %), and it loses the same quiet callouts as soon as your own soft words teach it the room level.
 

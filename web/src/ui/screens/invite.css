@@ -1,6 +1,6 @@
 /* The invite (components/tray/steps.tsx, InviteBody), SPEC-room-v2: the word is the hero. The host in small type,
    the word, "Say it out loud", Copy link and Share, the QR in a darker shade of the room colour, Change the word.
-   A phone on its side: the word and the QR side by side. Values: design/prototype-room/css/app.css (.invite).
+   A phone on its side: the word and the QR side by side.
    Prefix iv-. */
 
 .iv { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-bottom: 4px; text-align: center; }

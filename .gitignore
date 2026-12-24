@@ -3,7 +3,6 @@ node_modules/
 
 # Build output
 /callout
-/callout.exe
 /server/callout
 /server/dist/*
 !/server/dist/.gitkeep
@@ -13,19 +12,15 @@ node_modules/
 
 # Local state
 .env
-.run/
-/snapshots/
 /e2e/screenshots/
 .DS_Store
 /desktop/target/
 /desktop/target-*/
 /cloud/target/
-.claude/worktrees/
 /desktop/dist/
 
-# cloud local state
+# Cloud local state
 /cloud/dist/
 /cloud/build/
 /cloud/.wrangler/
 /cloud/.wrangler-test/
-/screenshots/

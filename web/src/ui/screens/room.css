@@ -1,6 +1,6 @@
 /* The room (pages/Room.tsx, RoomDock.tsx, SidePanel.tsx, MicRow.tsx), SPEC-room-v2. Prefix rm-. The old names that
    stay (.room, .room-main, .stage, .people-area, .person, .nudge, .dockwrap, .dock, .dbtn) are read by logic and by
-   the screen tests. Values: design/prototype-room/css/app.css. The card is in cards.css.
+   the screen tests. The card is in cards.css.
 
    A grid, so nothing covers anyone: the card, the people (the mic check under them), the dock in its own track.
    <html data-short> (under 620 high) makes the card and the check smaller; <html data-big> (wide, 1100 and up) keeps
@@ -261,7 +261,7 @@
 @keyframes rm-panel-out { to { opacity: 0; transform: translateX(16px); } }
 :root[data-kb] .rm-panel { animation-duration: 1ms; }
 .rm-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px 12px; }
-/* Half of what the close button leaves, as in the prototype (a spacer shares the rest): 142 px in a 360 panel. */
+/* Half of what the close button leaves (a spacer shares the rest): 142 px in a 360 panel. */
 .rm-panel-switch { flex: 0 1 calc((100% - 52px) / 2); min-width: 0; max-width: 260px; }
 :root[data-input=touch] .rm-panel-switch .ui-tabs-list .ui-tab::before { content: ""; position: absolute; inset: -5px 0; }
 .rm-panel-body { flex: 1; display: flex; flex-direction: column; min-height: 0; animation: ui-fade 200ms var(--ease-out); }

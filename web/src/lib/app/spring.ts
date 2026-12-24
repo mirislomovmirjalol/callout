@@ -1,4 +1,4 @@
-// One small spring on rAF, ported from the approved prototype (design/prototype/js/core.js).
+// One small spring on rAF.
 // It retargets from its current position and velocity, so an interrupted motion never restarts.
 
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches

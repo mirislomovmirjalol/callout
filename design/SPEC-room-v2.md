@@ -5,13 +5,9 @@ inside **Sound places**. Everything else there stays: layout modes, Home, sign i
 in [SPEC.md](SPEC.md) (plain ground, vivid objects, Onest, one tray). Where this file and those differ, this file wins.
 
 The old rule still wins every argument: your voice reaches your team fast and nothing may add delay to the voice path. The one
-exception asked for here is Voice positions (about 15 ms). The owner decides that one (see Open questions).
+exception is Voice positions (about 15 ms), which are off by default.
 
-- **Prototype:** open `design/prototype-room/index.html` straight from the disk. It needs no server and no build. Pick a screen, the number of people, a state and a size.
-  `app.html#s=settings&n=5&inset=iphone` opens one screen on its own, at the size of the browser window (`inset=iphone` adds the iPhone's notch and home bar). The address keys are listed at the top of `js/app.js`.
-- **Screenshots:** `design/prototype-room/shots/<size>-<screen>.png`. The app as it is today: `shots/before/before-<size>-<screen>.png`.
-  To take them again run `node design/prototype-room/shots.mjs` (it uses Playwright from `e2e/`, so run `cd e2e && pnpm install` once first).
-  The script also checks that nothing overlaps or is cut off.
+- **Status:** approved on 2026-12-20 and built. The clickable prototype and its screenshots are in git history (`git show 827c9d7:design/prototype-room/`).
 
 ## What changes and why
 
@@ -21,7 +17,7 @@ exception asked for here is Voice positions (about 15 ms). The owner decides tha
 | "More" holds Voice positions, Recording, CS2, Voice lab and Vibration | "More" is gone. Every row sits in a group named for what you want to do | Nobody looks under "More" |
 | Moments and Plans are tabs in the main bar. Record, Phone and CS2 are tiles in the room | All of them move to Settings, Game tools | The room shows only the room |
 | The mic check is a page that few people find | After joining on a new network, the room asks for 5 seconds of talk. You get one line of result and an Undo | Clubs are loud, and the right setting matters most |
-| Voice positions are off by default and off with 2 people | On by default, also with 2 people. Drag the seats | You can tell who talks |
+| Voice positions are off by default and off with 2 people | Off by default (decided 2026-12-24); switched on, they work with 2 people too. Drag the seats | You can tell who talks |
 | The chat waits for the server | Your message shows at once. Quick words, polls, pick a player, coin flip | It feels instant and is more fun |
 | The invite is a long link | A word link like `…/r/billz`, with Copy, Share and a QR | You can say it out loud across the club |
 | Settings and the "Noise" button sit in the dock | The settings button moves to the room card, next to Invite. The dock has 5 buttons: Deafen, Chat, Mic, Sounds, Leave | The mic sits in the middle, under your thumb |
@@ -200,7 +196,7 @@ The level is the screen you reach it on. 1 is the settings list, 2 is a page ope
 | Soundboard volume | Alerts | 2 | What I hear, Volumes, and in Sounds | 2 |
 | Voice assistant (language, volume, events, Hear it) | Alerts, Voice assistant | 3 | Alerts, opens in place | 2 |
 | Vibration | More | 2 | Alerts | 2 |
-| Voice positions (off by default) | More, Voice positions | 3 | What I hear, on by default, with the seats | 2 |
+| Voice positions (off by default) | More, Voice positions | 3 | What I hear, with the seats | 2 |
 | Your own voice position | your person tray | – | What I hear, drag your seat | 2 |
 | Shortcuts | More, Shortcuts | 3 | App, Shortcuts (also the ? key) | 2 |
 | Appearance (System, Light, Dark) | Settings list | 1 | App | 2 |
@@ -267,7 +263,7 @@ The rules:
 
 ## Open questions for the owner
 
-1. **Voice positions on by default adds about 15 ms.** With Loud club that is about 62 ms in all. Is that worth "you can tell who talks"? If not, keep it on only in quiet places.
+1. **Voice positions:** answered 2026-12-24, off by default. In real matches voices from several sides were hard to follow.
 2. **Word links.** A plain word ("billz", "match") can collide or be guessed. The choice: give each room a random tail when its word is taken (`billz-7`), or only a word for members-only rooms.
    The host name is also long to say out loud. A short domain would help a lot.
 3. **Mic check timing.** It runs after joining, on a new network only. Should friends hear you during those 5 seconds (proposed: yes, it is just "Rush B, flash long"), or should the mic wait until it is tuned?

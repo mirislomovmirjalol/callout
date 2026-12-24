@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { command, deck, setDeafened, setMuted } from './client'
 import { Filled, Glyph } from './icons'
 import { Circle, LiveCircle, Sheet, SwitchRow } from './ui'
-import { RESIZE, Spring } from './spring'
+import { RESIZE, Spring } from '@/lib/app/spring'
 import { usePresence } from '@/lib/app/presence'
 import { prettySpace, tick } from './util'
 import { colorVar, GLYPHS, roomLook } from '@/lib/room/identity'
@@ -71,7 +71,7 @@ function Person({ p, slot, size, leaving, arrive, onOpen }: { p: DeckPerson; slo
     arrived.current = false
     if (!node || matchMedia('(prefers-reduced-motion: reduce)').matches || !(first || leaving)) return
     // v runs 1 to 0 when somebody arrives and 0 to 1 when they leave.
-    const sp = new Spring(leaving ? 0 : 1, { ...RESIZE })
+    const sp = new Spring(leaving ? 0 : 1, RESIZE)
     sp.on = (v) => {
       node.style.opacity = String(1 - v)
       node.style.transform = leaving ? `scale(${1 - 0.18 * v})` : `translateY(${18 * v}px) scale(${1 - 0.18 * v})`

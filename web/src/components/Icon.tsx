@@ -1,7 +1,7 @@
 import type { SVGProps } from 'react'
 import type { GlyphName } from '@/lib/room/identity'
 
-/** Outline icons for rows and the dock: 1.75 stroke, rounded. Paths come from the approved prototype. */
+/** Outline icons for rows and the dock: 1.75 stroke, rounded. */
 const PATHS = {
   plan: '<path d="M4 6.5l5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.5v13M15 6.5v13"/>',
   record: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/>',

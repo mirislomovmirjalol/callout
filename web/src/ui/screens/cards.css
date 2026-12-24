@@ -61,7 +61,7 @@
 /* ======================================================================================== the header
    SPEC-room-v2, Room: the glyph, the name and "5 here" (it opens Channels), Invite and Settings as glass buttons on
    the right, the voice line along the bottom. Several channels: their pills under the name. A new chat message shows
-   for 4 seconds as a glass pill in the lower band. Values: design/prototype-room/css/app.css (.hdr).
+   for 4 seconds as a glass pill in the lower band.
    Keyed to .l-room and the <html> flags only: the face also flies as a clone (lib/app/travel.ts). */
 .rcard.hdr { height: 100%; border-radius: var(--r-xl); }
 :root[data-short] .rcard.hdr { border-radius: 28px; }
@@ -184,7 +184,7 @@
 .l-room:has(> .rc-peek:not([data-out])) > .vline { opacity: .22; }
 /* With channel pills there is no room left for the line (but for the tall card of a phone on its side). */
 .l-room:has(.rc-chans) > .vline { display: none; }
-/* The pills hold the band the peek shows in (the prototype draws no pills): they step out while it is there, so a
+/* The pills hold the band the peek shows in: they step out while it is there, so a
    tap meant for a channel never opens the chat, and come back after. */
 .l-room > .rc-chans { transition: opacity 200ms var(--ease-out), visibility 0s; }
 :root:not([data-layout=side]) .l-room:has(> .rc-peek:not([data-out])) > .rc-chans { opacity: 0; visibility: hidden; transition: opacity 200ms var(--ease-out), visibility 0s 200ms; }

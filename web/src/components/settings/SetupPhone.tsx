@@ -1,5 +1,5 @@
 // The Phone tile's live half: it needs the pairing code (deck-host), which loads with the call code.
-import { useDeck } from '@/lib/phone/deck-host'
+import { useDeck } from '@/lib/phone/deck-wire'
 import { t } from '@/lib/i18n'
 import { phoneTile } from './Setup'
 

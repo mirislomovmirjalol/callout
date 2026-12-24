@@ -76,6 +76,11 @@ whether its reason still holds.
 - **Why:** the browser's direct playback cannot go above 100%. Only boosted people pay the extra delay, not everyone.
 - **Cost:** boosting adds delay, and the app says so. It is better if the quiet person raises their mic volume.
 
+### Voice positions are off by default
+
+- **Why:** in real matches, voices coming from several sides were hard to follow (2026-12-24). Everybody in the middle is easier, and it is also about 16 ms faster.
+- **Cost:** you tell voices apart by sound and by the circles only. The switch is in Settings, What I hear.
+
 ### Voice positions: a simple head model, not the browser's HRTF
 
 - **Why:** a friend's voice should come from where they sit. The near ear gets the voice untouched. The far ear gets it up to 0.6 ms later, darker (up to -10 dB above 1.6 kHz) and a little quieter (up to -4 dB), like behind a real head. It adds nothing to the near ear and costs about 1% of one CPU core for 9 voices. The browser's HRTF panner added about 6 ms to both ears.

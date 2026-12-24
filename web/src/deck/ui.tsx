@@ -2,7 +2,7 @@
 import { t } from '@/lib/i18n'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Glyph, Icon } from './icons'
-import { Spring } from './spring'
+import { OPEN, Spring } from '@/lib/app/spring'
 import { select } from '@/lib/app/haptics'
 import { colorOf } from './util'
 import { levels } from './client'
@@ -70,7 +70,7 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
     const el = sheet.current
     if (!mounted || !el) return
     if (!spring.current) {
-      spring.current = new Spring(el.offsetHeight + 40, { k: 1300, c: 72 })
+      spring.current = new Spring(el.offsetHeight + 40, OPEN)
       spring.current.on = apply
     }
     const sp = spring.current
@@ -92,7 +92,7 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
         sp.v = v
         apply(y)
       } else if (sp.x === sp.t && sp.t > 0 && !drag.current) sp.set(el.offsetHeight + 40)
-      void sp.to(0, { k: 1300, c: 72 })
+      void sp.to(0, OPEN)
     } else {
       // Close: 140 ms, accelerating (the one ease-in, it is leaving the screen), transform and opacity only, handed
       // to the compositor. It unmounts when it ends, not when a spring has crept to rest.
@@ -160,7 +160,7 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
           const sp = spring.current
           if (!d || !sp) return
           if (sp.x > 90 || d.vy > 0.6) onClose()
-          else void sp.to(0, { k: 1300, c: 72 })
+          else void sp.to(0, OPEN)
         }}
       >
         <div className="sh">
