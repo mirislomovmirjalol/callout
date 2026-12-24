@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { backlog, canSendPiece, keepClips } from '../src/lib/clip-send-core.ts'
-import { clipRange, fitSize, nextProfile, spanUs, type Piece } from '../src/lib/recorder-core.ts'
+import { backlog, canSendPiece, keepClips } from '../src/lib/clips/clip-send-core.ts'
+import { clipRange, fitSize, nextProfile, spanUs, type Piece } from '../src/lib/clips/recorder-core.ts'
 
 const c = (id: string, kind: string) => ({ id, kind })
 

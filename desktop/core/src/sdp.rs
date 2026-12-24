@@ -1,5 +1,5 @@
 //! SDP munging for low-latency voice: tune the Opus fmtp line and ask for 10 ms packets. A line for line port of
-//! web/src/lib/sdp.ts; everything else in the SDP is left alone.
+//! web/src/lib/call/sdp.ts; everything else in the SDP is left alone.
 
 const OPUS_PARAMS: [(&str, &str); 7] = [
     ("minptime", "10"),

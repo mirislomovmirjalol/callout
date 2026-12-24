@@ -1,4 +1,4 @@
-/* Sounds (components/Sounds.tsx), Your voice (VoiceFx.tsx) and Replay (Replay.tsx): in the tray and in the side panel.
+/* Sounds (components/room/Sounds.tsx), Your voice (VoiceFx.tsx) and Replay (Replay.tsx): in the tray and in the side panel.
    Prefix rm-. Tiles on the surface, colour only in the small squares. */
 
 .rm-sounds { display: flex; flex-direction: column; gap: 16px; }

@@ -8,4 +8,4 @@ export function prettySpace(space: string): string {
 }
 
 /** A light tap on press (Android vibrates, iOS 18+ plays its switch haptic). Settings have a switch for it. */
-export { tap as tick } from '@/lib/haptics'
+export { tap as tick } from '@/lib/app/haptics'

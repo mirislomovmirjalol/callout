@@ -14,7 +14,7 @@ heard, nothing is installed. Nothing here may add delay to the voice path.
 4. **Fit the space, not the device.** Layout comes from width, height and input, never from a device name.
 
 ## Layout modes
-`lib/layout.ts` is the one source. It sets `data-layout` and `data-input` on `<html>`, before first paint by a small inline
+`lib/app/layout.ts` is the one source. It sets `data-layout` and `data-input` on `<html>`, before first paint by a small inline
 script in index.html and then on every resize. CSS selects on those attributes. No other width media queries for layout, no
 `innerWidth >= 900` checks in components: use `useLayout()` / `layout()`.
 

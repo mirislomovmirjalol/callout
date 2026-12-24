@@ -1,8 +1,8 @@
 // More tab: what is not needed mid-round. Audio, the language, and the way out to the normal app. Solo has no call: no Audio.
 import { Filled, Icon } from './icons'
 import { Square } from './ui'
-import { select } from '@/lib/haptics'
-import { stayInNormalApp } from '@/lib/deck-optout'
+import { select } from '@/lib/app/haptics'
+import { stayInNormalApp } from '@/lib/phone/deck-optout'
 import { LANGS, lang, setLang, t } from '@/lib/i18n'
 
 const Chevron = () => <Icon name="chevr" size={20} className="chev" />

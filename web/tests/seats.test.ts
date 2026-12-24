@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FRAME_RATE, LeakMeter, farther, orders, solveSeats, type Row } from '../src/lib/seats-core.ts'
+import { FRAME_RATE, LeakMeter, farther, orders, solveSeats, type Row } from '../src/lib/audio/seats-core.ts'
 
 const lcg = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 

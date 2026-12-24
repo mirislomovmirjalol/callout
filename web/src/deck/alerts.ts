@@ -1,5 +1,5 @@
 import { deck, type TimelineItem } from './client'
-import { useStore } from '@/lib/store'
+import { useStore } from '@/lib/app/store'
 
 /** The PC's notices plus the mutes this page noticed, newest first. */
 export function useAlerts(): TimelineItem[] {

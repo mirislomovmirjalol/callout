@@ -123,7 +123,7 @@ pub struct Target {
 const MAX_SPACE: usize = 40;
 
 /// Lowercase, spaces to hyphens, strip anything outside `[a-z0-9-]`, cap at 40, no leading hyphens
-/// (`finalizeSpace` in web/src/lib/router.ts).
+/// (`finalizeSpace` in web/src/lib/app/router.ts).
 pub fn sanitize_space(input: &str) -> String {
     let mut out = String::new();
     let mut pending_hyphen = false;

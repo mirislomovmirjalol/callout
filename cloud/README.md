@@ -14,7 +14,7 @@ WebRTC signal relay, and serves the web app.
 
 ## Differences from the Go server
 
-- The web app opens `/ws?space=<space>` (one-line change in `web/src/lib/signaling.ts` and `session.ts`) so the socket can be routed to that space's object before any message arrives. Without `?space=` the Worker still works: it accepts the socket, waits for `join`, then relays to the object. That path cannot hibernate, so it is only for raw clients such as `e2e/channels.mjs`.
+- The web app opens `/ws?space=<space>` (one-line change in `web/src/lib/call/signaling.ts` and `session.ts`) so the socket can be routed to that space's object before any message arrives. Without `?space=` the Worker still works: it accepts the socket, waits for `join`, then relays to the object. That path cannot hibernate, so it is only for raw clients such as `e2e/channels.mjs`.
 - A `join` whose space differs from `?space=` gets `bad_request`.
 - Cloudflare Realtime TURN uses `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` (the Go server calls them `CF_TURN_*`). See "TURN relay" below.
 - `/download/callout-ptt.exe` is served only if the file is in the build (`cloud/dist/download/`).
@@ -68,7 +68,7 @@ BASE_URL=http://localhost:8109 node ../e2e/accounts.mjs   # API plus real browse
 ## New-player step counts
 
 `POST /api/count {step}` adds one to today's number for a step (`opened`, `shared`, `scanned`, `replay`, `back`). Each
-device sends a step at most once a day (`web/src/lib/count.ts`); only the totals are kept, no id or IP. Read them:
+device sends a step at most once a day (`web/src/lib/app/count.ts`); only the totals are kept, no id or IP. Read them:
 
 ```sh
 npx -y wrangler@4 d1 execute DB --remote --command "SELECT day, step, n FROM counts ORDER BY day DESC, step"

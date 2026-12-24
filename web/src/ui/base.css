@@ -109,7 +109,7 @@ kbd { font-family: inherit; }
 /* Keyboard actions (M, D) change instantly: Room sets data-kb on <html> for a frame. */
 :root[data-kb] *, :root[data-kb] *::before, :root[data-kb] *::after { transition: none !important; }
 
-/* The theme switch crossfades (lib/theme.ts adds .tt for 450 ms). */
+/* The theme switch crossfades (lib/app/theme.ts adds .tt for 450 ms). */
 body.tt, body.tt * { transition: background-color 400ms var(--ease-out), color 400ms var(--ease-out), border-color 400ms var(--ease-out), fill 400ms var(--ease-out), stroke 400ms var(--ease-out) !important; }
 
 /* Installed desktop app with Window Controls Overlay: the title bar strip drags the window; controls in it do not. */

@@ -3,8 +3,8 @@ import { useRef, type CSSProperties } from 'react'
 import { command, deck } from './client'
 import { Filled } from './icons'
 import { tick } from './util'
-import { colorVar, type ObjectColor } from '@/lib/identity'
-import { useStore } from '@/lib/store'
+import { colorVar, type ObjectColor } from '@/lib/room/identity'
+import { useStore } from '@/lib/app/store'
 
 type IconName = Parameters<typeof Filled>[0]['name']
 const ICON: Record<string, IconName> = {

@@ -73,7 +73,7 @@ test('only the new game shape is read from DeckState', () => {
 })
 
 // ---- grenades, round clock, edge cues ----
-import { clockStep, clockView, detectThrow, nadeView, NO_CLOCK, roundTimeFor, T } from '../src/lib/nades-core.ts'
+import { clockStep, clockView, detectThrow, nadeView, NO_CLOCK, roundTimeFor, T } from '../src/lib/game/nades-core.ts'
 import { edgeCue, historyCells } from '../src/deck/game-core.ts'
 
 test('a throw is a drop of the grenade in hand', () => {

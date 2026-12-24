@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { isReplayKey, MIN_TALK_MS, REPLAY_MS } from '../src/lib/replay-core.ts'
-import { VOICE_FX } from '../src/lib/voice-fx-core.ts'
+import { isReplayKey, MIN_TALK_MS, REPLAY_MS } from '../src/lib/audio/replay-core.ts'
+import { VOICE_FX } from '../src/lib/audio/voice-fx-core.ts'
 
 const bytes = readFileSync(new URL('../public/worklets/fx.wasm', import.meta.url))
 

@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-// Messages exchanged with the browser. Mirrored by web/src/lib/protocol.ts.
+// Messages exchanged with the browser. Mirrored by web/src/lib/call/protocol.ts.
 
 type inMsg struct {
 	T        string          `json:"t"`

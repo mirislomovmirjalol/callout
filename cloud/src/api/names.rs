@@ -23,7 +23,7 @@ const TTL_MS: u64 = 24 * 60 * 60 * 1000;
 const MAX_WANT: usize = 8;
 
 /// Names nobody can have: every first path segment the app or the servers answer to, so `/<name>` never hides a page
-/// or a file. Keep in step with RESERVED in web/src/lib/names-core.ts and server/roomnames.go (web/tests/names.test.ts
+/// or a file. Keep in step with RESERVED in web/src/lib/room/names-core.ts and server/roomnames.go (web/tests/names.test.ts
 /// compares the three lists).
 pub const RESERVED: &[&str] = &[
     "admin", "api", "app", "assets", "clips", "d", "deck", "deck-tab", "download", "f", "favicon", "fonts", "healthz", "help", "home", "icons", "index", "j", "join", "live", "login", "manifest", "moments", "new",

@@ -4,7 +4,7 @@ User decisions (2026-12-17):
 - Valve radar images (web/public/radar/*.webp, from the game's overviews). Done: `web/src/deck/maps/index.ts` (`mapFor`, `floorOf`, `MAPS`).
 - Trails: lines with a gradient (old = faint, new = bright) showing where me and each teammate have been **this round**.
 - Grenade timers: estimate from the throw moment. Must match the game closely; the user will test in game. If unusable we remove it.
-  Keep every timing constant in ONE file (`web/src/lib/nades-core.ts`) so it can be tuned.
+  Keep every timing constant in ONE file (`web/src/lib/game/nades-core.ts`) so it can be tuned.
 - Warnings are SILENT: no sound, no vibration. Only pulsing screen borders.
 - Bomb clock, round clock, edge warnings, round history: yes.
 - Tap-to-ping: NO. Instead a **tactics board**: draw on the real radar, colours, easy erase, shared with the room.

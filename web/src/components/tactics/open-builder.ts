@@ -1,6 +1,6 @@
 // Opens the plan builder from any screen (Home, the app bar, the Plans page, the room). The builder itself is
 // components/tactics/PlanBuilderHost.tsx, mounted once in App.tsx. Keep this file tiny: it is imported eagerly.
-import { createStore } from '@/lib/store'
+import { createStore } from '@/lib/app/store'
 
 export interface BuilderState {
   open: boolean

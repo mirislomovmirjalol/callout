@@ -1,5 +1,5 @@
 import type { SVGProps } from 'react'
-import type { GlyphName } from '@/lib/identity'
+import type { GlyphName } from '@/lib/room/identity'
 
 /** Outline icons for rows and the dock: 1.75 stroke, rounded. Paths come from the approved prototype. */
 const PATHS = {

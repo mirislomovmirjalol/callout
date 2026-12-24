@@ -4,7 +4,7 @@ import './media.css'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { edgeCue, gameOf, type EdgeCue } from './game-core'
 import { deck } from './client'
-import { useStore } from '@/lib/store'
+import { useStore } from '@/lib/app/store'
 
 export function EdgePulse() {
   const st = useStore(deck, (s) => s.state)

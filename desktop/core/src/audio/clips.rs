@@ -1,4 +1,4 @@
-//! Cues (synthesised, a port of web/src/lib/sounds.ts) and soundboard clips (shared/sounds/*.wav).
+//! Cues (synthesised, a port of web/src/lib/audio/sounds.ts) and soundboard clips (shared/sounds/*.wav).
 //! Both live in one table of 48 kHz mono clips; the mixer plays them by index.
 
 use super::{dsp::Biquad, wav};

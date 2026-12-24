@@ -1,20 +1,20 @@
 // The plan builder: full screen on a phone, a large window on a desktop. Opened by openPlanBuilder({map?, plan?}).
 // New plan: map, side and a starter (A execute, B execute, mid, rush, default, retake, save) give a usable plan in one
 // tap. Then the radar: pick a role, pick a tool (path, a grenade, spot, erase), draw. Every change saves by itself
-// (lib/playbook.ts); undo takes the last one back; delete offers an undo toast. Keys on a desktop: 1-6 roles, P path,
+// (lib/game/playbook.ts); undo takes the last one back; delete offers an undo toast. Keys on a desktop: 1-6 roles, P path,
 // S F M H grenades, O spot, E erase, Ctrl/Cmd+Z undo, Escape closes.
 import '@/ui/screens/plan.css'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ACTIVE, mapFor, MAPS } from '@/deck/maps'
-import { gameStore } from '@/lib/game'
-import { success, tap } from '@/lib/haptics'
+import { gameStore } from '@/lib/game/game'
+import { success, tap } from '@/lib/app/haptics'
 import { t } from '@/lib/i18n'
-import { MAX_ROLES, newRole, ROLE_COLORS, SHOP, type Plan, type Role } from '@/lib/playbook-core'
-import { deletePlan, playbook, savePlan, type PlanItem } from '@/lib/playbook'
-import { STARTERS, starterPlan } from '@/lib/playbook-starters'
-import { sessionStore } from '@/lib/session-state'
-import { useStore } from '@/lib/store'
-import { plans, sendShow } from '@/lib/tactics'
+import { MAX_ROLES, newRole, ROLE_COLORS, SHOP, type Plan, type Role } from '@/lib/game/playbook-core'
+import { deletePlan, playbook, savePlan, type PlanItem } from '@/lib/game/playbook'
+import { STARTERS, starterPlan } from '@/lib/game/playbook-starters'
+import { sessionStore } from '@/lib/call/session-state'
+import { useStore } from '@/lib/app/store'
+import { plans, sendShow } from '@/lib/game/tactics'
 import { IconButton } from '@/ui/kit'
 import { Board, type Tool } from './Board'
 import { money, nadeName, roleColor, Side } from './Job'

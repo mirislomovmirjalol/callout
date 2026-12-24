@@ -1,4 +1,4 @@
-/* Callout seat meter: the ears of the seat finder (src/lib/seats.ts). Input 0 is my raw microphone, inputs 1.. are
+/* Callout seat meter: the ears of the seat finder (src/lib/audio/seats.ts). Input 0 is my raw microphone, inputs 1.. are
  * club teammates' received voices. Every 512 samples it takes the mean square of each input (0 when unconnected)
  * and posts them in batches. Nothing is played: the output stays silent, it is connected only so the node runs.
  *

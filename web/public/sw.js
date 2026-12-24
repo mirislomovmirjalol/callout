@@ -15,7 +15,7 @@
 //  - Pages open from that cache at once, with no network wait. Navigation preload still asks the network in parallel;
 //    that answer is only read in the background, to notice a new deploy sooner (or used when nothing is cached).
 //  - A new build installs in the background and then waits. It never takes over by itself: the page decides when
-//    (web/src/lib/updates.ts), never during a call. A fresh launch gets the newest installed build.
+//    (web/src/lib/app/updates.ts), never during a call. A fresh launch gets the newest installed build.
 //  - The previous build's cache stays, so a tab still running it (say, in a call) keeps finding its files after the
 //    server dropped them. Worklets go to each page from its own build's cache.
 //  - /fonts, /icons, /radar: fixed names, stale-while-revalidate. /api, /ws, /download and other files: network only.
@@ -64,7 +64,7 @@ async function buildOfClient(id) {
   return clientBuilds.get(id) ?? (await metaGet(`client/${id}`))
 }
 
-// ---- calls going on (lib/updates.ts tells each worker of the registration) ----------------------------------------
+// ---- calls going on (lib/app/updates.ts tells each worker of the registration) ----------------------------------------
 
 /** Pages in a call. Install downloads wait for them, so they never compete with a voice on slow club Wi-Fi. */
 const busyPages = new Set()
@@ -140,7 +140,7 @@ async function precache() {
   await metaPut('installed', BUILD)
 }
 
-// No skipWaiting here: the page says when (lib/updates.ts).
+// No skipWaiting here: the page says when (lib/app/updates.ts).
 self.addEventListener('install', (event) => event.waitUntil(precache()))
 
 // ---- activate: take over, keep one build back --------------------------------------------------------------------

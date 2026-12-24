@@ -1,8 +1,8 @@
-// The deck's own copy of the last ~10 s of the PC's small video stream (lib/live-video-core.ts), so a death clip is
+// The deck's own copy of the last ~10 s of the PC's small video stream (lib/clips/live-video-core.ts), so a death clip is
 // ready the moment it is needed: no transfer, the phone muxes it to MP4 itself. The stream comes over a direct WebRTC
 // DataChannel from the PC tab (signalled through the deck relay), or over a BroadcastChannel in a deck tab of the same
 // browser. It only flows while this page is visible, Record is on and the game is live (or CS2 is not connected).
-import { DECK_TAB_PATH } from '@/lib/deck-local-core'
+import { DECK_TAB_PATH } from '@/lib/phone/deck-local-core'
 import {
   LIVE_CHANNEL,
   PHONE_CLIP,
@@ -12,9 +12,9 @@ import {
   unpackChunk,
   type LiveCfg,
   type LiveChunk,
-} from '@/lib/live-video-core'
-import { clipRange, trimCount, type Piece } from '@/lib/recorder-core'
-import { createStore } from '@/lib/store'
+} from '@/lib/clips/live-video-core'
+import { clipRange, trimCount, type Piece } from '@/lib/clips/recorder-core'
+import { createStore } from '@/lib/app/store'
 import { command, deck, setRtcHandler } from './client'
 
 /** `up`: the direct link (or the deck-tab channel) is carrying video. The Game tab shows a small dot. */

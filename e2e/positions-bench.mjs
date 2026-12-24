@@ -9,9 +9,9 @@
 // 2. Cost: VOICES voices (9 by default, a club PC with a full channel) of looped noise through each renderer for
 //    SECONDS seconds; the render time gives the share of one CPU core the renderer needs in real time.
 //
-// The model's numbers come from web/src/lib/positions-core.ts itself, so the bench checks what ships.
+// The model's numbers come from web/src/lib/audio/positions-core.ts itself, so the bench checks what ships.
 import { chromium, webkit } from 'playwright';
-import { ears, SHADOW_HZ } from '../web/src/lib/positions-core.ts';
+import { ears, SHADOW_HZ } from '../web/src/lib/audio/positions-core.ts';
 
 const SECONDS = Number(process.env.SECONDS || 20);
 const VOICES = Number(process.env.VOICES || 9);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pruneIds } from '../src/lib/clips-core.ts'
-import { groupByMatch, matchStep, staleIds } from '../src/lib/moments-core.ts'
+import { pruneIds } from '../src/lib/clips/clips-core.ts'
+import { groupByMatch, matchStep, staleIds } from '../src/lib/clips/moments-core.ts'
 
 test('a match continues on the same map and ends on a new map or a round that goes back', () => {
   const a = matchStep(null, 'de_mirage', 3, 1000)

@@ -4,9 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { command, deck, setChatOpen } from './client'
 import { Circle } from './ui'
 import { Icon } from './icons'
-import { success } from '@/lib/haptics'
-import { useStore } from '@/lib/store'
-import type { ChatMessage } from '@/lib/protocol'
+import { success } from '@/lib/app/haptics'
+import { useStore } from '@/lib/app/store'
+import type { ChatMessage } from '@/lib/call/protocol'
 
 const hhmm = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 

@@ -1,39 +1,39 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ChatBody } from '@/components/ChatPanel'
-import { SoundsBody } from '@/components/Sounds'
+import { ChatBody } from '@/components/room/ChatPanel'
+import { SoundsBody } from '@/components/room/Sounds'
 import { Glyph, Icon } from '@/components/Icon'
 import { PersonCircle } from '@/components/PersonCircle'
-import { HeaderPreview } from '@/components/RoomPreview'
+import { HeaderPreview } from '@/components/room/RoomPreview'
 import { ACCOUNT_STEPS } from '@/components/tray/account-defs'
 import { SETTINGS_STEPS, warmSettings } from '@/components/tray/settings-steps'
 import type { StepDef } from '@/components/tray/step-types'
-import { NameEditor, readJoinInput, roomLink, useNameJoin } from '@/components/InviteLink'
+import { NameEditor, readJoinInput, roomLink, useNameJoin } from '@/components/room/InviteLink'
 import { QrSquares } from '@/components/QrSquares'
 import { tray, type StepName } from '@/components/tray/tray-store'
 import { Btn, PillSlider, Row, Sq, TextField, ToggleRow } from '@/components/tray/ui'
 import '@/ui/screens/trays.css'
 import '@/ui/screens/invite.css'
-import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type RoomLook } from '@/lib/identity'
-import { roomEnd, slugify } from '@/lib/slug'
-import { freeRoomColor, removeRecent, useRoomLook } from '@/lib/recent'
-import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/limits'
-import { api, refreshSquads, useAccount } from '@/lib/account'
-import { enterSpace } from '@/lib/enter'
-import { navigate } from '@/lib/router'
-import { captureCard } from '@/lib/travel'
-import { nameLink, useRoomName } from '@/lib/names'
-import { tap } from '@/lib/haptics'
-import { createChannel, kickFromRoom, moveToChannel, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/session'
-import { setVolume, useSetting } from '@/lib/settings'
-import { ROUTE_LABEL } from '@/lib/stats'
-import { reducedMotion } from '@/lib/spring'
-import { useStore } from '@/lib/store'
-import { sameFields, useSelect } from '@/lib/ui-store'
-import { colorVar } from '@/lib/identity'
+import { GLYPHS, OBJECT_COLORS, roomLook, spaceTitle, type RoomLook } from '@/lib/room/identity'
+import { roomEnd, slugify } from '@/lib/room/slug'
+import { freeRoomColor, removeRecent, useRoomLook } from '@/lib/room/recent'
+import { CHANNEL_CAPACITY, MAX_CHANNELS, MAX_CHANNEL_NAME } from '@/lib/call/limits'
+import { api, refreshSquads, useAccount } from '@/lib/account/account'
+import { enterSpace } from '@/lib/call/enter'
+import { navigate } from '@/lib/app/router'
+import { captureCard } from '@/lib/app/travel'
+import { nameLink, useRoomName } from '@/lib/room/names'
+import { tap } from '@/lib/app/haptics'
+import { createChannel, kickFromRoom, moveToChannel, sessionStore, setAway, setPriority, toggleLocalMute, toggleSoundMute, type PeerView } from '@/lib/call/session'
+import { setVolume, useSetting } from '@/lib/app/settings'
+import { ROUTE_LABEL } from '@/lib/call/stats'
+import { reducedMotion } from '@/lib/app/spring'
+import { useStore } from '@/lib/app/store'
+import { sameFields, useSelect } from '@/lib/app/ui-store'
+import { colorVar } from '@/lib/room/identity'
 import { t } from '@/lib/i18n'
 
 const QuickWords = lazy(() => import('@/components/fun/QuickWords'))
-const PersonPosition = lazy(() => import('@/components/VoiceFeatures').then((m) => ({ default: m.PersonPosition })))
+const PersonPosition = lazy(() => import('@/components/settings/VoiceFeatures').then((m) => ({ default: m.PersonPosition })))
 
 /* ------------------------------------------------------------------ person */
 
@@ -188,7 +188,7 @@ function PeerStatsBody({ id }: { id: string }) {
 /**
  * The word is the hero (SPEC-room-v2, Invite): the host in small type, the word, "Say it out loud", Copy link and
  * Share, the QR in a darker shade of the room colour, Change the word. Copy link gives the word's short link; the QR
- * and the share sheet give the room's own link, which never runs out (lib/names.ts). Without a name server (or for a
+ * and the share sheet give the room's own link, which never runs out (lib/room/names.ts). Without a name server (or for a
  * squad) there is no word: the link and the QR only.
  */
 function InviteBody({ space, locked }: { space: string; locked?: boolean }) {

@@ -1,4 +1,4 @@
-//! The WebSocket to `{server}/ws`, with the same keepalive and reconnect rules as web/src/lib/signaling.ts.
+//! The WebSocket to `{server}/ws`, with the same keepalive and reconnect rules as web/src/lib/call/signaling.ts.
 
 use crate::protocol::{ClientMsg, ServerMsg, parse_server};
 use futures_util::{SinkExt, StreamExt};

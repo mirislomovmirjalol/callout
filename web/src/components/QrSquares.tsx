@@ -6,7 +6,7 @@ export function QrSquares({ text, label, className }: { text: string; label: str
   const [code, setCode] = useState<{ n: number; d: string } | null>(null)
   useEffect(() => {
     let live = true
-    void import('@/lib/qr').then((m) => {
+    void import('@/lib/app/qr').then((m) => {
       if (!live) return
       const q = m.makeQrModules(text)
       let d = ''

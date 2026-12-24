@@ -1,4 +1,4 @@
-import { createStore, useStore } from '@/lib/store'
+import { createStore, useStore } from '@/lib/app/store'
 
 const KEY = 'callout.clubcheck.v1'
 /** Set by the old setup wizard: anyone who finished it has already been offered the check. */

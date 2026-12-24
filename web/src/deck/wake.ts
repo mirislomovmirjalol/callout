@@ -1,6 +1,6 @@
 // Keeps the phone's screen on while the page is open, where the browser allows it (Safari 16.4 and later).
 // The lock is released by the browser whenever the page is hidden, so it is asked for again when it comes back.
-import { createStore } from '@/lib/store'
+import { createStore } from '@/lib/app/store'
 
 const wake = createStore<{ held: boolean; supported: boolean }>({
   held: false,

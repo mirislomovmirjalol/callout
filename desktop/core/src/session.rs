@@ -1,5 +1,5 @@
 //! The engine's brain: one task that owns all state, reacts to commands, the server, the peers, the hotkeys and the
-//! sound card, and publishes a new `State` whenever something visible changed. A port of web/src/lib/session.ts.
+//! sound card, and publishes a new `State` whenever something visible changed. A port of web/src/lib/call/session.ts.
 
 use crate::{
     Action, Channel, ChatMessage, Command, Device, Engine, EngineConfig, Notice, NoticeKind, Person, Phase, Settings, State,

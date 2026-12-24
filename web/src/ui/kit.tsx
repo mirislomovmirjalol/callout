@@ -2,9 +2,9 @@
 // them, so older imports keep working. Variants are props that become data attributes; screens add layout only.
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
-import { clamp, reducedMotion } from '@/lib/spring'
-import { select } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
+import { clamp, reducedMotion } from '@/lib/app/spring'
+import { select } from '@/lib/app/haptics'
+import { cn } from '@/lib/app/utils'
 
 import { createPortal } from 'react-dom'
 import { t } from '@/lib/i18n'

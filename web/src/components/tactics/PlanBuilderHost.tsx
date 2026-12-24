@@ -2,7 +2,7 @@
 // and stays tiny: the builder itself (PlanBuilder.tsx, radar and all) loads only the first time it opens. The undo toast
 // for deleted plans lives here too, so it outlives the builder or list that deleted one.
 import { lazy, Suspense } from 'react'
-import { useStore } from '@/lib/store'
+import { useStore } from '@/lib/app/store'
 import { builder } from './open-builder'
 import { UndoToast } from './undo'
 

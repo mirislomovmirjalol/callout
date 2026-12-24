@@ -3,8 +3,8 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Icon } from '@/components/Icon'
 import { Btn } from '@/components/tray/ui'
 import { t } from '@/lib/i18n'
-import { lookupName } from '@/lib/names'
-import { navigate } from '@/lib/router'
+import { lookupName } from '@/lib/room/names'
+import { navigate } from '@/lib/app/router'
 
 /**
  * `/billz`, the short link of a room's word name. It looks the name up and replaces itself with `/r/<id>`, so the

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { capLive, cleanPrefs, DAY_MS, fitSize, live, mergeItems, mergePrefs, pickPrefs, pushKey, type PutResult, TOMBSTONE_DAYS } from '../src/lib/sync-core.ts'
+import { capLive, cleanPrefs, DAY_MS, fitSize, live, mergeItems, mergePrefs, pickPrefs, pushKey, type PutResult, TOMBSTONE_DAYS } from '../src/lib/account/sync-core.ts'
 
 interface Room {
   space: string

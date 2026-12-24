@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { startPttBridge, stopPttBridge } from '@/lib/ptt'
-import { settingsStore, useSetting } from '@/lib/settings'
+import { startPttBridge, stopPttBridge } from '@/lib/audio/ptt'
+import { settingsStore, useSetting } from '@/lib/app/settings'
 
 // Several screens may want the helper connection at once; stop it only when nobody does.
 let users = 0

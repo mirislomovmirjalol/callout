@@ -5,8 +5,8 @@ import '@/ui/screens/plan.css'
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { mapFor } from '@/deck/maps'
 import { t } from '@/lib/i18n'
-import { MAX_MARKS, ROLE_COLORS, simplify, type Mark, type Nade, type Plan, type Role } from '@/lib/playbook-core'
-import { addPoint, GRID, penPath } from '@/lib/tactics-core'
+import { MAX_MARKS, ROLE_COLORS, simplify, type Mark, type Nade, type Plan, type Role } from '@/lib/game/playbook-core'
+import { addPoint, GRID, penPath } from '@/lib/game/tactics-core'
 
 export type Tool = 'path' | 'nade' | 'spot' | 'erase'
 

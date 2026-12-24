@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { QrModules } from '@/lib/qr'
-import { reducedMotion } from '@/lib/spring'
+import type { QrModules } from '@/lib/app/qr'
+import { reducedMotion } from '@/lib/app/spring'
 import '@/ui/screens/trays.css'
 
 const OUT = 'cubic-bezier(.23,1,.32,1)'
@@ -13,7 +13,7 @@ export function QrDots(props: { text: string; color: string; label: string; intr
   const { text } = props
   useEffect(() => {
     let live = true
-    void import('@/lib/qr').then((m) => live && setQr(m.makeQrModules(text)))
+    void import('@/lib/app/qr').then((m) => live && setQr(m.makeQrModules(text)))
     return () => {
       live = false
     }

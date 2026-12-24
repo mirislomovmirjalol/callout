@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { autoPlan, clipRange, shouldDrop, startIndex, trimCount, wantKeyframe, type Piece } from '../src/lib/recorder-core.ts'
-import { pruneIds } from '../src/lib/clips-core.ts'
+import { autoPlan, clipRange, shouldDrop, startIndex, trimCount, wantKeyframe, type Piece } from '../src/lib/clips/recorder-core.ts'
+import { pruneIds } from '../src/lib/clips/clips-core.ts'
 
 // 30 fps for 40 s, a keyframe each second, timestamps in microseconds.
 const pieces: Piece[] = Array.from({ length: 1200 }, (_, i) => ({ ts: Math.round((i * 1e6) / 30), dur: 33333, key: i % 30 === 0, cfg: 1 }))

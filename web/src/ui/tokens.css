@@ -45,7 +45,7 @@
   --danger: #ff453a;
   --live: #30d158;             /* speaking, recording-safe, connected */
 
-  /* Your own colour: lib/device.ts sets it from your look. Toggles, sliders, focus and live marks wear it. */
+  /* Your own colour: lib/app/device.ts sets it from your look. Toggles, sliders, focus and live marks wear it. */
   --accent: var(--blue);
   --on-accent: #fff;
 
@@ -73,12 +73,12 @@
   --r-lg: 24px;   /* cards, popovers */
   --r-xl: 32px;   /* trays, big cards */
   --r-full: 999px;
-  /* The display's corner radius (lib/device.ts, iPhones only). A tray resting near the bottom corners follows it. */
+  /* The display's corner radius (lib/app/device.ts, iPhones only). A tray resting near the bottom corners follows it. */
   --screen-r: 0px;
 
   /* ---- spacing (4-pt grid) ---------------------------------------------------------------------------------- */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
-  /* Page side margin. lib/layout.ts' data-layout changes it. */
+  /* Page side margin. lib/app/layout.ts' data-layout changes it. */
   --gutter: 16px;
   --tap: 44px;     /* smallest touch target */
 
@@ -113,12 +113,12 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
-  /* The iPhone Duo control rail (lib/device.ts): 0 unless the page runs from the Home Screen and owns the rail. */
+  /* The iPhone Duo control rail (lib/app/device.ts): 0 unless the page runs from the Home Screen and owns the rail. */
   --rail-w: 0px;
   --rail-reserve: 0px;
   /* Installed desktop app with Window Controls Overlay: the strip the OS leaves for our title bar. */
   --titlebar-h: env(titlebar-area-height, 0px);
-  /* The on-screen keyboard (lib/keyboard.ts): how much of the bottom it covers on iOS. 0 where the page resizes. */
+  /* The on-screen keyboard (lib/app/keyboard.ts): how much of the bottom it covers on iOS. 0 where the page resizes. */
   --kb: 0px;
 
   color-scheme: dark;
@@ -153,7 +153,7 @@
   color-scheme: light;
 }
 
-/* Page margins follow the layout mode (lib/layout.ts), never the device. */
+/* Page margins follow the layout mode (lib/app/layout.ts), never the device. */
 :root[data-layout=compact] { --gutter: 16px; }
 @media (min-width: 400px) { :root[data-layout=compact] { --gutter: 20px; } }
 :root[data-layout=side] { --gutter: 16px; }

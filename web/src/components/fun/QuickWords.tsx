@@ -1,6 +1,6 @@
 import { sendWord } from '@/components/fun/words'
 import { tray } from '@/components/tray/tray-store'
-import { CHAT_WORDS } from '@/lib/chat-core'
+import { CHAT_WORDS } from '@/lib/room/chat-core'
 import { t } from '@/lib/i18n'
 
 /** The words in a person's tray. The tray closes, so you see yours pop. */

@@ -1,4 +1,4 @@
-//! How a connection reaches the other person, and the mouth-to-ear delay estimate. A port of web/src/lib/stats.ts.
+//! How a connection reaches the other person, and the mouth-to-ear delay estimate. A port of web/src/lib/call/stats.ts.
 
 use crate::Route;
 

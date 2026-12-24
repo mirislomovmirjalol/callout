@@ -7,7 +7,7 @@
 // changing the noise filter by hand makes the sound place "Custom"; Esc clears the search first, then closes.
 // Phone (393x852): the sheet starts with the search and "Check my mic", then the groups.
 import { chromium } from 'playwright';
-import { ENTRIES } from '../web/src/lib/settings-index.ts';
+import { ENTRIES } from '../web/src/lib/app/settings-index.ts';
 
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
 let failed = 0;

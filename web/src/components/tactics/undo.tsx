@@ -2,8 +2,8 @@
 // (mounted once in App.tsx), so it outlives the builder or list that deleted the plan.
 import { useEffect } from 'react'
 import { t } from '@/lib/i18n'
-import { restorePlan, type PlanItem } from '@/lib/playbook'
-import { createStore, useStore } from '@/lib/store'
+import { restorePlan, type PlanItem } from '@/lib/game/playbook'
+import { createStore, useStore } from '@/lib/app/store'
 
 const UNDO_MS = 6000
 const undo = createStore<{ item: PlanItem | null; at: number }>({ item: null, at: 0 })

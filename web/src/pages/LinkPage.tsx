@@ -4,11 +4,11 @@ import { Glyph, Icon } from '@/components/Icon'
 import { Notice, say } from '@/components/account/account-ui'
 import { AuthForm, type AuthMode } from '@/components/account/AuthForm'
 import { Btn, Sq } from '@/components/tray/ui'
-import { api, loadAccount, refreshFriends, refreshSquads, useAccount } from '@/lib/account'
-import { colorVar, GLYPHS, OBJECT_COLORS, type GlyphName, type ObjectColor } from '@/lib/identity'
-import { enterSpace } from '@/lib/enter'
-import { success, tap, warn } from '@/lib/haptics'
-import { navigate } from '@/lib/router'
+import { api, loadAccount, refreshFriends, refreshSquads, useAccount } from '@/lib/account/account'
+import { colorVar, GLYPHS, OBJECT_COLORS, type GlyphName, type ObjectColor } from '@/lib/room/identity'
+import { enterSpace } from '@/lib/call/enter'
+import { success, tap, warn } from '@/lib/app/haptics'
+import { navigate } from '@/lib/app/router'
 
 /**
  * The pages a link opens: `/q/<code>` (a PC asks to be signed in, the phone approves), `/s/<code>` (a squad

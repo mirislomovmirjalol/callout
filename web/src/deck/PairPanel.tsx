@@ -1,19 +1,19 @@
 // PC side of the phone deck, as the "Phone" step of the app's tray: a QR code to scan with the phone camera, the
 // connected phone, and Disconnect. It draws only the body; the tray brings the title, the close button and the springs.
-// Outside a call it starts the private solo room (lib/solo.ts) by itself: pairing a phone needs no voice room.
+// Outside a call it starts the private solo room (lib/phone/solo.ts) by itself: pairing a phone needs no voice room.
 import './pair.css'
 import { useEffect, useState } from 'react'
 import { QrDots } from '@/components/tray/QrDots'
 import { Btn, Info, Sq, ToggleRow } from '@/ui/kit'
 import { isOverlaySupported, toggleOverlay, useOverlayOpen } from '@/overlay/controller'
-import { openDeckTab } from '@/lib/deck-local'
-import { disconnectPhones, openDeck, refreshCode, releaseDeck, useDeck } from '@/lib/deck-host'
-import { colorVar } from '@/lib/identity'
-import { sessionStore } from '@/lib/session-state'
-import { useRoomLook } from '@/lib/recent'
-import { useStore } from '@/lib/store'
+import { openDeckTab } from '@/lib/phone/deck-local'
+import { disconnectPhones, openDeck, refreshCode, releaseDeck, useDeck } from '@/lib/phone/deck-host'
+import { colorVar } from '@/lib/room/identity'
+import { sessionStore } from '@/lib/call/session-state'
+import { useRoomLook } from '@/lib/room/recent'
+import { useStore } from '@/lib/app/store'
 import { t } from '@/lib/i18n'
-import { ensurePhoneLink, isSoloSpace, stopSolo } from '@/lib/solo'
+import { ensurePhoneLink, isSoloSpace, stopSolo } from '@/lib/phone/solo'
 
 const clock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000))

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { isReserved, isValidName, nameFromTyped, readJoinInput, RESERVED, stemOfRoom } from '../src/lib/names-core.ts'
-import { suggestNames, WORDS } from '../src/lib/names-suggest.ts'
-import { newRoomId } from '../src/lib/slug.ts'
+import { isReserved, isValidName, nameFromTyped, readJoinInput, RESERVED, stemOfRoom } from '../src/lib/room/names-core.ts'
+import { suggestNames, WORDS } from '../src/lib/room/names-suggest.ts'
+import { newRoomId } from '../src/lib/room/slug.ts'
 
 test('a name is what people type, as a slug', () => {
   assert.equal(nameFromTyped('billz'), 'billz')

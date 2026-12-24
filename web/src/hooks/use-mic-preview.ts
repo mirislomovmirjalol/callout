@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { MicPreview } from '@/lib/preview'
+import { MicPreview } from '@/lib/audio/preview'
 
 export type PreviewStatus = 'asking' | 'ready' | 'denied' | 'missing' | 'failed'
 

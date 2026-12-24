@@ -1,5 +1,5 @@
 //! `POST /api/count {step}`: one more for a step of a new player today. Each device sends a step at most once a
-//! day (web/src/lib/count.ts); this keeps only the totals. Read them with
+//! day (web/src/lib/app/count.ts); this keeps only the totals. Read them with
 //! `wrangler d1 execute callout --remote --command "SELECT * FROM counts ORDER BY day DESC"`.
 
 use serde::Deserialize;

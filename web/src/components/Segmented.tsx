@@ -1,6 +1,6 @@
 import '@/ui/screens/settings.css'
 import { Segment } from '@/ui/kit'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/app/utils'
 
 interface SegmentedOption<T extends string> {
   value: T

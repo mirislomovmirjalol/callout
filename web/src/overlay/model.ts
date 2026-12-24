@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { sessionStore } from '@/lib/session-state'
-import { noticeStore, type Notice } from '@/lib/notices'
+import { sessionStore } from '@/lib/call/session-state'
+import { noticeStore, type Notice } from '@/lib/app/notices'
 import { overlayPrefs } from './prefs'
 
 // Structural state only: who is here, who is talking, mute state. Audio levels are not part of it, so they

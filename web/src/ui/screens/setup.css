@@ -1,4 +1,4 @@
-/* Record, Phone, CS2: three tiles with their state (components/Setup.tsx). Prefix su-. */
+/* Record, Phone, CS2: three tiles with their state (components/settings/Setup.tsx). Prefix su-. */
 .su { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
 .su-h { display: flex; align-items: center; gap: 2px; padding: 0 4px; }
 .su-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }

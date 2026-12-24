@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { PersonCircle } from '@/components/PersonCircle'
-import { chatStore } from '@/lib/chat'
-import { noticeStore, noticeWho as whoOf, type Notice } from '@/lib/notices'
+import { chatStore } from '@/lib/room/chat'
+import { noticeStore, noticeWho as whoOf, type Notice } from '@/lib/app/notices'
 import { t } from '@/lib/i18n'
-import { reducedMotion } from '@/lib/spring'
+import { reducedMotion } from '@/lib/app/spring'
 import '@/ui/screens/misc.css'
 
 const SHOW_MS = 3000

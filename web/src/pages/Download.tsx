@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
 import { tray } from '@/components/tray/tray-store'
-import { navigate } from '@/lib/router'
+import { navigate } from '@/lib/app/router'
 import { Btn, IconButton, Note, Sq } from '@/ui/kit'
 import '@/ui/screens/misc.css'
 

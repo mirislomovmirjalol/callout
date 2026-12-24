@@ -1,5 +1,5 @@
-import { tap } from '@/lib/haptics'
-import { createStore } from '@/lib/store'
+import { tap } from '@/lib/app/haptics'
+import { createStore } from '@/lib/app/store'
 
 /** Every action opens the one tray; its next step changes the content and the height. */
 export type StepName =

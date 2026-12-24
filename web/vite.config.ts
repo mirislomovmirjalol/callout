@@ -84,7 +84,7 @@ export default defineConfig({
       },
     },
     {
-      // lib/i18n.ts downloads only the language in use, after the app's code. This starts that download at once,
+      // lib/i18n/index.ts downloads only the language in use, after the app's code. This starts that download at once,
       // beside the app's code, with the same rule i18n.ts uses to pick the language.
       name: 'preload-lang',
       apply: 'build',
@@ -93,7 +93,7 @@ export default defineConfig({
         handler(_html, ctx) {
           const files: Record<string, string> = {}
           for (const out of Object.values(ctx.bundle ?? {})) {
-            const m = out.type === 'chunk' && out.facadeModuleId?.match(/i18n-(ru|uz)\.ts$/)
+            const m = out.type === 'chunk' && out.facadeModuleId?.match(/lib\/i18n\/(ru|uz)\.ts$/)
             if (m) files[m[1]] = '/' + out.fileName
           }
           if (!files.ru && !files.uz) return
@@ -118,7 +118,7 @@ export default defineConfig({
     rolldownOptions: {
       input: { main: path.resolve(import.meta.dirname, 'index.html'), deck: path.resolve(import.meta.dirname, 'deck.html') },
       output: {
-        // What a page needs to start comes in a few files rather than dozens of small ones (lib/i18n.ts's await
+        // What a page needs to start comes in a few files rather than dozens of small ones (lib/i18n/index.ts's await
         // would otherwise cut it into ~50): Preact on its own, as it changes least and stays cached across deploys,
         // then the rest of the startup code by page: the app's, the phone page's, and what both start with.
         codeSplitting: {

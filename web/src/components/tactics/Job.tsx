@@ -3,7 +3,7 @@
 import '@/ui/screens/plan.css'
 import { useState, type CSSProperties } from 'react'
 import { num, t } from '@/lib/i18n'
-import { buyTotal, NADE_NAMES, roleOf, ROLE_COLORS, type Nade, type Plan, type Role } from '@/lib/playbook-core'
+import { buyTotal, NADE_NAMES, roleOf, ROLE_COLORS, type Nade, type Plan, type Role } from '@/lib/game/playbook-core'
 import { Board } from './Board'
 import { NadeIcon } from './NadeIcon'
 import type { ShownPlan } from './plan-state'

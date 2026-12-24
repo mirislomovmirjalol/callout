@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmPending, failAll, newCid, oldestSending, pickHops, reconcile, winners, type Pending } from '../src/lib/chat-core.ts'
+import { confirmPending, failAll, newCid, oldestSending, pickHops, reconcile, winners, type Pending } from '../src/lib/room/chat-core.ts'
 
 const p = (cid: string, text = cid, state: Pending['state'] = 'sending'): Pending => ({ cid, text, at: 1000, state })
 const m = (extra: object) => ({ name: 'Me', text: 'hi', at: 1000, ...extra })

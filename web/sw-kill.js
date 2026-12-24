@@ -13,7 +13,7 @@
 
 self.addEventListener('install', () => self.skipWaiting())
 
-/** Asks a page whether it may be reloaded now (lib/updates.ts answers); no answer in 3 s counts as yes. */
+/** Asks a page whether it may be reloaded now (lib/app/updates.ts answers); no answer in 3 s counts as yes. */
 function mayReload(client) {
   return new Promise((resolve) => {
     const channel = new MessageChannel()

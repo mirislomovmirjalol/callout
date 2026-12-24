@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addPoint, boardKey, hits, MAX_POINTS, strokeAt, type Stroke } from '../src/lib/tactics-core.ts'
+import { addPoint, boardKey, hits, MAX_POINTS, strokeAt, type Stroke } from '../src/lib/game/tactics-core.ts'
 
 test('points are rounded, thinned to 4 units, clamped and capped', () => {
   const p: number[] = []

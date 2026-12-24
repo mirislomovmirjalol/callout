@@ -1,4 +1,4 @@
-/* The chat (components/ChatPanel.tsx): in the side panel of a wide window, in the tray everywhere else. Prefix rm-.
+/* The chat (components/room/ChatPanel.tsx): in the side panel of a wide window, in the tray everywhere else. Prefix rm-.
    Somebody else's group is their circle, name, time and plain lines; yours are bubbles on the trailing side.
    Values from design/prototype-room/css/app.css. */
 

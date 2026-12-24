@@ -1,6 +1,6 @@
 /* The app's frame: screen padding with every safe area on its own side, the phone tab bar, the iPhone Duo rail,
-   and two-pane layouts that respect a fold. Layout mode comes from <html data-layout> (lib/layout.ts); the device
-   facts from <html data-standalone data-rail data-posture data-segments> (lib/device.ts). */
+   and two-pane layouts that respect a fold. Layout mode comes from <html data-layout> (lib/app/layout.ts); the device
+   facts from <html data-standalone data-rail data-posture data-segments> (lib/app/device.ts). */
 
 :root {
   /* Content padding on each edge. On the Duo the rail is part of --safe-r (or -l); content keeps a gutter from it too. */

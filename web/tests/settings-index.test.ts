@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ENTRIES, entryById, GROUP_STEP, GROUPS, OLD_STEPS, ROW_FALLBACK, searchSettings, type GroupId } from '../src/lib/settings-index.ts'
+import { ENTRIES, entryById, GROUP_STEP, GROUPS, OLD_STEPS, ROW_FALLBACK, searchSettings, type GroupId } from '../src/lib/app/settings-index.ts'
 
 // The table "Every setting: where it is today and where it goes" in design/SPEC-room-v2.md, one line per setting:
 // [the setting as the spec names it, the entry that carries it, the group the spec puts it in].

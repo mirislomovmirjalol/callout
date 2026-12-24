@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parsePeek, peekGone, peekLine } from '../src/lib/peek-core.ts'
+import { parsePeek, peekGone, peekLine } from '../src/lib/room/peek-core.ts'
 
 test('the Go server answers its page, not JSON: that is "not available"', () => {
   assert.equal(peekGone(200, 'text/html; charset=utf-8'), true)

@@ -7,8 +7,8 @@ import { Circle, SwitchRow } from './ui'
 import { colorOf } from './util'
 import { Info, PillSlider, Segment } from '@/ui/kit'
 import { t } from '@/lib/i18n'
-import { useStore } from '@/lib/store'
-import type { DeckMode, DeckNoise, DeckPerson, DeckSettingKey } from '@/lib/deck-protocol'
+import { useStore } from '@/lib/app/store'
+import type { DeckMode, DeckNoise, DeckPerson, DeckSettingKey } from '@/lib/phone/deck-protocol'
 
 const MODES = (): Array<{ value: DeckMode; label: string }> => [
   { value: 'voice', label: t('Voice') },

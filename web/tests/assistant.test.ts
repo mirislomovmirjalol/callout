@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Batcher, BATCH_MS, STALE_MS, hasUzbekMarks, planBatch, planSpeech, scriptOf, sentence, type Announcement, type RawEvent, type VoiceInfo } from '../src/lib/assistant-core.ts'
+import { Batcher, BATCH_MS, STALE_MS, hasUzbekMarks, planBatch, planSpeech, scriptOf, sentence, type Announcement, type RawEvent, type VoiceInfo } from '../src/lib/audio/assistant-core.ts'
 
 const ev = (kind: RawEvent['kind'], at: number, name?: string): RawEvent => ({ kind, at, name })
 const kinds = (list: Announcement[]) => list.map((a) => a.kind)

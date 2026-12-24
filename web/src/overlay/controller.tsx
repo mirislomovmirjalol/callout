@@ -1,7 +1,7 @@
 import { createRoot, type Root } from 'react-dom/client'
-import { pushNotice } from '@/lib/notices'
-import { sessionStore } from '@/lib/session-state'
-import { createStore, useStore } from '@/lib/store'
+import { pushNotice } from '@/lib/app/notices'
+import { sessionStore } from '@/lib/call/session-state'
+import { createStore, useStore } from '@/lib/app/store'
 
 /** The slice of the Document Picture-in-Picture API we use (not in TypeScript's DOM lib yet). */
 interface DocumentPictureInPicture {

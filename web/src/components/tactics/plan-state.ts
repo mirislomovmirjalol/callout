@@ -3,10 +3,10 @@
 // the overlay. No session or deck imports here: each host passes the people in the room.
 import { useEffect, useMemo, useState } from 'react'
 import { MAPS } from '@/deck/maps'
-import { assignRoles, type Plan, type Who } from '@/lib/playbook-core'
-import { findPlan, remote, useMyPlans } from '@/lib/playbook'
-import { createStore, useStore } from '@/lib/store'
-import { plans, sendShow } from '@/lib/tactics'
+import { assignRoles, type Plan, type Who } from '@/lib/game/playbook-core'
+import { findPlan, remote, useMyPlans } from '@/lib/game/playbook'
+import { createStore, useStore } from '@/lib/app/store'
+import { plans, sendShow } from '@/lib/game/tactics'
 
 const KEY = 'callout.plan.map'
 const last = createStore({ map: read() })

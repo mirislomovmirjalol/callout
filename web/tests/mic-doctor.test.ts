@@ -18,7 +18,7 @@ import {
   type DoctorContext,
   type IssueKind,
   type Recording,
-} from '../src/lib/mic-doctor-core.ts'
+} from '../src/lib/audio/mic-doctor-core.ts'
 import { YOU_VOICE, CALLOUTS, cachedSpeech, put } from './bench-audio.ts'
 
 const SR = 16000 // plenty for the checks, and fast

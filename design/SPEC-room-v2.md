@@ -28,7 +28,7 @@ exception asked for here is Voice positions (about 15 ms). The owner decides tha
 
 ## Layout per size
 
-The layout rules stay as `lib/layout.ts` sets them. The prototype adds two small flags:
+The layout rules stay as `lib/app/layout.ts` sets them. The prototype adds two small flags:
 - `data-short` when the height is under 620.
 - `data-big` when the layout is wide and the width is 1100 or more.
 
@@ -49,7 +49,7 @@ The panel can always be closed: use its close button, the dock button of the tab
   The voice line runs along the bottom and moves with whoever talks.
   When a message arrives while the chat is closed, a glass pill in the card's lower band shows it for 4 seconds: the sender's circle, name and text. Tap it to open the chat.
   The voice line fades to 22% under the pill.
-- **People** fit the space as before (56 to 168, balanced rows, see `lib/people-fit.ts`).
+- **People** fit the space as before (56 to 168, balanced rows, see `lib/room/people-fit.ts`).
   - A talking person gets a ring in their own colour. It shows at once and fades out over 380 ms.
   - The status line ("Muted", "Away") sits under the name.
   - Your own circle is last.

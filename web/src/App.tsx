@@ -4,18 +4,18 @@ import { TrayHost, loadSteps } from '@/components/tray/TrayHost'
 import { AppBar } from '@/components/shell/AppBar'
 import { loadMoments } from '@/components/shell/places'
 import { Home } from '@/pages/Home'
-import { loadAccount } from '@/lib/account'
-import { leaveSession, preloadRoom } from '@/lib/join'
-import { useRoute } from '@/lib/router'
-import { sessionStore } from '@/lib/session-state'
-import { useStore } from '@/lib/store'
-import { peekTravel } from '@/lib/travel'
-import { isSoloSpace } from '@/lib/solo-core'
+import { loadAccount } from '@/lib/account/account'
+import { leaveSession, preloadRoom } from '@/lib/call/join'
+import { useRoute } from '@/lib/app/router'
+import { sessionStore } from '@/lib/call/session-state'
+import { useStore } from '@/lib/app/store'
+import { peekTravel } from '@/lib/app/travel'
+import { isSoloSpace } from '@/lib/phone/solo-core'
 
 // A first visit only needs the home page. The call code and the room load while the user types.
 const Lobby = lazy(() => import('@/pages/Lobby').then((m) => ({ default: m.Lobby })))
 const Room = lazy(() => import('@/pages/Room').then((m) => ({ default: m.Room })))
-const SidePanel = lazy(() => import('@/components/SidePanel').then((m) => ({ default: m.SidePanel })))
+const SidePanel = lazy(() => import('@/components/room/SidePanel').then((m) => ({ default: m.SidePanel })))
 const PlanSheet = lazy(() => import('@/components/tactics/PlanSheet').then((m) => ({ default: m.PlanSheet })))
 const PlanBuilderHost = lazy(() => import('@/components/tactics/PlanBuilderHost').then((m) => ({ default: m.PlanBuilderHost })))
 const Download = lazy(() => import('@/pages/Download'))
@@ -43,7 +43,7 @@ export default function App() {
   }, [])
 
   // Navigating elsewhere (back button, link) ends the call. Moments is the other service of the same app: the call keeps running there.
-  // Solo (lib/solo.ts) is not a call: it stays on everywhere until stopped or a real room is joined.
+  // Solo (lib/phone/solo.ts) is not a call: it stays on everywhere until stopped or a real room is joined.
   const solo = isSoloSpace(sessionSpace)
   useEffect(() => {
     if (route.page === 'moments' || solo) return

@@ -1,8 +1,8 @@
 // The pure parts of the phone's Game tab: map transform, replay, bomb clock, money. No React, no DOM.
-import type { DeckGameState, GamePos, GameMe } from '../lib/game-types.ts'
+import type { DeckGameState, GamePos, GameMe } from '../lib/game/game-types.ts'
 import type { MapDef } from './maps/types.ts'
-import { offsetFilter } from '../lib/clock-sync.ts'
-import { nadeView, type NadePhase } from '../lib/nades-core.ts'
+import { offsetFilter } from '../lib/game/clock-sync.ts'
+import { nadeView, type NadePhase } from '../lib/game/nades-core.ts'
 
 /** The one place the phone reads the game from DeckState. The PC sends `DeckGameState`; an older PC sends the old strip, which is ignored. */
 export function gameOf(st: { game?: unknown } | null | undefined): DeckGameState | null {

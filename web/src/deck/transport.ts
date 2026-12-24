@@ -1,6 +1,6 @@
 // How the deck page talks to the PC: a WebSocket to the Space object (the phone), or a BroadcastChannel to the PC's
 // own tab (the "deck in another tab" mode, /deck-tab). Both carry the same JSON strings; client.ts does not care which.
-import { DECK_CHANNEL, HB_MS, HELLO_MS, SILENT_MS, localId, type ToDeck, type ToPc } from '@/lib/deck-local-core'
+import { DECK_CHANNEL, HB_MS, HELLO_MS, SILENT_MS, localId, type ToDeck, type ToPc } from '@/lib/phone/deck-local-core'
 
 export interface Transport {
   send(data: string): boolean

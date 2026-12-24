@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pushTrail, TRAIL_MAX } from '../src/lib/trail.ts'
+import { pushTrail, TRAIL_MAX } from '../src/lib/game/trail.ts'
 
 const P = (x: number, at: number) => ({ x, y: 0, z: 0, yaw: 0, at })
 

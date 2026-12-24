@@ -1,5 +1,5 @@
-/* Room cards (components/RoomCard.tsx): the big card and the rows on Home, and the room's header. Prefix rc-.
-   One object in its own colour that travels between them (lib/travel.ts): while it flies it is a clone `.rcard.fly` in
+/* Room cards (components/room/RoomCard.tsx): the big card and the rows on Home, and the room's header. Prefix rc-.
+   One object in its own colour that travels between them (lib/app/travel.ts): while it flies it is a clone `.rcard.fly` in
    #shift with both faces inside, `.l-home` and `.l-room`, each at the size it has at rest. So nothing here may depend
    on the page around the card, and each face is its own container. */
 
@@ -62,7 +62,7 @@
    SPEC-room-v2, Room: the glyph, the name and "5 here" (it opens Channels), Invite and Settings as glass buttons on
    the right, the voice line along the bottom. Several channels: their pills under the name. A new chat message shows
    for 4 seconds as a glass pill in the lower band. Values: design/prototype-room/css/app.css (.hdr).
-   Keyed to .l-room and the <html> flags only: the face also flies as a clone (lib/travel.ts). */
+   Keyed to .l-room and the <html> flags only: the face also flies as a clone (lib/app/travel.ts). */
 .rcard.hdr { height: 100%; border-radius: var(--r-xl); }
 :root[data-short] .rcard.hdr { border-radius: 28px; }
 :root[data-layout=side] .rcard.hdr:not(.narrow) { border-radius: 26px; }
@@ -172,7 +172,7 @@
 :root[data-short] .rc-peek { bottom: 10px; height: 28px; }
 :root[data-layout=side] .rcard:not(.narrow) .rc-peek { bottom: 66px; left: 12px; max-width: calc(100% - 24px); }
 
-/* Everybody's voices as one line along the bottom (lib/voice-line.ts draws it 31 px above the canvas's end). */
+/* Everybody's voices as one line along the bottom (lib/audio/voice-line.ts draws it 31 px above the canvas's end). */
 .rcard .vline { position: absolute; z-index: 0; left: 0; bottom: 0; width: 100%; height: 72px; pointer-events: none; transition: opacity 200ms var(--ease-out); }
 .rcard canvas.vline[data-echo] { opacity: .35; }
 .vline-echo { -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%); mask-image: linear-gradient(90deg, transparent, #000 25%); }

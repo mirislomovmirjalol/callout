@@ -2,7 +2,7 @@
 //  - lists every hashed file in /assets/, the two pages, and the audio worklets (public/worklets: fixed names that the
 //    app code loads by name, so each build keeps its own copy, checked byte for byte at install);
 //  - names the build after all of that (`build`), so any change to a page, a file or a worklet makes a new build;
-//  - writes that id into both pages (<meta name="callout-build">, read by lib/updates.ts) and the list into sw.js.
+//  - writes that id into both pages (<meta name="callout-build">, read by lib/app/updates.ts) and the list into sw.js.
 // sw.js changes with every build, and that is how browsers learn there is a new one.
 //
 // CALLOUT_SW=kill ships web/sw-kill.js as /sw.js instead (the kill switch, see docs/service-worker.md).

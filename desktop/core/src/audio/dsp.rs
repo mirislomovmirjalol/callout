@@ -1,5 +1,5 @@
 //! The microphone chain: voice filter, level detector and gate, auto level and soft clip. A port of
-//! web/public/worklets/gate.js and the filter / limiter nodes in web/src/lib/audio.ts. Runs on the sender thread in
+//! web/public/worklets/gate.js and the filter / limiter nodes in web/src/lib/audio/audio.ts. Runs on the sender thread in
 //! 10 ms frames, split into 1 ms sub-blocks so the gate reacts as fast as it does in the browser (128 samples).
 
 pub const RATE: f32 = 48_000.0;

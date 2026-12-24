@@ -3,10 +3,10 @@ import { t } from '@/lib/i18n'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Glyph, Icon } from './icons'
 import { Spring } from './spring'
-import { select } from '@/lib/haptics'
+import { select } from '@/lib/app/haptics'
 import { colorOf } from './util'
 import { levels } from './client'
-import { useStore } from '@/lib/store'
+import { useStore } from '@/lib/app/store'
 import { IconButton } from '@/ui/kit'
 
 export function Circle({ color, size = 84, ring, children, badge }: { color: number; size?: number; ring?: boolean; children?: ReactNode; badge?: ReactNode }) {

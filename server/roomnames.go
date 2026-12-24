@@ -29,7 +29,7 @@ const (
 )
 
 // reservedNames are names nobody can have: every first path segment the app or the servers answer to, so /<name>
-// never hides a page or a file. Keep in step with RESERVED in web/src/lib/names-core.ts and cloud/src/api/names.rs
+// never hides a page or a file. Keep in step with RESERVED in web/src/lib/room/names-core.ts and cloud/src/api/names.rs
 // (web/tests/names.test.ts compares the three lists).
 var reservedNames = map[string]bool{
 	"admin": true, "api": true, "app": true, "assets": true, "clips": true, "d": true, "deck": true, "deck-tab": true, "download": true, "f": true, "favicon": true, "fonts": true, "healthz": true, "help": true, "home": true, "icons": true, "index": true, "j": true, "join": true, "live": true, "login": true, "manifest": true, "moments": true, "new": true,

@@ -1,9 +1,9 @@
 // The people in this PC's room, for "who plays what" in a shown plan. PC only (the deck reads its own state).
 import { useMemo } from 'react'
-import type { Who } from '@/lib/playbook-core'
-import { sessionStore } from '@/lib/session-state'
-import { isSoloSpace } from '@/lib/solo-core'
-import { useStore } from '@/lib/store'
+import type { Who } from '@/lib/game/playbook-core'
+import { sessionStore } from '@/lib/call/session-state'
+import { isSoloSpace } from '@/lib/phone/solo-core'
+import { useStore } from '@/lib/app/store'
 
 export function useRoomPeople(): Who[] {
   const channels = useStore(sessionStore, (s) => s.channels)

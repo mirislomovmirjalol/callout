@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FRAME_MS, MicWatcher, WatchArbiter, type Frame, type WatchContext } from '../src/lib/mic-watch-core.ts'
+import { FRAME_MS, MicWatcher, WatchArbiter, type Frame, type WatchContext } from '../src/lib/audio/mic-watch-core.ts'
 
 const ctx = (patch: Partial<WatchContext> = {}): WatchContext => ({
   micGainDb: 0,

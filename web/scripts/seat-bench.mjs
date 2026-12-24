@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Can the seat order in a club be heard? A simulated row of players, real speech (macOS `say`), the real seat finder
- * (src/lib/seats-core.ts). macOS only; no other dependency. The speech wavs are cached like the gate bench's.
+ * (src/lib/audio/seats-core.ts). macOS only; no other dependency. The speech wavs are cached like the gate bench's.
  *
  *   node scripts/seat-bench.mjs [--quick] [--seeds 8] [--minutes 10] [--from 1] [--save runs.json | --load runs.json] [--tune]
  *
@@ -24,7 +24,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { FRAME_RATE, LeakMeter, SEAT_OPTIONS, TRUST, solveSeats } from '../src/lib/seats-core.ts'
+import { FRAME_RATE, LeakMeter, SEAT_OPTIONS, TRUST, solveSeats } from '../src/lib/audio/seats-core.ts'
 
 const args = process.argv.slice(2)
 const num = (name, dflt) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : dflt)

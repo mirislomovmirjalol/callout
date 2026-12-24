@@ -1,9 +1,9 @@
 // Plans an older version kept in a room (per map, with drawings on the shared board) become plans of my own: one tap,
 // "Add this room's plans to mine". The room keeps its copy, so everyone in it can do the same.
-import { layerKey, simplify, type Mark, type Plan } from '@/lib/playbook-core'
-import { playbook, savePlan } from '@/lib/playbook'
-import { requestBoard, tac } from '@/lib/tactics'
-import { ARROW } from '@/lib/tactics-core'
+import { layerKey, simplify, type Mark, type Plan } from '@/lib/game/playbook-core'
+import { playbook, savePlan } from '@/lib/game/playbook'
+import { requestBoard, tac } from '@/lib/game/tactics'
+import { ARROW } from '@/lib/game/tactics-core'
 
 /** Room plans I do not have yet (also not ones I had and deleted). */
 export function notMine(list: Plan[] | undefined): Plan[] {

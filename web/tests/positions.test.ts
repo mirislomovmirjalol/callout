@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ITD_MAX_S, POSITION_MAX, SHADOW_BROAD_DB, SHADOW_SHELF_DB, clampPosition, clubSpot, ears, flipSides, placeAll, positionsActive, remoteWidth, type Teammate } from '../src/lib/positions-core.ts'
+import { ITD_MAX_S, POSITION_MAX, SHADOW_BROAD_DB, SHADOW_SHELF_DB, clampPosition, clubSpot, ears, flipSides, placeAll, positionsActive, remoteWidth, type Teammate } from '../src/lib/audio/positions-core.ts'
 
 const near = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) < eps
 

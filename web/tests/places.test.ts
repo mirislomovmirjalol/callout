@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkDue, cleanPlaces, cleanName, currentPlace, describePlace, MAX_PLACES, matches, placeForNet, PRESETS, removePlace, renamePlace, revertPlaces, savePlace, savePlaceForNet, settingsPatch, takeSettings, updatePlace, type Place, type SoundSettings } from '../src/lib/places-core.ts'
+import { checkDue, cleanPlaces, cleanName, currentPlace, describePlace, MAX_PLACES, matches, placeForNet, PRESETS, removePlace, renamePlace, revertPlaces, savePlace, savePlaceForNet, settingsPatch, takeSettings, updatePlace, type Place, type SoundSettings } from '../src/lib/audio/places-core.ts'
 
 const base: SoundSettings = { suppression: 'rnnoise', transmitMode: 'voice', threshold: -50, micAuto: true, micGainDb: 6.5, highpass: true, echoCancellation: true, instantGate: false, onlyMe: false }
 const NET = 'a1b2c3d4e5f60718'

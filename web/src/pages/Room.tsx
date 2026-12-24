@@ -1,54 +1,54 @@
 // The room (SPEC-room-v2, Room). A grid, so nothing covers anyone: the card on top, the people in what is left (the
 // mic check under them when it is due), the dock in its own track at the bottom. A phone on its side: the card is a
 // column on the leading edge and the dock stands upright on the trailing edge. Wide windows: Chat and Sounds in the
-// side panel next to it (components/SidePanel.tsx). Styles: ui/screens/room.css, the card in cards.css.
+// side panel next to it (components/room/SidePanel.tsx). Styles: ui/screens/room.css, the card in cards.css.
 import '@/ui/screens/room.css'
-import { rememberMyColor, useMyColor } from '@/lib/me'
+import { rememberMyColor, useMyColor } from '@/lib/room/me'
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { ChatPeek } from '@/components/ChatPeek'
+import { ChatPeek } from '@/components/room/ChatPeek'
 import { Icon } from '@/components/Icon'
-import { InviteLink } from '@/components/InviteLink'
-import { MicRow } from '@/components/MicRow'
+import { InviteLink } from '@/components/room/InviteLink'
+import { MicRow } from '@/components/room/MicRow'
 import { PersonCircle } from '@/components/PersonCircle'
-import { RoomHeader } from '@/components/RoomCard'
-import { RoomDock } from '@/components/RoomDock'
-import { VoiceLine } from '@/components/VoiceLine'
-import { keepRoomName, nameLink, roomName, useRoomName } from '@/lib/names'
+import { RoomHeader } from '@/components/room/RoomCard'
+import { RoomDock } from '@/components/room/RoomDock'
+import { VoiceLine } from '@/components/room/VoiceLine'
+import { keepRoomName, nameLink, roomName, useRoomName } from '@/lib/room/names'
 import { Btn } from '@/ui/kit'
 import { t } from '@/lib/i18n'
-import { tap } from '@/lib/haptics'
-import { useMicCheckDue } from '@/lib/places'
-import { useAccount } from '@/lib/account'
-import { useSetting } from '@/lib/settings'
+import { tap } from '@/lib/app/haptics'
+import { useMicCheckDue } from '@/lib/audio/places'
+import { useAccount } from '@/lib/account/account'
+import { useSetting } from '@/lib/app/settings'
 import { tray } from '@/components/tray/tray-store'
 import { useHotkeys } from '@/hooks/use-hotkeys'
-import { spaceTitle } from '@/lib/identity'
-import { fitPeople } from '@/lib/people-fit'
-import { useAwake } from '@/lib/awake'
-import { useLayout, type Layout } from '@/lib/layout'
-import { focusChat, panelStore, toggleChat, toggleSounds } from '@/lib/panel'
-import { resetChatDraft } from '@/components/ChatPanel'
-import { loadSession } from '@/lib/join'
-import { clipNow } from '@/lib/clip-actions'
-import { funStore, holdFor, wasHeld } from '@/lib/fun'
-import { requestReplay } from '@/lib/replay'
-import { fromDb, useStoreLevel } from '@/lib/level'
-import { CHANNEL_CAPACITY } from '@/lib/limits'
-import { usePresence } from '@/lib/presence'
-import { moveToChannel, toggleDeafen, toggleMute } from '@/lib/session'
-import { watchStore } from '@/lib/mic-watch'
-import { levelStore, sessionStore } from '@/lib/session-state'
-import { RESIZE, Spring, reducedMotion } from '@/lib/spring'
-import { useStore } from '@/lib/store'
-import { takeTravel, flyIn, enterRoom, riseIn } from '@/lib/travel'
-import { sameFields, sameList, useRenderProbe, useSelect } from '@/lib/ui-store'
+import { spaceTitle } from '@/lib/room/identity'
+import { fitPeople } from '@/lib/room/people-fit'
+import { useAwake } from '@/lib/app/awake'
+import { useLayout, type Layout } from '@/lib/app/layout'
+import { focusChat, panelStore, toggleChat, toggleSounds } from '@/lib/room/panel'
+import { resetChatDraft } from '@/components/room/ChatPanel'
+import { loadSession } from '@/lib/call/join'
+import { clipNow } from '@/lib/clips/clip-actions'
+import { funStore, holdFor, wasHeld } from '@/lib/room/fun'
+import { requestReplay } from '@/lib/audio/replay'
+import { fromDb, useStoreLevel } from '@/lib/call/level'
+import { CHANNEL_CAPACITY } from '@/lib/call/limits'
+import { usePresence } from '@/lib/app/presence'
+import { moveToChannel, toggleDeafen, toggleMute } from '@/lib/call/session'
+import { watchStore } from '@/lib/audio/mic-watch'
+import { levelStore, sessionStore } from '@/lib/call/session-state'
+import { RESIZE, Spring, reducedMotion } from '@/lib/app/spring'
+import { useStore } from '@/lib/app/store'
+import { takeTravel, flyIn, enterRoom, riseIn } from '@/lib/app/travel'
+import { sameFields, sameList, useRenderProbe, useSelect } from '@/lib/app/ui-store'
 
 // The test hooks and the room helpers (squad map, clip angles) come with the call code.
 void loadSession()
 
 /** When a key was last used for an action: people do not glide for a moment after it. */
 let keyedAt = 0
-/** When this room appeared: the mic check enters last in the join (lib/travel.ts riseIn). */
+/** When this room appeared: the mic check enters last in the join (lib/app/travel.ts riseIn). */
 let joinedAt = 0
 
 /** Keyboard actions change at once, with no motion (SPEC-room-v2, Motion): transitions are off for a moment. */
@@ -348,7 +348,7 @@ function useAlone() {
 
 /** The mic check card enters last: 360 ms after 520 into the join, or at once when it comes later. */
 const MicCheckCard = lazy(() =>
-  import('@/components/MicDoctor').then((m) => ({
+  import('@/components/settings/MicDoctor').then((m) => ({
     default: function Rising(props: ComponentProps<typeof m.MicCheckCard>) {
       const box = useRef<HTMLDivElement>(null)
       useLayoutEffect(() => {
@@ -410,7 +410,7 @@ export function Room() {
   }, [space])
 
   // Joining: the card you tapped travels here and becomes the header (or rises from below when nothing travelled),
-  // people rise in one after another, the dock comes up, the mic check comes last (lib/travel.ts).
+  // people rise in one after another, the dock comes up, the mic check comes last (lib/app/travel.ts).
   useLayoutEffect(() => {
     joinedAt = performance.now()
     const root = view.current

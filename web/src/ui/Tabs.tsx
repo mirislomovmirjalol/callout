@@ -11,8 +11,8 @@
 // Styles: ui/tabs.css.
 import './tabs.css'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { select } from '@/lib/haptics'
-import { cn } from '@/lib/utils'
+import { select } from '@/lib/app/haptics'
+import { cn } from '@/lib/app/utils'
 
 export interface TabItem<T extends string> {
   id: T

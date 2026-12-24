@@ -115,7 +115,7 @@ function buildStems() {
 const Classic = loadGate(CLASSIC_GATE)
 const New = loadGate(NEW_GATE)
 
-/** The gate settings the engine uses in voice mode (voiceGateOptions in src/lib/audio.ts). */
+/** The gate settings the engine uses in voice mode (voiceGateOptions in src/lib/audio/audio.ts). */
 const gateOptions = (threshold, onlyMe, K) => ({ mode: 'voice', reportMs: 10, threshold, lookaheadMs: 5, voiceBand: true, holdMs: 200, hysteresisDb: 4, ...(onlyMe ? { onlyMe: true, onlyMeDb: K } : {}) })
 
 /**

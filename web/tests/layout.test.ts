@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classify, marks, nextLayout } from '../src/lib/layout-core.ts'
-import { LABEL, balanced, fitPeople, gapFor } from '../src/lib/people-fit.ts'
+import { classify, marks, nextLayout } from '../src/lib/app/layout-core.ts'
+import { LABEL, balanced, fitPeople, gapFor } from '../src/lib/room/people-fit.ts'
 
 test('every size of the spec lands in its layout', () => {
   const table: Array<[number, number, string]> = [

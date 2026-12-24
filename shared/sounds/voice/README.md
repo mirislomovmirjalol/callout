@@ -57,6 +57,6 @@ its own volume.
 | `back.wav` | Connection back |
 | `chat.wav` | New message |
 
-The same wording lives in `web/src/lib/assistant-core.ts` (the speech fallback); keep the two in step.
+The same wording lives in `web/src/lib/audio/assistant-core.ts` (the speech fallback); keep the two in step.
 Speech synthesis follows the system output device (browsers cannot route it elsewhere); clips and tones follow
 the output device chosen in Settings.

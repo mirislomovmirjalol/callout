@@ -34,7 +34,7 @@ moves players to a new build without a prompt and without ever touching a call.
 6. **Old caches are deleted** when a build takes over. Kept: the new build, the one before it, and any build that an
    open tab still runs. So there are one or two builds in the cache, rarely three.
 
-Page side: `web/src/lib/updates.ts` (rules in `update-core.ts`). Worker side: `web/public/sw.js`.
+Page side: `web/src/lib/app/updates.ts` (rules in `update-core.ts`). Worker side: `web/public/sw.js`.
 
 ## The kill switch
 

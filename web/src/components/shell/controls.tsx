@@ -1,15 +1,15 @@
-// The call's controls, shared by the room's dock (components/RoomDock.tsx) and the bar of Moments and Plans
+// The call's controls, shared by the room's dock (components/room/RoomDock.tsx) and the bar of Moments and Plans
 // (AppBar.tsx). Styles: ui/screens/shell.css, and room.css for the room's dock.
 import { Icon, type IconName } from '@/components/Icon'
-import { useUnread } from '@/lib/chat'
-import { tap } from '@/lib/haptics'
+import { useUnread } from '@/lib/room/chat'
+import { tap } from '@/lib/app/haptics'
 import { t } from '@/lib/i18n'
-import { useLayout } from '@/lib/layout'
-import { panelStore, toggleChat, toggleSounds } from '@/lib/panel'
-import { sessionStore } from '@/lib/session-state'
-import { isSoloSpace } from '@/lib/solo-core'
-import { useStore } from '@/lib/store'
-import { cn } from '@/lib/utils'
+import { useLayout } from '@/lib/app/layout'
+import { panelStore, toggleChat, toggleSounds } from '@/lib/room/panel'
+import { sessionStore } from '@/lib/call/session-state'
+import { isSoloSpace } from '@/lib/phone/solo-core'
+import { useStore } from '@/lib/app/store'
+import { cn } from '@/lib/app/utils'
 
 let lastTip = 0
 
@@ -63,7 +63,7 @@ export function DockButton({ icon, label, hotkey, pressed, off, leave, live, cou
   )
 }
 
-const session = () => import('@/lib/session')
+const session = () => import('@/lib/call/session')
 const onMute = () => {
   tap()
   void session().then((m) => m.toggleMute())
@@ -73,7 +73,7 @@ const onDeafen = () => {
   void session().then((m) => m.toggleDeafen())
 }
 /** Leaving: the header travels back into its card on Home. */
-const onLeave = () => void import('@/lib/leave').then((m) => m.leaveToHome())
+const onLeave = () => void import('@/lib/call/leave').then((m) => m.leaveToHome())
 
 export function useCallButtons() {
   const muted = useStore(sessionStore, (s) => s.muted)

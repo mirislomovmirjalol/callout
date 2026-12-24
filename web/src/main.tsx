@@ -1,20 +1,20 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import './lib/theme'
-import './lib/device'
-import { installKeyboard } from './lib/keyboard'
-import { startAutoClips } from './lib/clips-auto'
-import { startDeckAuto } from './lib/deck-auto'
-import { countVisit } from './lib/count'
-import { startUpdates } from './lib/updates'
+import '@/lib/app/theme'
+import '@/lib/app/device'
+import { installKeyboard } from '@/lib/app/keyboard'
+import { startAutoClips } from '@/lib/clips/clips-auto'
+import { startDeckAuto } from '@/lib/phone/deck-auto'
+import { countVisit } from '@/lib/app/count'
+import { startUpdates } from '@/lib/app/updates'
 import App from './App.tsx'
 
 installKeyboard()
 startAutoClips()
 startDeckAuto()
 countVisit()
-void import('./lib/clips').then((m) => m.listClips()).catch(() => undefined)
+void import('@/lib/clips/clips').then((m) => m.listClips()).catch(() => undefined)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

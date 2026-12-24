@@ -4,10 +4,10 @@ import './fun.css'
 import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '@/components/Icon'
 import { tray } from '@/components/tray/tray-store'
-import { chatStore, myId } from '@/lib/chat'
+import { chatStore, myId } from '@/lib/room/chat'
 import { t } from '@/lib/i18n'
-import { sendFun, sessionStore } from '@/lib/session'
-import { useStore } from '@/lib/store'
+import { sendFun, sessionStore } from '@/lib/call/session'
+import { useStore } from '@/lib/app/store'
 import { Sq } from '@/ui/kit'
 
 /** The sheet's way out, so the ring is seen from its first hop. */

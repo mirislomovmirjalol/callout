@@ -14,4 +14,4 @@ User asks:
    IGL picks shows on everyone's phone. Plans tab auto-detects the game's map. All official maps (maps/index.ts MAPS,
    ACTIVE = first 9).
 
-Clip record (web/src/lib/clips.ts): saved?, match?, parent?, owner? added.
+Clip record (web/src/lib/clips/clips.ts): saved?, match?, parent?, owner? added.

@@ -17,13 +17,13 @@
  *   quiet, real-ish  the negative control: phrases up to 12 dB softer than others, mouse and key clicks in the pauses
  * The take is cut where the app would stop listening (enough of you and of the room, fed in 2048-sample chunks), then
  * goes through the analysis, the noise filter it picks (the real RNNoise or GTCRN worklet), the gate placement and the
- * decision, exactly as in the app (src/lib/mic-doctor-core.ts). "room opens mic %" runs the picked filter and the real
+ * decision, exactly as in the app (src/lib/audio/mic-doctor-core.ts). "room opens mic %" runs the picked filter and the real
  * gate (public/worklets/gate.js), seeded with the level the check measured as the app does, over 3 s of you and then
  * 8 s of the same room alone: the share of 50 ms reports in which the mic is open while only the room makes sound.
  */
 import { NEW_GATE, RATE, concat, loadGate, rng, run } from '../tests/gate-host.ts'
 import { BANTER, CALLOUTS, NEIGHBOUR_VOICES, SEC, YOU_VOICE, activeRms, convolve, put, roomImpulse, speak, suppress } from '../tests/bench-audio.ts'
-import { CUE_SECONDS, Meter, TAKE_SECONDS, analyze, cueWave, decide, diagnose, tune } from '../src/lib/mic-doctor-core.ts'
+import { CUE_SECONDS, Meter, TAKE_SECONDS, analyze, cueWave, decide, diagnose, tune } from '../src/lib/audio/mic-doctor-core.ts'
 
 const VERBOSE = process.argv.includes('--verbose')
 const TOTAL = SEC(TAKE_SECONDS)

@@ -2,7 +2,7 @@
 // Floors, a 180 degree turn and a 2x follow-me zoom are local to the phone.
 import { t } from '@/lib/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GamePos, SquadMember } from '@/lib/game-types'
+import type { GamePos, SquadMember } from '@/lib/game/game-types'
 import { fitTransform, posAt, replayWindow, REPLAY_MS, toPx, unwrapAngle } from './game-core'
 import { floorOf, mapFor, type MapDef } from './maps'
 import { colorOf } from './util'

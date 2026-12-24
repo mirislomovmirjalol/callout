@@ -1,6 +1,6 @@
 # Game tab, squad map, bomb timer, squad money
 
-Shared types: `web/src/lib/game-types.ts` (do not change shapes without saying so in your report).
+Shared types: `web/src/lib/game/game-types.ts` (do not change shapes without saying so in your report).
 
 ## Phone deck tabs
 - **Room**: voice only. Compact room bar, people (speaking ring, tap for volume), Mute, Deafen, channels only when 2+.
@@ -27,10 +27,10 @@ Shared types: `web/src/lib/game-types.ts` (do not change shapes without saying s
 - `squad-game.ts` (new): send my state to the room (`{t:'game', me: GameMe-lite (team, alive, health, money, primary, name), pos}` at 3/s while CS2 is live), receive teammates', keep `SquadMember[]` (drop after 15 s silent).
 - `econ-core.ts` (new, pure + node tests): loss bonus from `wins` (1400, +500 per loss, max 3400), next round minimum money for win (3250 + kill rewards ignored) / loss, buy call for the squad (full buy if average >= 4000, force if >= 2500 and loss bonus low, else eco; keep it simple and documented).
 - `bomb-core.ts` (pure + tests): 40 s clock, defuse cut-offs 10 s / 5 s.
-- `deck-host.ts`: `DeckState.game` becomes `DeckGameState` (update `lib/deck-protocol.ts`), sent on change, at most 4/s.
+- `deck-host.ts`: `DeckState.game` becomes `DeckGameState` (update `lib/phone/deck-protocol.ts`), sent on change, at most 4/s.
 
 ## Phone (web/src/deck) — branch `game-deck`
-- New Game tab as above; Room tab voice only. Use only `DeckGameState` from `lib/game-types.ts` (do not edit lib/).
+- New Game tab as above; Room tab voice only. Use only `DeckGameState` from `lib/game/game-types.ts` (do not edit lib/).
 - Map outlines: `web/src/deck/maps/*.ts`, one per map: de_mirage, de_inferno, de_dust2, de_nuke, de_ancient, de_anubis, de_train (and a plain grid fallback). Each: `{ posX, posY, scale }` (the game's overview transform: px = (x - posX) / scale, py = (posY - y) / scale on a 1024 grid) plus simplified SVG paths of the playable area and area labels, drawn by us (not Valve's images). Accuracy: recognisable, not perfect.
 - Fits on Duo outer 466x678 (right inset), iPhone 402x874, SE 375x667, landscape 874x402.
 

@@ -1,10 +1,10 @@
 import '@/ui/screens/person.css'
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { Glyph, Icon } from '@/components/Icon'
-import { personGlyph, type GlyphName } from '@/lib/identity'
-import type { Level } from '@/lib/level'
-import { personColor } from '@/lib/person'
-import { cn } from '@/lib/utils'
+import { personGlyph, type GlyphName } from '@/lib/room/identity'
+import type { Level } from '@/lib/call/level'
+import { personColor } from '@/lib/room/person'
+import { cn } from '@/lib/app/utils'
 import tokens from '@shared/tokens.json'
 
 const GRAPHITE_INDEX = 8

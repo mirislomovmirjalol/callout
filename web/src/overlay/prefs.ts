@@ -1,4 +1,4 @@
-import { createStore } from '@/lib/store'
+import { createStore } from '@/lib/app/store'
 
 const KEY = 'callout.overlay.prefs.v2'
 

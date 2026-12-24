@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buyCall, lossBonus, nextMin } from '../src/lib/econ-core.ts'
-import { defuseCall, secondsLeft } from '../src/lib/bomb-core.ts'
+import { buyCall, lossBonus, nextMin } from '../src/lib/game/econ-core.ts'
+import { defuseCall, secondsLeft } from '../src/lib/game/bomb-core.ts'
 
 test('loss bonus grows by 500 per loss up to 3400', () => {
   assert.equal(lossBonus([], 'CT'), 1400)

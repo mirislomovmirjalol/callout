@@ -1,19 +1,19 @@
 import '@/ui/screens/settings.css'
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { PersonCircle } from '@/components/PersonCircle'
-import { BigRow, SearchField, SearchResults, startMicCheck, warmDoctor } from '@/components/settings-parts'
+import { BigRow, SearchField, SearchResults, startMicCheck, warmDoctor } from '@/components/settings/settings-parts'
 import type { StepDef } from '@/components/tray/step-types'
 import { settingsSearch, tray, type StepName } from '@/components/tray/tray-store'
 import { setClubCheckDone } from '@/hooks/use-onboarding'
-import { personIndex, useAccount } from '@/lib/account'
+import { personIndex, useAccount } from '@/lib/account/account'
 import { t } from '@/lib/i18n'
-import { FIRST_BLOCK, GROUP_STEP, GROUPS, OLD_STEPS, type GroupId } from '@/lib/settings-index'
-import { useStore } from '@/lib/store'
+import { FIRST_BLOCK, GROUP_STEP, GROUPS, OLD_STEPS, type GroupId } from '@/lib/app/settings-index'
+import { useStore } from '@/lib/app/store'
 import type { IconName } from '@/components/Icon'
-import type { PageProps } from '@/components/settings-sections'
+import type { PageProps } from '@/components/settings/settings-sections'
 
-type Sections = typeof import('@/components/settings-sections')
-const sections = () => import('@/components/settings-sections')
+type Sections = typeof import('@/components/settings/settings-sections')
+const sections = () => import('@/components/settings/settings-sections')
 /** The settings pages are a chunk of their own: nothing of them loads until a tray step needs one (or the browser is idle). */
 export const warmSettings = () => void sections()
 function page(name: keyof Sections): ComponentType<PageProps> {
@@ -33,8 +33,8 @@ const AlertsPage = page('AlertsPage')
 const AppPage = page('AppPage')
 const ToolsPage = page('ToolsPage')
 
-const MicDoctorBody = lazy(() => import('@/components/MicDoctor').then((m) => ({ default: m.MicDoctorBody })))
-const PlaceBody = lazy(() => import('@/components/Places').then((m) => ({ default: m.PlaceBody })))
+const MicDoctorBody = lazy(() => import('@/components/settings/MicDoctor').then((m) => ({ default: m.MicDoctorBody })))
+const PlaceBody = lazy(() => import('@/components/settings/Places').then((m) => ({ default: m.PlaceBody })))
 const PairPanel = lazy(() => import('@/deck/PairPanel').then((m) => ({ default: m.PairPanel })))
 const MomentsSettingsBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.MomentsSettingsBody })))
 const GameBody = lazy(() => import('@/components/Clips').then((m) => ({ default: m.GameBody })))

@@ -1,15 +1,15 @@
 // The call outside the room. Moments and Plans keep the call running, so their pages get a small bar with the chat and
 // the mic: at the bottom, upright on the edge without the camera cutout for a phone on its side, inside the control
-// rail on the iPhone Duo. The room has its own dock (components/RoomDock.tsx); Home has its own top bar.
+// rail on the iPhone Duo. The room has its own dock (components/room/RoomDock.tsx); Home has its own top bar.
 // Styles: ui/screens/shell.css.
 import '@/ui/screens/shell.css'
 import { useLayoutEffect, type ReactNode } from 'react'
-import { useRail } from '@/lib/device'
+import { useRail } from '@/lib/app/device'
 import { t } from '@/lib/i18n'
-import { layoutStore, safeInsets, useLayout } from '@/lib/layout'
-import { useStore } from '@/lib/store'
-import { useRenderProbe } from '@/lib/ui-store'
-import { cn } from '@/lib/utils'
+import { layoutStore, safeInsets, useLayout } from '@/lib/app/layout'
+import { useStore } from '@/lib/app/store'
+import { useRenderProbe } from '@/lib/app/ui-store'
+import { cn } from '@/lib/app/utils'
 import { DockButton, useCall, useCallButtons } from './controls'
 
 export { useCall } from './controls'

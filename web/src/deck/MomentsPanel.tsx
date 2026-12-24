@@ -5,11 +5,11 @@ import { closeMoment, command, moments, openMoment, opened, requestMoments } fro
 import { Filled, Icon } from './icons'
 import { ShareClip } from './ShareClip'
 import { Square } from './ui'
-import { select } from '@/lib/haptics'
-import { anglesOf, groupByMatch, lengthText, mapName } from '@/lib/moments-core'
-import { useStore } from '@/lib/store'
+import { select } from '@/lib/app/haptics'
+import { anglesOf, groupByMatch, lengthText, mapName } from '@/lib/clips/moments-core'
+import { useStore } from '@/lib/app/store'
 import { lang, t } from '@/lib/i18n'
-import type { DeckClipInfo } from '@/lib/deck-protocol'
+import type { DeckClipInfo } from '@/lib/phone/deck-protocol'
 import { IconButton } from '@/ui/kit'
 
 /** What a clip is, as the colour of its square. */

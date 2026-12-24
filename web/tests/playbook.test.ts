@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buyTotal, layerKey, MAX_ROLES, roleOf } from '../src/lib/playbook-core.ts'
-import { hasStarters, starterPlans } from '../src/lib/playbook-starters.ts'
+import { buyTotal, layerKey, MAX_ROLES, roleOf } from '../src/lib/game/playbook-core.ts'
+import { hasStarters, starterPlans } from '../src/lib/game/playbook-starters.ts'
 
 test('every Active Duty map has starter plans the server will accept', () => {
   const maps = ['de_mirage', 'de_inferno', 'de_dust2', 'de_nuke', 'de_ancient', 'de_anubis', 'de_train', 'de_overpass', 'de_vertigo']

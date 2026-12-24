@@ -93,7 +93,7 @@
   :root[data-typing][data-input=touch] .ab-bottom { transform: none; }
 }
 
-/* The room and Moments swap with a View Transition (lib/router.ts sets data-vt while it runs): the browser's own
+/* The room and Moments swap with a View Transition (lib/app/router.ts sets data-vt while it runs): the browser's own
    cross-fade, shortened to 200 ms on a strong ease-out. Reduced motion skips the transition there, so nothing here. */
 :root[data-vt]::view-transition-old(root),
 :root[data-vt]::view-transition-new(root) { animation-duration: 200ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }

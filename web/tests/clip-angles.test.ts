@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { angleWindow, partCount } from '../src/lib/clip-angles-core.ts'
-import { windowRange, type Piece } from '../src/lib/recorder-core.ts'
+import { angleWindow, partCount } from '../src/lib/clips/clip-angles-core.ts'
+import { windowRange, type Piece } from '../src/lib/clips/recorder-core.ts'
 
 const pieces: Piece[] = Array.from({ length: 900 }, (_, i) => ({ ts: Math.round((i * 1e6) / 30), dur: 33333, key: i % 30 === 0, cfg: 1 }))
 

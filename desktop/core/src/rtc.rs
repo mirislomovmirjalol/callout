@@ -1,4 +1,4 @@
-//! The mesh: one PeerConnection per person in my channel, with the rules of web/src/lib/{mesh,peer}.ts.
+//! The mesh: one PeerConnection per person in my channel, with the rules of web/src/lib/call/{mesh,peer}.ts.
 //!
 //! Whoever enters a channel offers. `generation` numbers the generations of a link: a rebuilt connection gets a higher one,
 //! which tells the answering side to throw its old connection away. Candidates are queued until the SDP they belong

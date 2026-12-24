@@ -1,13 +1,13 @@
 // The phone's end of the deck: one link to the PC (a WebSocket to its space; in /deck-tab a BroadcastChannel to the PC's own tab), state mirrored from the PC,
 // commands sent back. Reconnects by itself; a dead token ends in the "gone" state.
-import { keepClips } from '@/lib/clip-send-core'
-import { CLIP_LIST_ID, PLANS_ID, type DeckPlans, type DeckState, type DeckCommand, type DeckClipKind, type DeckClipMessage, type DeckClipInfo } from '@/lib/deck-protocol'
-import type { ChatMessage } from '@/lib/protocol'
-import { createStore } from '@/lib/store'
-import { count } from '@/lib/count'
-import { handleTac, tacConnected } from '@/lib/tactics'
-import { putRemote, setRemote } from '@/lib/playbook'
-import { DECK_TAB_PATH } from '@/lib/deck-local-core'
+import { keepClips } from '@/lib/clips/clip-send-core'
+import { CLIP_LIST_ID, PLANS_ID, type DeckPlans, type DeckState, type DeckCommand, type DeckClipKind, type DeckClipMessage, type DeckClipInfo } from '@/lib/phone/deck-protocol'
+import type { ChatMessage } from '@/lib/call/protocol'
+import { createStore } from '@/lib/app/store'
+import { count } from '@/lib/app/count'
+import { handleTac, tacConnected } from '@/lib/game/tactics'
+import { putRemote, setRemote } from '@/lib/game/playbook'
+import { DECK_TAB_PATH } from '@/lib/phone/deck-local-core'
 import { localTransport, wsTransport, type Transport } from './transport'
 
 type Link = 'connecting' | 'open' | 'reconnecting' | 'gone'
@@ -416,7 +416,7 @@ function diffEvents(a: DeckState, b: DeckState): TimelineItem[] {
 
 let pendingTimer = 0
 
-// ---- my plans, from the PC (lib/playbook.ts remote) ----------------------------------------------------
+// ---- my plans, from the PC (lib/game/playbook.ts remote) ----------------------------------------------------
 
 let plansMap = ''
 setRemote(

@@ -27,7 +27,7 @@ filling designs."
 - **One tap goals**: record (Home, Moments, the bar), the phone and the overlay (the bar's phone button), noise filter +
   gate + meter (the bar's noise button: the Sound page, no sub-pages needed), chat from any page, a plan on
   everybody's screen (the deck's Game tab), a new room (Home; its link is the first button in it).
-- **Words**: every new string goes through `t()` with `lib/i18n-ru.ts` and `lib/i18n-uz.ts` entries. When a text moves
+- **Words**: every new string goes through `t()` with `lib/i18n/ru.ts` and `lib/i18n/uz.ts` entries. When a text moves
   behind an (i), keep its exact English so its translations keep working.
 
 ## 1. Look
@@ -41,7 +41,7 @@ filling designs."
   colours: `--blue --indigo --violet --pink --red --orange --gold --green --teal --graphite`.
 - **Buttons.** One main button per view: `Btn` (white pill in dark, black in light), 52 high, full width in trays.
   Secondary: `tone="quiet"` (tile). Destructive: `tone="danger"` (solid red) or `"danger-quiet"`.
-- **Your colour.** `--accent` is the user's own colour (set by lib/device.ts from their look). Switches, slider fills,
+- **Your colour.** `--accent` is the user's own colour (set by lib/app/device.ts from their look). Switches, slider fills,
   focus rings and ticks wear it. Rooms and people keep their own colours.
 - **Type.** Onest. Sizes from tokens only: `--t-xs 12, --t-sm 13, --t-md 15, --t-body 16, --t-lg 17, --t-title 20,
   --t-h2 24, --t-h1 32, --t-hero 44` with matching `--lh-*` and `--track-*`. Weights 400/500/600 (700 for big numbers).
@@ -60,7 +60,7 @@ filling designs."
 | Kit components | `web/src/ui/kit.tsx` (also re-exported by `components/tray/ui.tsx`) |
 | Sliding tabs / segments | `web/src/ui/Tabs.tsx` |
 | The tray | `components/tray/TrayHost.tsx` + `web/src/ui/tray.css` |
-| Device facts (Home Screen app, Duo rail, screen radius, fold, accent) | `web/src/lib/device.ts` |
+| Device facts (Home Screen app, Duo rail, screen radius, fold, accent) | `web/src/lib/app/device.ts` |
 | Old styles, to be deleted at the end | `web/src/design/*.css`, `components/features.css`, `components/tactics/tactics.css`, `deck/deck.css` |
 
 Each area writes **its own CSS file** under `web/src/ui/screens/` with **its own class prefix** (below) and imports it
@@ -92,7 +92,7 @@ import { Btn, IconButton, Row, ToggleRow, ChoiceList, Segment, PillSlider, TextF
 
 ## 4. Frame and every screen
 
-- `<html>` attributes you can style from: `data-layout = compact | regular | wide | side` (lib/layout.ts: compact
+- `<html>` attributes you can style from: `data-layout = compact | regular | wide | side` (lib/app/layout.ts: compact
   under 600 wide; side = height under 480 and width 480+, a phone on its side; wide 900+; regular between),
   `data-input = mouse | touch`, `data-standalone` (Home Screen / installed app), `data-rail = right | left` (iPhone Duo
   rail we own), `data-posture=folded`, `data-segments = h2 | v2` (fold), `data-typing` (a text field is focused on a
@@ -110,7 +110,7 @@ import { Btn, IconButton, Row, ToggleRow, ChoiceList, Segment, PillSlider, TextF
   `--titlebar-h`). Content has a max width and sits centred; nothing stretches across a 1728 px screen.
 - **Keyboard**: the page already uses `interactive-widget=resizes-content` (the layout shrinks when the keyboard
   opens, so a fixed bottom bar sits on top of it). iPhone Safari ignores it and only shrinks the visual viewport:
-  lib/keyboard.ts sets `--kb` (covered px) and `--vvh` (visible height); the tray already lifts by `--kb`. Bottom bars
+  lib/app/keyboard.ts sets `--kb` (covered px) and `--vvh` (visible height); the tray already lifts by `--kb`. Bottom bars
   hide under `data-typing`. Use `dvh`/`--vvh`, never `100vh`. Inputs are 16 px or more (no zoom).
 
 ### iPhone Duo
@@ -127,7 +127,7 @@ import { Btn, IconButton, Row, ToggleRow, ChoiceList, Segment, PillSlider, TextF
   as vertical tabs (`Tabs orient="v"`) or icon buttons. If they don't fit (the closed Duo on its side), the rest goes
   into a "More" button that opens the tray.
 - When the rail is ours, the phone tab bar and bottom docks move into it: use `.ui-only-rail` / `.ui-no-rail`, or
-  read `useRail()` from lib/device.ts. Content padding already clears the rail (`--pad-r`).
+  read `useRail()` from lib/app/device.ts. Content padding already clears the rail (`--pad-r`).
 - A fold (`data-segments=h2`): two panes, one per side; `.ui-split` puts the crease in the gap. `v2`: people above
   the fold, controls below (`.ui-fold-top` / `.ui-fold-bottom`).
 

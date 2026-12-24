@@ -3,7 +3,7 @@
 // browsers), Telegram's own share page opens with the link, and the video is saved to the phone instead.
 import { useState } from 'react'
 import { Icon } from './icons'
-import { select } from '@/lib/haptics'
+import { select } from '@/lib/app/haptics'
 import { t } from '@/lib/i18n'
 
 const SITE = 'https://callout.elsewise-web.workers.dev'

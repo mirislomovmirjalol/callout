@@ -1,10 +1,10 @@
 // The app's three places and how to get to them: the room (or Home without one), Moments and Plans. A call keeps
 // running in all of them. Moments and Plans open from Settings, Game tools; their Back goes to the room. Light on
 // purpose: the first page loads it.
-import { tap } from '@/lib/haptics'
-import { navigate, momentsPath } from '@/lib/router'
-import { sessionStore } from '@/lib/session-state'
-import { isSoloSpace } from '@/lib/solo-core'
+import { tap } from '@/lib/app/haptics'
+import { navigate, momentsPath } from '@/lib/app/router'
+import { sessionStore } from '@/lib/call/session-state'
+import { isSoloSpace } from '@/lib/phone/solo-core'
 
 export type Place = 'room' | 'moments' | 'plans'
 
