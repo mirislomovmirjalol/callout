@@ -1,7 +1,7 @@
 // Settings of the three optional voice features (mic doctor, voice assistant, voice positions). Kept apart from
 // settings.ts so those stay untouched; same pattern: one persisted store, sanitized on load.
 import type { AssistantSwitch, Lang } from './assistant-core'
-import { clampPosition, fromOldStrip, type Side } from './positions-core'
+import { clampPosition, type Side } from './positions-core'
 import { createStore, useStore } from './store'
 
 export const ASSISTANT_EVENTS = ['joined', 'left', 'muted', 'unmuted', 'deafened', 'moved', 'lost', 'back', 'chat'] as const satisfies readonly AssistantSwitch[]
@@ -17,7 +17,7 @@ export interface FeatureSettings {
   assistantLang: Lang
   /** 0..1, how loud the assistant is. It plays on its own and never touches the voices' levels. */
   assistantVolume: number
-  /** Voice positions: each voice comes from where that person sits (club neighbours from their side). ON by default. */
+  /** Voice positions: each voice comes from where that person sits (club neighbours from their side). OFF by default. */
   positions: boolean
   /** Position per nickname, -1..1 (90 degrees left to 90 degrees right). Only what the user dragged. */
   positionMap: Record<string, number>
@@ -25,20 +25,20 @@ export interface FeatureSettings {
   sides: Record<string, Side>
 }
 
-const KEY = 'callout.features.v3'
+const KEY = 'callout.features.v4'
 /**
- * The previous key. It saved the whole object on any change, so `positions: false` there mostly means "never
- * touched": voice positions are a new, stronger feature now and start on for everybody. Dragged spots are kept, scaled
- * from the old 35 % strip to the new full one, so each dot stays where it was on screen.
+ * Older keys, newest first. They saved the whole object on any change, so `positions: true` there says nothing about
+ * what the user wants. Voice positions are off by default since 2026-12-24 (voices from several sides were hard to
+ * follow in a match), so they start off for everybody once. The rest is kept.
  */
-const OLD_KEY = 'callout.features.v2'
+const OLD_KEYS = ['callout.features.v3', 'callout.features.v2']
 
 export const defaultFeatureSettings: FeatureSettings = {
   assistant: false,
   assistantEvents: { joined: true, left: true, muted: true, unmuted: true, deafened: true, moved: true, lost: true, back: true, chat: false },
   assistantLang: 'uz',
   assistantVolume: 0.6,
-  positions: true,
+  positions: false,
   positionMap: {},
   sides: {},
 }
@@ -70,26 +70,18 @@ export function sanitizeFeatures(raw: unknown): FeatureSettings {
   return out
 }
 
-/** Settings saved under the previous key, moved to this one: positions on, dragged spots scaled to the full strip. */
-export function migrateFeatures(old: unknown): FeatureSettings {
-  const out = sanitizeFeatures(isRecord(old) ? { ...old, positions: true, sides: {}, positionMap: {} } : null)
-  if (isRecord(old) && isRecord(old.positionMap)) {
-    for (const [name, v] of Object.entries(old.positionMap)) {
-      if (typeof v === 'number' && Number.isFinite(v)) out.positionMap[name] = fromOldStrip(v)
-    }
-  }
-  return out
-}
-
 function load(): FeatureSettings {
   try {
     const text = localStorage.getItem(KEY)
     if (text) return sanitizeFeatures(JSON.parse(text))
-    const old = localStorage.getItem(OLD_KEY)
-    return old ? migrateFeatures(JSON.parse(old)) : sanitizeFeatures(null)
+    for (const key of OLD_KEYS) {
+      const old = localStorage.getItem(key)
+      if (old) return { ...sanitizeFeatures(JSON.parse(old)), positions: false }
+    }
   } catch {
-    return sanitizeFeatures(null)
+    // blocked or broken storage: the defaults
   }
+  return sanitizeFeatures(null)
 }
 
 export const featureStore = createStore<FeatureSettings>(load())

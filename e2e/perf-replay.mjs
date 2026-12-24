@@ -21,9 +21,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const INIT = ({ hz, name, off }) => {
   localStorage.setItem('callout.settings.v2', JSON.stringify({ nickname: name, cues: false, micAuto: false, suppression: 'off', echoCancellation: false }));
-  // Voice positions off: two tabs on one machine count as one club and would be placed (the Web Audio path), but the
-  // playout figure below is the native path's.
-  localStorage.setItem('callout.features.v3', JSON.stringify({ positions: false }));
   localStorage.setItem('callout.intro.v1', '1');
   localStorage.setItem('callout.onboarded.v1', '1');
   if (off) localStorage.setItem('callout.replay.off', '1');

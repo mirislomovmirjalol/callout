@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ITD_MAX_S, POSITION_MAX, SHADOW_BROAD_DB, SHADOW_SHELF_DB, clampPosition, clubSpot, ears, flipSides, fromOldStrip, placeAll, positionsActive, remoteWidth, type Teammate } from '../src/lib/positions-core.ts'
+import { ITD_MAX_S, POSITION_MAX, SHADOW_BROAD_DB, SHADOW_SHELF_DB, clampPosition, clubSpot, ears, flipSides, placeAll, positionsActive, remoteWidth, type Teammate } from '../src/lib/positions-core.ts'
 
 const near = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) < eps
 
@@ -121,10 +121,6 @@ test('a dragged spot wins over everything and is limited to the strip', () => {
   assert.equal(p.pos.b, 0.3)
   assert.equal(p.pos.a, -POSITION_MAX)
   assert.equal(clampPosition(NaN), 0)
-  // A spot dragged on the old 35 % strip keeps its place on screen: the old end is the new end.
-  assert.equal(fromOldStrip(-0.35), -1)
-  assert.equal(fromOldStrip(0.1), 0.29)
-  assert.equal(fromOldStrip(0.9), 1)
 })
 
 test('the same person keeps the same spot whatever order the list arrives in', () => {

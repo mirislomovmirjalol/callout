@@ -9,9 +9,8 @@
 //
 // Env:
 //   SETTINGS='{"suppression":"rnnoise"}'  app settings to start from (merged into localStorage)
-//   FEATURES='{"positions":false}'  voice features. Voice positions are ON by default, and two browsers on one machine
-//              are on one local network (the same "club"), so by default the talker is placed beside the listener and
-//              plays through the placed WebAudio path. Pass {"positions":false} for the native <audio> path.
+//   FEATURES='{"positions":true}'  voice features. Voice positions are OFF by default (the native <audio> path). On, two
+//              browsers on one machine count as one club, so the talker plays through the placed WebAudio path.
 //   RUNS=3  SECONDS=12  SPEECH=/path/to/speech.wav (default: macOS `say`, else a synthetic voice)
 //   SETTLE_MS=4000  how long to wait after connecting before measuring
 //   LABEL=name  JSON=1  print one JSON line at the end
@@ -104,7 +103,7 @@ const METER = `registerProcessor('meter', class extends AudioWorkletProcessor {
 
 function instrument({ meter, wav, settings, features, ls, name, sendTap, playout, relay, quietMs, neteq }) {
   localStorage.setItem('callout.settings.v2', JSON.stringify({ nickname: name, cues: false, micAuto: false, ...settings }));
-  if (Object.keys(features).length) localStorage.setItem('callout.features.v3', JSON.stringify(features));
+  if (Object.keys(features).length) localStorage.setItem('callout.features.v4', JSON.stringify(features));
   for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v);
   localStorage.setItem('callout.intro.v1', '1');
   localStorage.setItem('callout.onboarded.v1', '1');

@@ -9,9 +9,6 @@ export const POSITION_MAX = 1
 
 export const clampPosition = (p: number): number => (Number.isFinite(p) ? Math.min(POSITION_MAX, Math.max(-POSITION_MAX, p)) : 0)
 
-/** Until 2026-12 the strip ended at 35 % of a pan. A spot dragged then keeps its place on screen on the full strip. */
-export const fromOldStrip = (p: number): number => clampPosition(Math.round((p / 0.35) * 100) / 100)
-
 /**
  * Positions work with anyone else in the channel, also 1:1. They need two ears: a mono output (one speaker, a
  * headset in call mode) would only hear the far ear's delay as a comb filter.

@@ -106,9 +106,6 @@ function instrument({ scenario, opts }) {
   if (opts.volume) {
     localStorage.setItem('callout.settings.v2', JSON.stringify({ volumes: { Anna: opts.volume, Boris: opts.volume } }));
   }
-  // Voice positions are on by default and two tabs on one machine count as one club (placed, not native): this test
-  // is about the native and boosted paths, so it turns them off.
-  localStorage.setItem('callout.features.v3', JSON.stringify({ positions: false }));
   if (opts.jb && opts.jb !== 'default' && window.RTCRtpReceiver) {
     const proto = RTCRtpReceiver.prototype;
     const d = Object.getOwnPropertyDescriptor(proto, 'jitterBufferTarget');

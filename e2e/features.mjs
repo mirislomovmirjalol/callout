@@ -8,7 +8,7 @@
 //   fake mic talking in short phrases, writes the settings and shows one line; Undo puts the settings back.
 // - Voice assistant (speechSynthesis stubbed): off by default and silent; on, it says joins, leaves and the mute
 //   notices one at a time with no overlap, and stale items are dropped.
-// - Voice positions: on by default, also with 2 people. Browsers on one machine share a network, so they count as
+// - Voice positions: off by default; switched on, they work with 2 people too. Browsers on one machine share a network, so they count as
 //   one club: with 2 people the friend sits fully to one side (and both hear it the same way round), with 3 the row
 //   by name puts both friends on one side, nearest first, while the seat finder listens to the club. "Flip sides"
 //   swaps them; dragging a person saves their spot by name; with 2 people left the voice stays placed.
@@ -119,7 +119,7 @@ async function open(space, name, { mic = { level: 0.3 }, init, features, check =
   // The mic check stays out of the way unless a block is about it.
   if (check) await ctx.addInitScript(() => localStorage.setItem('callout.autocheck', '1'));
   else await ctx.addInitScript(() => localStorage.setItem('callout.clubcheck.v1', '1'));
-  if (features) await ctx.addInitScript((f) => localStorage.setItem('callout.features.v3', JSON.stringify(f)), features);
+  if (features) await ctx.addInitScript((f) => localStorage.setItem('callout.features.v4', JSON.stringify(f)), features);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] page error: ${e.message}`));
@@ -243,8 +243,9 @@ try {
   // ---------------------------------------------------------------- voice positions
   {
     const space = newSpace('pos');
-    const a = await open(space, 'Anna');
-    const b = await open(space, 'Bobur');
+    const on = { features: { positions: true } };
+    const a = await open(space, 'Anna', on);
+    const b = await open(space, 'Bobur', on);
     await until(async () => (await peers(a)) === 1);
     const places = (who = a) => who.page.evaluate(() => window.__callout.placements());
     const paths = () => a.page.evaluate(() => window.__callout.peers().map((p) => p.playout));
@@ -253,7 +254,7 @@ try {
     const annaId = await idOf(b, 'Anna');
     // The route (same network = same club) comes with the stats every 2 s, so wait for the placement to follow it.
     let ok = await until(async () => (await places())[bobId] === 1 && (await places(b))[annaId] === -1, 10_000);
-    check('positions: on by default with 2 people: the club friend sits fully to one side', ok, JSON.stringify(await places()));
+    check('positions: switched on, with 2 people: the club friend sits fully to one side', ok, JSON.stringify(await places()));
     check('positions: both hear it the same way round (Bobur on my right, me on his left)', ok, JSON.stringify(await places(b)));
     await until(async () => (await paths()).every((x) => x === 'placed'), 5_000);
     check('positions: the placed voice uses the placed path', (await paths()).every((x) => x === 'placed'), (await paths()).join(','));
@@ -285,7 +286,7 @@ try {
     await a.page.mouse.move(track.x + track.width - 6, box.y + box.height / 2, { steps: 8 });
     await a.page.mouse.up();
     await sleep(300);
-    const saved = await a.page.evaluate(() => JSON.parse(localStorage.getItem('callout.features.v3') || '{}').positionMap);
+    const saved = await a.page.evaluate(() => JSON.parse(localStorage.getItem('callout.features.v4') || '{}').positionMap);
     check('positions: a dragged place is saved by name, up to the far right', saved && typeof saved.Bobur === 'number' && Math.abs(saved.Bobur - 1) < 0.03, JSON.stringify(saved));
     const live = (await places())[bobId];
     check('positions: the voice follows the drag at once', typeof live === 'number' && Math.abs(live - 1) < 0.03, String(live));
