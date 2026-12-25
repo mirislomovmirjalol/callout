@@ -86,6 +86,14 @@ whether its reason still holds.
 - **Why:** a friend's voice should come from where they sit. The near ear gets the voice untouched. The far ear gets it up to 0.6 ms later, darker (up to -10 dB above 1.6 kHz) and a little quieter (up to -4 dB), like behind a real head. It adds nothing to the near ear and costs about 1% of one CPU core for 9 voices. The browser's HRTF panner added about 6 ms to both ears.
 - **Cost:** a placed voice plays through Web Audio, which Chrome feeds about 16 ms later than its direct playback (8–22 ms over 6 headless runs). A voice in the exact middle stays direct.
 
+### The fast lane inside a local network
+
+- **Why:** on a LAN the network takes under 1 ms, but Chrome's receive buffer keeps 20-37 ms and cannot be told to keep less. So the voice also goes as plain sound in 5 ms packets, and our own buffer keeps about 7 ms. Mic to sound card, median of 4 headless Chrome runs on a Mac (2026-12-25, `LANE=0` against `LANE=1` in `e2e/bench/latency.mjs`): 111 to 78 ms with default settings, 84 to 53 ms with no filter and the instant gate, and the same gain with the CPU overloaded.
+- **Safe by design:** the normal path keeps running underneath. The lane is heard only after 2 clean seconds and only when this PC's own numbers say it is at least 5 ms faster. With 25 ms of network jitter it stays off.
+- **Cost:** about 0.8 Mbit/s to each friend, and about 15 % more of one core in a call of 5 (32 to 47 % on an M-series Mac). Chrome and Edge only, both sides need it.
+- **Not known yet:** real Windows PCs. Web Audio's output can be slower there than Chrome's direct one, and with 10 ms audio blocks a prototype gained only a few ms.
+- **Instead of:** TailRTC. It is a WebRTC sender in C for a remote desktop program: it cannot receive audio, has no jitter buffer or echo canceller, would have to be installed, and is AGPL.
+
 ### The same club is the same network
 
 - **Why:** WebRTC already knows when two PCs reach each other inside one local network (`stats.ts`). No server change and no location data. Without a seat order the row goes by name, the same on every PC, so if Bobur hears me on his left, I hear him on my right.

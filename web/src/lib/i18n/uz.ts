@@ -561,6 +561,8 @@ export const UZ: Record<string, string> = {
   'Instant gate, {n} ms faster': 'Tezkor chegara, {n} ms tezroq',
   'Opens the mic at once. The first sound of a word can be clipped': "Mikrofonni darhol ochadi. So'zning boshi kesilishi mumkin",
   'Smallest audio buffer': 'Eng kichik audio bufer',
+  'Fast local voice': 'Tezkor mahalliy ovoz',
+  'For friends on the same network. Applies the next time you join': "Bir tarmoqdagi do'stlar uchun. Keyingi kirishda ishlaydi",
   'Plays through the system default.': 'Tizimdagi qurilma orqali eshitiladi.',
   'Your browser plays through the system default. Change it in your system sound settings.': "Brauzer tizimdagi qurilma orqali eshittiradi. Uni tizim ovoz sozlamalarida o'zgartir.",
   'Sound cues': 'Ovozli signallar',

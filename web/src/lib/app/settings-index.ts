@@ -69,6 +69,7 @@ export const ENTRIES: readonly Entry[] = [
   { id: 'total', group: 'delay', label: 'Delay', words: 'latency lag ping ms speed fast total kechikish kechikishi задержка лаг пинг' },
   { id: 'instant', group: 'delay', label: 'Instant gate', words: 'lookahead faster clipped tezkor eshik мгновенный шлюз быстрее' },
   { id: 'buffer', group: 'delay', label: 'Smallest audio buffer', words: 'output latency low small audio bufer буфер' },
+  { id: 'lane', group: 'delay', label: 'Fast local voice', words: 'lan local network club wired instant latency mahalliy tarmoq tezkor локальная сеть быстро клуб' },
   { id: 'fast', group: 'delay', label: 'Use Least delay', words: 'least delay fastest preset eng kam kechikish минимальная задержка' },
   // Alerts
   { id: 'cues', group: 'alerts', label: 'Sound cues', words: 'cues tones join leave mute notification volume try ovoz signal сигналы звуки громкость' },

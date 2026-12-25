@@ -13,6 +13,7 @@ Three rules win every argument:
 |---|---|
 | Joining, leaving, moving, muting | `web/src/lib/call/session.ts` (state shape: `session-state.ts`) |
 | Peer connections | `web/src/lib/call/mesh.ts`, `peer.ts`, `sdp.ts`, `stats.ts` |
+| Fast voice inside one local network | `web/src/lib/call/lane*.ts`, `web/public/worklets/lane.js`, `lane-worker.js` |
 | Mic, noise filter, gate | `web/src/lib/audio/audio.ts`, `web/public/worklets/gate.js` |
 | How friends' voices play | `web/src/lib/audio/playback.ts` |
 | Voice positions (left/right, off by default) | `web/src/lib/audio/positions*.ts`, `seats*.ts` |

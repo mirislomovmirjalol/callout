@@ -71,6 +71,8 @@ Not now: beating Discord on voice (keep voice for the crew), cheaters, Russia (C
 - Today about 85–88 ms mouth to ear with default settings when the receive buffer settles at 20 ms. With voice positions on, a friend in your club plays placed: about 16 ms more. A call that starts quiet keeps 30–37 ms instead and measures about 96 ms (`e2e/bench/latency.mjs` with `QUIET_MS=3000`).
 - **Why it sticks:** for its first half second Chrome's receive buffer aims at 80 ms and stretches silent packets to get there. Afterwards it only speeds up above its target + 20 ms, so the extra 10–17 ms stays for the whole call.
 - **Tried, not shipped (2026-12-19):** Opus DTX (`usedtx=1` in `sdp.ts`) stops the stretching: 96 → 85 ms on localhost. Through a 0–25 ms jitter relay (`JITTER=25`) it concealed audio in 2 of 24 quiet-start runs and sped it up in 1, against 0 of 35 for either with `usedtx=0`. With DTX, `stats.ts` must also count frame length per packet, not per second. A receive-side trim isn't possible in Chrome 159: it can't retime received frames, and it drops frames a script builds.
+- **Test in a club:** the fast lane (Settings, Delay, Fast local voice) on real Windows PCs with CS2 running. Tap a friend and note Delay, Buffer and Output with it on, then off. Buffer near 7 ms means the lane is playing. Also check echo on speakers and the effect on FPS.
+- With the lane on, the noise filter and gate (24 ms) are the largest part we control.
 - **Untested:** the automatic switch back from low-latency output on slow PCs.
 
 ## Later

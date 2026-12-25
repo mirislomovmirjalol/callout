@@ -29,10 +29,12 @@ export interface LinkStats {
   /** Inbound audio bitrate in kbit/s (payload, measured between two polls). */
   bitrateKbps: number | null
   /**
-   * Output latency used in `delayMs`, ms. On the native <audio> path this is an ASSUMED constant
-   * (see NATIVE_OUTPUT_MS in playback.ts); on the WebAudio boost path it is the context's measured figure.
+   * Output latency used in `delayMs`, ms. On the native <audio> path this is Chrome's `media-playout` figure, or an
+   * ASSUMED constant without one (NATIVE_OUTPUT_MS in playback.ts); on the WebAudio paths it is the context's figure.
    */
   outputMs: number | null
+  /** The normal path's delay on this PC (receive buffer + packet + Chrome's own output), also while the fast lane plays. */
+  normalMs: number | null
 }
 
 /** Latency of OUR OWN capture chain, added to every delay estimate. AudioEngine registers itself here. */
@@ -55,6 +57,10 @@ interface Sample {
   bytes: number
   jbDelay: number | null
   jbCount: number | null
+  playout: number | null
+  playoutCount: number | null
+  /** Chrome's own output delay, ms, as last measured (it is only counted while something plays). */
+  playoutMs: number | null
 }
 
 const previous = new WeakMap<RTCPeerConnection, Sample>()
@@ -160,9 +166,10 @@ function str(stat: Stat | undefined, key: string): string | null {
 
 /**
  * `outputMs` overrides the output latency in the delay estimate (the native playout path has its own);
- * null falls back to the AudioContext figure registered by the audio engine.
+ * null falls back to the AudioContext figure registered by the audio engine. `lane` is set while the fast lane is heard:
+ * its buffer and packet then count instead of the normal ones.
  */
-export async function collectStats(pc: RTCPeerConnection, outputMs: number | null = null): Promise<LinkStats> {
+export async function collectStats(pc: RTCPeerConnection, outputMs: number | null = null, lane: { bufferMs: number; frameMs: number } | null = null): Promise<LinkStats> {
   const report = await pc.getStats()
   const byId = new Map<string, Stat>()
   report.forEach((value: unknown) => {
@@ -198,7 +205,14 @@ export async function collectStats(pc: RTCPeerConnection, outputMs: number | nul
   const jbDelay = num(inbound, 'jitterBufferDelay')
   const jbCount = num(inbound, 'jitterBufferEmittedCount')
   const prev = previous.get(pc)
-  if (now !== null) previous.set(pc, { timestamp: now, packets, bytes, jbDelay, jbCount })
+  const device = all.find((s) => s.type === 'media-playout')
+  const playout = num(device, 'totalPlayoutDelay')
+  const playoutCount = num(device, 'totalSamplesCount')
+  let playoutMs = prev?.playoutMs ?? null
+  if (playout !== null && playoutCount !== null && prev && prev.playout !== null && prev.playoutCount !== null && playoutCount > prev.playoutCount) {
+    playoutMs = ((playout - prev.playout) / (playoutCount - prev.playoutCount)) * 1000
+  }
+  if (now !== null) previous.set(pc, { timestamp: now, packets, bytes, jbDelay, jbCount, playout, playoutCount, playoutMs })
 
   let frameMs: number | null = null
   let bitrateKbps: number | null = null
@@ -222,9 +236,16 @@ export async function collectStats(pc: RTCPeerConnection, outputMs: number | nul
   }
   if (jitterBufferMs !== null) jitterBufferMs = Math.round(jitterBufferMs * 10) / 10
 
+  const normalMs = jitterBufferMs === null || playoutMs === null ? null : jitterBufferMs + (frameMs ?? 20) + playoutMs
+  if (lane) {
+    jitterBufferMs = lane.bufferMs
+    frameMs = lane.frameMs
+  }
+
   let delayMs: number | null = null
   const localLatency = localLatencyProvider?.()
-  const output = outputMs ?? localLatency?.outputMs ?? null
+  // The direct path: Chrome's own measured figure, or the assumed one until it is there.
+  const output = outputMs !== null ? (playoutMs ?? outputMs) : (localLatency?.outputMs ?? null)
   if (rtt !== null && jitterBufferMs !== null) {
     delayMs = Math.round((rtt * 1000) / 2 + jitterBufferMs + (frameMs ?? 20) + (output ?? 0) + (localLatency?.suppressionMs ?? 0))
   }
@@ -240,5 +261,6 @@ export async function collectStats(pc: RTCPeerConnection, outputMs: number | nul
     frameMs,
     bitrateKbps,
     outputMs: output,
+    normalMs,
   }
 }

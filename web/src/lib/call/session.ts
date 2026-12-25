@@ -1,6 +1,7 @@
 import { AudioEngine, canChooseOutput, type MicConfig, type TransmitMode } from '@/lib/audio/audio'
 import { addChat, addPending, applyPoll, CHAT_MAX_CHARS, chatPreview, countsUnread, failAllPending, failPending, isChatAttended, resetChat, retryPending, setChatHistory, setMyVote, showSlowDown } from '@/lib/room/chat'
 import { newCid } from '@/lib/room/chat-core'
+import { createLane, type Lane } from './lane'
 import { Mesh } from './mesh'
 import { pushNotice } from '@/lib/app/notices'
 import type { ChannelInfo, ClientMessage, ServerMessage, SignalData, ChatData, ChatKind } from './protocol'
@@ -83,6 +84,7 @@ export function restartMic(): Promise<void> {
 }
 let signaling: Signaling | null = null
 let mesh: Mesh | null = null
+let lane: Lane | null = null
 let joinToken = 0
 let hasWelcomed = false
 /** A join is on the wire and no welcome came back yet. */
@@ -264,6 +266,8 @@ function cleanup() {
   stopSeats()
   signaling?.close()
   mesh?.destroy()
+  lane?.close()
+  lane = null
   engine?.close()
   signaling = mesh = engine = null
   micReady = joinPending = hasWelcomed = awaitingWelcome = pendingEnter = mutedByAfk = ducked = false
@@ -377,10 +381,12 @@ export async function joinSpace(space: string, name: string, password: string, c
   if (canChooseOutput() && settings.outputId) await audio.setOutputDevice(settings.outputId).catch(() => undefined)
   if (token !== joinToken) return
 
+  lane = createLane(audio.ctx, audio.sent)
   mesh = new Mesh({
     ctx: audio.ctx,
     stream: audio.stream,
     track: audio.track,
+    lane,
     send: (to: string, data: SignalData) => signaling?.send({ t: 'signal', to, data }),
     update: patchPeer,
     gain: (id) => {

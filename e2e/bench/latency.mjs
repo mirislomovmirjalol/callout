@@ -33,6 +33,10 @@
 //            per-frame level, stamped with the playout time, is lined up with the mic like the other taps (neteqMs).
 //            Then native ~ neteqMs + Chrome's own output delay (media-playout), placed = playMs + baseMs + outMs, and
 //            playMs - neteqMs is what reading the voice into WebAudio costs (graphMs).
+//   LANE=1  the fast lane (lib/call/lane.ts): waits until it is heard, then lines up its output with the mic. heardMs is the
+//            whole way to the sound card, counted the same for both paths: LANE=1 gives laneMs + the app context's base and
+//            output latency; LANE=0 switches the lane off and gives neteqMs + Chrome's own output delay (needs NETEQ=1).
+//            LANE=1 with JITTER runs the lane through the relay too, which then must hand the voice back or cope.
 //   LISTENER=webkit  the listener runs in WebKit (the iPhone Safari engine) instead of Chromium; the talker stays
 //            Chromium. Checks that a voice plays through WebKit's WebAudio graph (PLAYOUT=1 shows it). Chrome-only
 //            figures (media-playout, NETEQ timing) may be missing there.
@@ -61,6 +65,8 @@ const LS = JSON.parse(process.env.LS || '{}');
 const JITTER = process.env.JITTER === undefined || process.env.JITTER === '' ? null : Number(process.env.JITTER);
 const REORDER = !!process.env.REORDER;
 const TRACE = !!process.env.TRACE;
+const LANE = process.env.LANE;
+if (LANE !== undefined && SETTINGS.fastLane === undefined) SETTINGS.fastLane = LANE === '1';
 const QUIET_MS = process.env.QUIET_MS ? Number(process.env.QUIET_MS) : -1;
 
 function speech() {
@@ -101,13 +107,13 @@ const METER = `registerProcessor('meter', class extends AudioWorkletProcessor {
   }
 })`;
 
-function instrument({ meter, wav, settings, features, ls, name, sendTap, playout, relay, quietMs, neteq }) {
+function instrument({ meter, wav, settings, features, ls, name, sendTap, playout, relay, quietMs, neteq, lane }) {
   localStorage.setItem('callout.settings.v2', JSON.stringify({ nickname: name, cues: false, micAuto: false, ...settings }));
   if (Object.keys(features).length) localStorage.setItem('callout.features.v4', JSON.stringify(features));
   for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v);
   localStorage.setItem('callout.intro.v1', '1');
   localStorage.setItem('callout.onboarded.v1', '1');
-  const log = (window.__meter = { in: { env: [], clock: [] }, out: { env: [], clock: [] }, send: { env: [], clock: [] }, hop: { env: [], clock: [] }, play: { env: [], clock: [] } });
+  const log = (window.__meter = { in: { env: [], clock: [] }, out: { env: [], clock: [] }, send: { env: [], clock: [] }, hop: { env: [], clock: [] }, play: { env: [], clock: [] }, lane: { env: [], clock: [] } });
   const url = URL.createObjectURL(new Blob([meter], { type: 'text/javascript' }));
   const tap = async (ctx, side) => {
     await ctx.audioWorklet.addModule(url);
@@ -183,6 +189,19 @@ function instrument({ meter, wav, settings, features, ls, name, sendTap, playout
       }
     }, 2);
   }
+  if (lane) {
+    // A meter beside the lane's receiving worklet, in the same render block: it adds nothing to the path.
+    const NativeNode = window.AudioWorkletNode;
+    window.AudioWorkletNode = class extends NativeNode {
+      constructor(ctx, kind, options) {
+        super(ctx, kind, options);
+        if (kind !== 'callout-lane-recv') return;
+        window.__appCtx = ctx;
+        const silent = new GainNode(ctx, { gain: 0 });
+        void tap(ctx, 'lane').then((meter) => this.connect(meter).connect(silent).connect(ctx.destination));
+      }
+    };
+  }
   const Native = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends Native {
     addTrack(track, ...streams) {
@@ -231,7 +250,7 @@ async function join(browser, space, name, wav, relay = null, side = '') {
   const isWebkit = browser.browserType().name() === 'webkit';
   const ctx = await browser.newContext({ ...(isWebkit ? {} : { permissions: ['microphone'] }), viewport: { width: 1000, height: 700 } });
   if (relay) await ctx.exposeBinding('__relayCandidate', (_source, line) => relay.candidate(side, line));
-  await ctx.addInitScript(instrument, { meter: METER, wav, settings: SETTINGS, features: FEATURES, ls: LS, name, sendTap: !!process.env.SEND, playout: !!process.env.PLAYOUT, relay: !!relay, quietMs: QUIET_MS, neteq: !!process.env.NETEQ });
+  await ctx.addInitScript(instrument, { meter: METER, wav, settings: SETTINGS, features: FEATURES, ls: LS, name, sendTap: !!process.env.SEND, playout: !!process.env.PLAYOUT, relay: !!relay, quietMs: QUIET_MS, neteq: !!process.env.NETEQ, lane: LANE === '1' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] ${e.message}`));
   if (process.env.DEBUG) {
@@ -281,6 +300,7 @@ async function run(wav) {
     const listener = await join(browsers[0], space, 'Listener', '', relay, 'a');
     const talker = await join(browsers[1], space, 'Talker', wav, relay, 'b');
     await listener.waitForFunction(() => window.__callout?.peers()[0]?.connectionState === 'connected', null, { timeout: 30_000 });
+    if (LANE === '1' && JITTER === null) await listener.waitForFunction(() => window.__callout.peers()[0]?.playout === 'lane', null, { timeout: 30_000 });
     // Let the jitter buffer settle first: this is about steady state, not the first second.
     await listener.waitForTimeout(Number(process.env.SETTLE_MS || 4000));
     for (const p of [listener, talker]) await p.evaluate(() => { for (const m of Object.values(window.__meter)) { m.env.length = 0; m.clock.length = 0; } if (window.__ssrc) window.__ssrc.length = 0; });
@@ -320,6 +340,10 @@ async function run(wav) {
     const playMs = playFit ? playFit.delayMs : null;
     const frames = process.env.NETEQ ? await listener.evaluate(() => window.__ssrc) : null;
     const neteqMs = frames && frames.length > 100 ? envelopeDelay(mic, frameEnvelope(frames)).delayMs : null;
+    const lane = LANE === '1' ? await listener.evaluate(() => ({ meter: window.__meter.lane, card: (window.__appCtx.baseLatency + window.__appCtx.outputLatency) * 1000 })) : null;
+    const laneMs = lane && lane.meter.env.length ? envelopeDelay(mic, lane.meter).delayMs : null;
+    const nativeOut = before && after ? traceStep(before, after).out : null;
+    const heardMs = peer.playout === 'lane' ? Math.round(laneMs + lane.card) : neteqMs !== null && nativeOut !== null ? Math.round(neteqMs + nativeOut) : null;
     const ms = (key) => (before && after ? Math.round(((after[key] ?? 0) - (before[key] ?? 0)) / 48) : null);
     const sendMs = sent && envelopeDelay(mic, sent.send).delayMs;
     const hopMs = sent && envelopeDelay(mic, sent.hop).delayMs;
@@ -328,6 +352,7 @@ async function run(wav) {
       ...(sent ? { sendMs, hopMs } : {}),
       ...(play ? { playMs, playMatch: playFit ? playFit.match : null, playout: peer.playout, playPath: playMs === null ? null : playMs - envelopeDelay(mic, ear).delayMs, baseMs: play.base && Math.round(play.base * 10) / 10, outMs: play.out && Math.round(play.out * 10) / 10 } : {}),
       ...(frames ? { neteqMs, graphMs: playMs === null || neteqMs === null ? null : playMs - neteqMs, nativeOutMs: before && after ? traceStep(before, after).out : null } : {}),
+      ...(LANE === undefined ? {} : { path: peer.playout, laneMs, heardMs }),
       jitterBufferMs: peer.jitterBufferMs,
       // The same buffer over the whole measured window: tick-rounded (jb) and on the wall clock (wait).
       ...(before && after ? { jbMs: traceStep(before, after).jb, waitMs: traceStep(before, after).wait, targetMs: traceStep(before, after).target } : {}),
@@ -355,6 +380,7 @@ const label = process.env.LABEL || JSON.stringify(SETTINGS);
 console.log(`${label}: mic to ear p50 ${delay} ms, worst ${worst} ms, best ${Math.min(...delays)} ms (N=${RUNS})`);
 const total = (k) => rows.reduce((sum, r) => sum + (r[k] ?? 0), 0);
 console.log(`NetEq over all runs (${RUNS * SECONDS} s): concealed ${total('concealedMs')} ms, accelerated ${total('acceleratedMs')} ms, decelerated ${total('deceleratedMs')} ms; buffer p50 ${median(rows.map((r) => r.jbMs))} ms${JITTER === null ? '' : ` (relay 0..${JITTER} ms${REORDER ? ', reordering' : ''})`}`);
+if (LANE !== undefined) console.log(`mic to sound card p50 ${median(rows.map((r) => r.heardMs))} ms, paths ${rows.map((r) => r.path).join(' ')}`);
 if (process.env.JSON) console.log(JSON.stringify({ label, p50: delay, worst, n: RUNS, rows }));
 if (!rows.every((r) => r.match > 0.6)) {
   console.error('FAIL: the received audio does not line up with what was said.');

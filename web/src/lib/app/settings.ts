@@ -49,6 +49,8 @@ export interface Settings {
    * delay. On by default; the engine turns it off by itself if the device under-runs. Applies the next time you join.
    */
   lowLatencyOutput: boolean
+  /** The fast lane between PCs on one local network (lib/call/lane.ts). On by default. Applies the next time you join. */
+  fastLane: boolean
   /** Short taps on the phone for presses, tabs, sounds and sent messages. */
   haptics: boolean
   /** Sound cues for join / leave / move / mute / ... */
@@ -91,6 +93,7 @@ const defaults: Settings = {
   instantGate: false,
   onlyMe: false,
   lowLatencyOutput: true,
+  fastLane: true,
   haptics: true,
   shareAngles: true,
   deathReplay: true,
@@ -122,7 +125,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   const str = (k: 'nickname' | 'micId' | 'outputId') => {
     if (typeof raw[k] === 'string') out[k] = raw[k]
   }
-  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'onlyMe' | 'lowLatencyOutput' | 'cues' | 'micAuto' | 'haptics' | 'shareAngles' | 'deathReplay' | 'autoDelete' | 'voiceOff' | 'autoRecord') => {
+  const bool = (k: 'highpass' | 'echoCancellation' | 'instantGate' | 'onlyMe' | 'lowLatencyOutput' | 'fastLane' | 'cues' | 'micAuto' | 'haptics' | 'shareAngles' | 'deathReplay' | 'autoDelete' | 'voiceOff' | 'autoRecord') => {
     if (typeof raw[k] === 'boolean') out[k] = raw[k]
   }
   const record = <V,>(k: 'volumes' | 'localMutes' | 'soundMutes' | 'priority', type: string): void => {
@@ -140,6 +143,7 @@ function sanitize(raw: Record<string, unknown>): Partial<Settings> {
   bool('instantGate')
   bool('onlyMe')
   bool('lowLatencyOutput')
+  bool('fastLane')
   bool('cues')
   bool('haptics')
   bool('shareAngles')

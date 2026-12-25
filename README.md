@@ -55,7 +55,8 @@ To measure it on your own machine: `cd e2e && BASE_URL=http://127.0.0.1:8080 pnp
 
 - Use wired ethernet, not Wi-Fi.
 - Use Chrome or Edge.
-- Noise suppression adds about 10 ms. Turn it off if your room is quiet.
+- Keep Fast local voice on (Settings, Delay). Friends on the same network in Chrome or Edge then hear you sooner.
+- The AI noise filter adds about 19 ms. Turn it off if your room is quiet.
 - The ping column shows the real voice-path latency between you and each person.
 - If a connection says "Relay", that person's voice is going through a TURN relay. It works, but it is a bit slower than a direct connection.
 

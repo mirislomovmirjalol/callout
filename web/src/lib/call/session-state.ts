@@ -121,6 +121,7 @@ export function newView(info: PeerInfo): PeerView {
     frameMs: null,
     bitrateKbps: null,
     outputMs: null,
+    normalMs: null,
     playout: null,
   }
 }

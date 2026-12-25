@@ -8,10 +8,11 @@ import { settingsStore } from '@/lib/app/settings'
  *         element.volume for 0..100 %. Lowest latency: no WebAudio render quantum or output buffer in between.
  * boost   Only above 100 %: the element is muted and the sound goes MediaStreamSource -> GainNode -> destination
  *         so it can be amplified. WebAudio adds its own output latency, so the UI labels this "Boost adds latency".
+ * lane    The fast lane (lib/call/lane.ts) plays this voice through the same graph, whatever its volume or place.
  * placed  Voice positions put this voice off the middle: the same graph with a small head after the gain (see
  *         `Head`). A voice that stays in the middle (one friend who is not in the club) keeps the native path.
  */
-export type Playout = 'native' | 'boost' | 'placed'
+export type Playout = 'native' | 'boost' | 'placed' | 'lane'
 
 /**
  * Assumed output latency of Chrome's own audio device module on the native path, in ms. It cannot be read
@@ -94,7 +95,11 @@ export class RemoteAudio {
   private readonly element: SinkElement
   private readonly ctx: AudioContext
   private readonly stream: MediaStream
-  private source: MediaStreamAudioSourceNode | null = null
+  private source: AudioNode | null = null
+  /** The fast lane's sound while it is the one to hear. */
+  private lane: AudioNode | null = null
+  /** What was last asked for, so a change of path keeps it. */
+  private asked: { gain: number; boost: boolean; pan: number | null }
   private gain: GainNode | null = null
   private head: Head | null = null
   /** Level asked for (0..2) while on the graph path. */
@@ -110,6 +115,7 @@ export class RemoteAudio {
   constructor(ctx: AudioContext, stream: MediaStream, initialGain: number, boost: boolean, pan: number | null = null) {
     this.ctx = ctx
     this.stream = stream
+    this.asked = { gain: initialGain, boost, pan }
     // Kept even while the graph plays the voice: Chrome only feeds a remote stream to WebAudio while an element plays it.
     this.element = document.createElement('audio')
     this.element.autoplay = true
@@ -132,7 +138,7 @@ export class RemoteAudio {
   }
 
   get playout(): Playout {
-    return this.mode
+    return this.lane ? 'lane' : this.mode
   }
 
   /** The remote stream itself (the seat finder listens to a copy of it, never in the playback path). */
@@ -160,11 +166,25 @@ export class RemoteAudio {
    */
   setLevel(gain: number, boost: boolean, fadeMs = 45, pan: number | null = null) {
     const clamped = Math.min(2, Math.max(0, gain))
-    const graph = boost || (pan !== null && (pan !== 0 || this.head !== null))
+    this.asked = { gain, boost, pan }
+    const graph = this.lane !== null || boost || (pan !== null && (pan !== 0 || this.head !== null))
     if (graph && this.mode === 'native') this.enterGraph(clamped, fadeMs, boost, pan)
     else if (!graph && this.mode !== 'native') this.leaveGraph(Math.min(1, clamped), fadeMs)
     else if (this.mode !== 'native') this.setGraph(clamped, fadeMs, boost, pan)
     else this.rampTo(Math.min(1, clamped), fadeMs)
+  }
+
+  /** The fast lane takes this voice over (its node), or gives it back (null). Volume and place stay as they were. */
+  setLane(node: AudioNode | null) {
+    if (node === this.lane) return
+    this.lane = node
+    const { gain, boost, pan } = this.asked
+    if (this.gain) {
+      this.source?.disconnect(this.gain)
+      this.source = node ?? this.ctx.createMediaStreamSource(this.stream)
+      this.source.connect(this.gain)
+    }
+    this.setLevel(gain, boost, 5, pan)
   }
 
   async setOutputDevice(deviceId: string): Promise<void> {
@@ -216,7 +236,7 @@ export class RemoteAudio {
     gain.channelCount = 1
     gain.channelCountMode = 'explicit'
     gain.gain.value = this.level // continue from what was audible
-    const source = this.ctx.createMediaStreamSource(this.stream)
+    const source = this.lane ?? this.ctx.createMediaStreamSource(this.stream)
     source.connect(gain)
     if (pan !== null && pan !== 0) {
       this.head = new Head(this.ctx, gain, pan)
@@ -264,7 +284,7 @@ export class RemoteAudio {
   }
 
   private dropNodes() {
-    this.source?.disconnect()
+    if (this.gain) this.source?.disconnect(this.gain)
     this.gain?.disconnect()
     this.head?.disconnect()
     this.source = this.gain = this.head = null

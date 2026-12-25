@@ -1,4 +1,5 @@
 import { PeerLink, type LinkEnv, type PeerRuntime } from './peer'
+import type { Lane } from './lane'
 import type { SignalData } from './protocol'
 
 export type { PeerRuntime } from './peer'
@@ -7,6 +8,8 @@ export interface MeshOptions {
   ctx: AudioContext
   stream: MediaStream
   track: MediaStreamTrack
+  /** The fast lane for friends on my local network, or null when it is off. */
+  lane: Lane | null
   send(to: string, data: SignalData): void
   update(id: string, patch: Partial<PeerRuntime>): void
   gain(id: string): number
@@ -29,6 +32,7 @@ export class Mesh {
       ctx: options.ctx,
       stream: options.stream,
       track: options.track,
+      lane: options.lane,
       iceServers: () => this.iceServers,
       send: options.send,
       update: options.update,

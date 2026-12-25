@@ -463,6 +463,7 @@ export function DelayPage({ hl }: PageProps) {
   const mode = useSetting('transmitMode')
   const instantGate = useSetting('instantGate')
   const lowLatency = useSetting('lowLatencyOutput')
+  const fastLane = useSetting('fastLane')
   const positionsOn = useFeature('positions')
   const inRoom = useStore(sessionStore, (s) => s.phase === 'room')
   const others = useStore(sessionStore, (s) => s.peers.length)
@@ -492,6 +493,9 @@ export function DelayPage({ hl }: PageProps) {
           </Hit>
           <Hit id="buffer">
             <SwitchRow icon="monitor" tint="var(--orange)" label={t('Smallest audio buffer')} hint={t('About {n} ms faster. Applies the next time you join', { n: SMALL_BUFFER_SAVES_MS })} on={lowLatency} onChange={(checked) => updateSettings({ lowLatencyOutput: checked })} />
+          </Hit>
+          <Hit id="lane">
+            <SwitchRow icon="wave" tint="var(--orange)" label={t('Fast local voice')} hint={t('For friends on the same network. Applies the next time you join')} on={fastLane} onChange={(checked) => updateSettings({ fastLane: checked })} />
           </Hit>
           <Hit id="fast">
             <NavRow icon="wave" tint="var(--green)" label={t('Use Least delay')} hint={t('Browser filter and the instant gate')} value={cur?.id === 'preset:delay' ? t('On') : undefined} chevron={false} onClick={() => applyPlace('preset:delay')} />

@@ -78,6 +78,9 @@ mic -> noise suppression -> voice filter -> gate -> makeup gain -> limiter -> We
 A friend's voice plays through a plain `<audio>` element, the fastest way. It takes the slower Web Audio path only when it is boosted
 above 100 % or placed left or right.
 
+Two PCs on one local network also send the voice as plain sound, over a data channel of the same connection (`lib/call/lane.ts`). It skips
+Opus and Chrome's receive buffer. The normal path keeps running and takes over when the lane is not clean or not faster.
+
 Every step adds delay, so measure before adding buffering. `stats.ts` estimates the delay for
 each person and the app shows it.
 

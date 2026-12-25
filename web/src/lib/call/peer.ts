@@ -1,5 +1,6 @@
 import { RemoteAudio, type Playout } from '@/lib/audio/playback'
 import { dropVoice, tapVoice } from '@/lib/audio/replay'
+import { LANE_FRAME_MS, LANE_LABEL, type Lane, type LaneLink } from './lane'
 import type { SignalData } from './protocol'
 import { mungeOpusSdp } from './sdp'
 import { collectStats, type LinkStats } from './stats'
@@ -14,7 +15,7 @@ export interface PeerRuntime extends LinkStats {
   jitterBufferMs: number | null
   frameMs: number | null
   bitrateKbps: number | null
-  /** Which path plays this person: native <audio>, the WebAudio boost path, or the placed (voice positions) path. */
+  /** Which path plays this person: native <audio>, the fast lane, the WebAudio boost path, or the placed one. */
   playout: Playout | null
 }
 
@@ -22,6 +23,7 @@ export interface LinkEnv {
   ctx: AudioContext
   stream: MediaStream
   track: MediaStreamTrack
+  lane: Lane | null
   iceServers(): RTCIceServer[]
   send(to: string, data: SignalData): void
   update(id: string, patch: Partial<PeerRuntime>): void
@@ -51,6 +53,7 @@ export class PeerLink {
   private gen = 0
   private sender: RTCRtpSender | null = null
   private audio: RemoteAudio | null = null
+  private lane: LaneLink | null = null
 
   private pendingIce: RTCIceCandidateInit[] = []
   private outbox: SignalData[] = []
@@ -135,9 +138,14 @@ export class PeerLink {
     if (!this.statsBusy && now - this.lastStatsAt >= STATS_INTERVAL_MS) {
       this.lastStatsAt = now
       this.statsBusy = true
-      collectStats(pc, this.audio?.outputLatencyMs() ?? null)
+      const waiting = this.lane?.bufferMs() ?? null
+      collectStats(pc, this.audio?.outputLatencyMs() ?? null, waiting === null ? null : { bufferMs: waiting, frameMs: LANE_FRAME_MS })
         .then((stats) => {
           if (this.pc !== pc || this.closed) return
+          if (this.lane) {
+            this.lane.normalMs = stats.normalMs
+            this.lane.setLocal(stats.type === 'lan')
+          }
           this.env.update(this.id, { ...stats, playout: this.audio?.playout ?? null })
         })
         .catch(() => undefined)
@@ -172,6 +180,12 @@ export class PeerLink {
     this.pc = pc
     this.sender = pc.addTrack(this.env.track, this.env.stream)
     void this.tuneSender()
+    // Unordered and never sent again: a late packet is worth nothing. An older app just leaves the channel alone.
+    if (this.offerer && this.env.lane) this.openLane(pc, pc.createDataChannel(LANE_LABEL, { ordered: false, maxRetransmits: 0 }))
+    pc.ondatachannel = ({ channel }) => {
+      if (this.pc === pc && this.env.lane && !this.lane && channel.label === LANE_LABEL) this.openLane(pc, channel)
+      else channel.close()
+    }
 
     pc.ontrack = (event) => {
       if (this.pc !== pc) return
@@ -193,9 +207,17 @@ export class PeerLink {
     return pc
   }
 
+  private openLane(pc: RTCPeerConnection, channel: RTCDataChannel) {
+    this.lane = this.env.lane?.open(channel, (node) => {
+      if (this.pc === pc) this.audio?.setLane(node)
+    }) ?? null
+  }
+
   private teardownPc() {
     window.clearTimeout(this.disconnectTimer)
     window.clearTimeout(this.retryTimer)
+    this.lane?.close()
+    this.lane = null
     this.audio?.destroy()
     this.audio = null
     dropVoice(this.id)
@@ -203,7 +225,7 @@ export class PeerLink {
     this.pc = null
     this.sender = null
     if (pc) {
-      pc.ontrack = pc.onicecandidate = pc.onconnectionstatechange = null
+      pc.ontrack = pc.ondatachannel = pc.onicecandidate = pc.onconnectionstatechange = null
       pc.close()
     }
   }
@@ -217,6 +239,7 @@ export class PeerLink {
     if (state === 'connected') {
       window.clearTimeout(this.retryTimer)
       this.restarts = 0
+      this.lastStatsAt = 0 // know the route at once: the fast lane waits for it
     } else if (state === 'disconnected') {
       this.disconnectTimer = window.setTimeout(() => this.recover(pc), DISCONNECT_GRACE_MS)
     } else if (state === 'failed') {

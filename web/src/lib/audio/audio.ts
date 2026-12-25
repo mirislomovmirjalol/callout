@@ -357,6 +357,8 @@ export class AudioEngine {
   private readonly shelf: BiquadFilterNode
   private readonly makeup: GainNode
   private readonly limiter: WaveShaperNode
+  /** What friends hear, after the voice changer: the call's track and the fast lane both start here. No delay. */
+  readonly sent: GainNode
   private gate: AudioWorkletNode | null = null
   private micStream: MediaStream | null = null
   private micKey = ''
@@ -404,7 +406,9 @@ export class AudioEngine {
     this.limiter.curve = softClipCurve()
     this.limiter.oversample = 'none'
     this.makeup.connect(this.limiter)
-    this.limiter.connect(this.dest)
+    this.sent = this.ctx.createGain()
+    this.limiter.connect(this.sent)
+    this.sent.connect(this.dest)
     this.stream = this.dest.stream
     this.track = this.stream.getAudioTracks()[0]
 
@@ -579,9 +583,10 @@ export class AudioEngine {
     return this.makeup
   }
 
-  /** Mute both in the gate (fast fade) and on the track itself. */
+  /** Mute in the gate (fast fade), on everything that is sent (track and fast lane), and on the track itself. */
   setMuted(muted: boolean) {
     this.postGate({ muted })
+    this.sent.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.002)
     this.track.enabled = !muted
   }
 
@@ -670,11 +675,11 @@ export class AudioEngine {
   }
 
   /**
-   * The last link of the chain: the soft clipper and the output track's destination. The voice changer
+   * The last link of the chain: the soft clipper and what is sent. The voice changer
    * (voice-fx-node.ts) is put between them while a voice other than Normal is chosen, and only then.
    */
   get tail(): { from: AudioNode; to: AudioNode } {
-    return { from: this.limiter, to: this.dest }
+    return { from: this.limiter, to: this.sent }
   }
 
   /** What is actually sent: gate output after the makeup gain and soft clipper. Null until start(). */
@@ -705,6 +710,7 @@ export class AudioEngine {
     this.gate?.disconnect()
     this.makeup.disconnect()
     this.limiter.disconnect()
+    this.sent.disconnect()
     this.track.stop()
     void this.ctx.close().catch(() => undefined)
   }

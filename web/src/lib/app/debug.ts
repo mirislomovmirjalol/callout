@@ -27,7 +27,7 @@ export interface DebugPeer {
   delayMs: number | null
   jitterBufferMs: number | null
   outputMs: number | null
-  playout: 'native' | 'boost' | 'placed' | null
+  playout: 'native' | 'boost' | 'placed' | 'lane' | null
   packetsReceived: number
 }
 

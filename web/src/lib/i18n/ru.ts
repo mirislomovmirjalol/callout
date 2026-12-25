@@ -561,6 +561,8 @@ export const RU: Record<string, string> = {
   'Instant gate, {n} ms faster': 'Мгновенный порог, на {n} мс быстрее',
   'Opens the mic at once. The first sound of a word can be clipped': 'Открывает микрофон сразу. Начало слова может обрезаться',
   'Smallest audio buffer': 'Минимальный аудиобуфер',
+  'Fast local voice': 'Быстрый голос в локальной сети',
+  'For friends on the same network. Applies the next time you join': 'Для друзей в одной сети. Сработает при следующем входе',
   'Plays through the system default.': 'Звук идёт через системное устройство.',
   'Your browser plays through the system default. Change it in your system sound settings.': 'Браузер играет через системное устройство. Поменяй его в настройках звука системы.',
   'Sound cues': 'Звуковые сигналы',
